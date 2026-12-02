@@ -31,3 +31,4 @@ If that doesn't suit you, open an issue describing the change instead; we're gla
 - `npm test` and `npm run build` must pass. Every bug fix gets a regression test.
 - Add a plain-language line under `## [Unreleased]` in `CHANGELOG.md` for anything a user would notice.
 - Security problems: do not open a public issue. See [SECURITY.md](SECURITY.md).
+- Work on a branch and open a pull request into `main`; don't commit to `main` directly. CI must pass before it is merged. The maintainer reviews every pull request (`.github/CODEOWNERS`).

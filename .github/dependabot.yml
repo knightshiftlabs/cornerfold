@@ -1,8 +1,20 @@
-# Keeps the pinned GitHub Actions in .github/workflows/ up to date: a weekly pull request when
-# a new version is out. npm security updates are handled separately, in the repository settings.
+# Keeps dependencies up to date with a weekly pull request when a new version is out: the pinned GitHub Actions in
+# .github/workflows/, and the npm packages. Minor and patch updates of the packages come together in one pull
+# request, so a week's worth is one review and one CI run; a major update gets its own. Security updates for npm are
+# also switched on in the repository settings, and arrive as soon as an advisory is published, not weekly.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
