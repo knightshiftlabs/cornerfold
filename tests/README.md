@@ -11,7 +11,8 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `compress.test.ts` | Compression quality, size targets, and the files it must leave alone |
 | `worker.test.ts` | The export engine exactly as the app runs it: merge, split (into pages, ranges, or parts under a size), compress, blank pages, photos on paper, page numbers and watermarks read back as they appear on screen (including turned pages), forms (including merging copies of the same form), retrying a failed compression |
 | `memory.test.ts` | How much compression keeps in memory: the budget for decoded pictures, freeing, jobs taking turns, identical output whatever the budget, smaller budgets for small devices |
-| `engine.test.ts` | The messages between the page and the PDF engine, including when the browser can't send one |
+| `engine.test.ts` | The messages between the page and the PDF engine, including when the browser can't send one, Cancel, and a job that never finishes |
+| `cancel.test.ts`, `protectCancel.test.ts` | Stopping work: the time limit by file size, Cancel reaching every kind of work (export engine, locking), and finished work not being stopped later |
 | `ingestLimits.test.ts` | Adding many files at once: only a few are read together, and pages keep the order the files were given |
 | `store.test.ts` | Editing, undo and redo, selection, freeing memory |
 | `bombs.test.ts` | Deliberately malicious files: images that claim to be enormous, data that unpacks far beyond what it declares, fake page counts, absurd nesting, loops in form fields |

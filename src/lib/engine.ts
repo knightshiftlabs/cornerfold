@@ -1,3 +1,4 @@
+import { TOO_SLOW, jobLimitMs, onStop, throwIfCancelled } from './cancel'
 import { useStore, type Page, type Source } from './store'
 import type { UnlockResult } from './unlock'
 
@@ -5,12 +6,39 @@ type OutFile = { name: string; bytes: Uint8Array }
 export type JobResult = { files: OutFile[]; stats?: { original: number; size: number; met: boolean }; unlock?: UnlockResult; info?: { parts: number; oversize: number } }
 import type { Stamps } from './stampText'
 export type JobOptions = { preset?: 'light' | 'balanced' | 'smallest'; target?: number; groups?: number[][]; maxBytes?: number; stamps?: Stamps }
-type Waiter = { resolve: (r: JobResult) => void; reject: (e: Error) => void }
+type Waiter = { resolve: (r: JobResult) => void; reject: (e: Error) => void; timer?: ReturnType<typeof setTimeout> }
 
 let worker: Worker | null = null
 let seq = 0
 const sent = new Set<string>() // sources the worker already holds; bytes cross the boundary once
 const waiting = new Map<number, Waiter>()
+
+/**
+ * Ends the engine and every job waiting on it, giving them `why`. The memory it held goes back to the browser, and the
+ * next job starts a fresh engine (which is sent its files again, hence `sent` is cleared).
+ */
+function reset(why: Error) {
+  const ending = [...waiting.values()]
+  waiting.clear()
+  sent.clear()
+  worker?.terminate()
+  worker = null
+  for (const w of ending) {
+    clearTimeout(w.timer)
+    w.reject(why)
+  }
+}
+
+// Cancel, or closing a window whose work is no longer wanted, ends whatever the engine is doing.
+onStop((why) => {
+  if (waiting.size) reset(why)
+})
+
+/** Gives up on a job that runs far too long: the whole engine is ended, since it is the engine that is stuck. */
+const arm = (id: number, bytes: number) => {
+  const w = waiting.get(id)
+  if (w) w.timer = setTimeout(() => reset(new Error(TOO_SLOW)), jobLimitMs(bytes))
+}
 
 export function getWorker() {
   if (worker) return worker
@@ -19,18 +47,13 @@ export function getWorker() {
     const { id, ok, files, stats, info, unlock, error } = e.data
     const w = waiting.get(id)
     if (!w) return
+    clearTimeout(w.timer)
     waiting.delete(id)
     if (ok) w.resolve({ files, stats, info, unlock })
     else w.reject(new Error(error))
   }
   // A crash, or a message the engine could not read, ends every job that is waiting, and the next job starts a fresh engine.
-  const stop = () => {
-    for (const w of waiting.values()) w.reject(new Error('Cornerfold’s PDF engine stopped. Reload the page and try again.'))
-    waiting.clear()
-    sent.clear()
-    worker?.terminate()
-    worker = null
-  }
+  const stop = () => reset(new Error('Cornerfold’s PDF engine stopped. Reload the page and try again.'))
   worker.onerror = stop
   worker.onmessageerror = stop
   return worker
@@ -50,9 +73,11 @@ function recipeFor(pages: Page[]) {
 }
 
 export async function runJob(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp', pages: Page[], name: string, options?: JobOptions): Promise<JobResult> {
+  throwIfCancelled()
   // Redacted pages are turned into pictures first, here, so that no export can skip it (see lib/redact.ts).
   if (pages.some((p) => p.marks?.some((m) => m.kind === 'redact'))) {
     const flat = await (await import('./redact')).withRedactions(pages)
+    throwIfCancelled()
     return send(op, flat.pages, name, flat.sources, options)
   }
   return send(op, pages, name, useStore.getState().sources, options)
@@ -69,6 +94,7 @@ function send(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp', pages: Pag
   })
   return new Promise((resolve, reject) => {
     waiting.set(id, { resolve, reject })
+    arm(id, [...new Set(pages.map((p) => p.sourceId))].reduce((n, sid) => n + (sources[sid]?.bytes.length ?? 0), 0)) // all the files in the job, not only the ones newly sent
     try {
       w.postMessage(
         { id, op, name, options: { ...options, ...recipeFor(pages) }, pages: pages.map(({ sourceId, index, rotation, marks }) => ({ sourceId, index, rotation, ...(marks?.length ? { marks } : {}) })), sources: payload },
@@ -77,6 +103,7 @@ function send(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp', pages: Pag
     } catch (e) {
       // The browser couldn't send it (for example, out of memory). The engine never got these files, so the next
       // job must send them again, and nothing may be left waiting for an answer that will never come.
+      clearTimeout(waiting.get(id)?.timer)
       waiting.delete(id)
       for (const s of payload) sent.delete(s.id)
       reject(e instanceof Error ? e : new Error(String(e)))
@@ -91,9 +118,11 @@ export function unlockInWorker(bytes: Uint8Array, password: string): Promise<Unl
   const copy = bytes.slice()
   return new Promise((resolve, reject) => {
     waiting.set(id, { resolve: (r) => resolve(r.unlock!), reject })
+    arm(id, copy.length)
     try {
       w.postMessage({ id, op: 'unlock', password, bytes: copy }, [copy.buffer])
     } catch (e) {
+      clearTimeout(waiting.get(id)?.timer)
       waiting.delete(id)
       reject(e instanceof Error ? e : new Error(String(e)))
     }

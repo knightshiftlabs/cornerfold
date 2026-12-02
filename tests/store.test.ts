@@ -117,3 +117,40 @@ describe('adding marks to several pages at once', () => {
     expect(count()).toEqual([1, 0, 2])
   })
 })
+
+describe('after the person presses Cancel', () => {
+  // The job that was stopped fails with an error; telling the person "export failed" right after they cancelled would be wrong.
+  it('the stopped job’s failure message is not shown, and messages work again once its bar closes', async () => {
+    const { cancelWork, cancelRequested } = await import('../src/lib/cancel')
+    const s = useStore.getState
+    s().setBusy('Exporting')
+    cancelWork()
+    s().notify('Export failed: Stopped.', { tone: 'error' })
+    expect(useStore.getState().toast).toBeNull()
+    s().notify('Cancelled')
+    expect(useStore.getState().toast?.text).toBe('Cancelled') // ordinary messages still show
+    s().setBusy(null)
+    expect(cancelRequested()).toBe(false)
+    s().notify('Export failed: something else', { tone: 'error' })
+    expect(useStore.getState().toast?.text).toBe('Export failed: something else')
+  })
+
+  it('a changed busy label mid-job (one step to the next) does not forget the press', async () => {
+    const { cancelWork, cancelRequested } = await import('../src/lib/cancel')
+    const s = useStore.getState
+    s().setBusy('Saving page 1 of 9')
+    cancelWork()
+    s().setBusy('Saving page 2 of 9')
+    expect(cancelRequested()).toBe(true)
+    s().setBusy(null)
+    expect(cancelRequested()).toBe(false)
+  })
+
+  it('starting a new job clears a press left over from a window that was not a job (no job bar, so nothing closed it)', async () => {
+    const { cancelWork, cancelRequested } = await import('../src/lib/cancel')
+    cancelWork()
+    useStore.getState().setBusy('Exporting')
+    expect(cancelRequested()).toBe(false)
+    useStore.getState().setBusy(null)
+  })
+})

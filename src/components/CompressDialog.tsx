@@ -3,6 +3,7 @@ import { ArrowDownToLine, Check, LoaderCircle, X } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { runJob, type JobOptions } from '../lib/engine'
 import { baseName, download, formatBytes, parseSize, targets } from '../lib/actions'
+import { stopAll } from '../lib/cancel'
 import { Button, IconButton } from './ui'
 
 type Choice = 'light' | 'balanced' | 'smallest' | 'target'
@@ -21,7 +22,12 @@ export function CompressDialog() {
 }
 
 function Panel() {
-  const close = () => useStore.getState().setCompressOpen(false)
+  // Closing the window ends any compression still running for it (the other choices, or the one just picked's rivals),
+  // so the engine is not left working, and holding memory, for results nobody will see.
+  const close = () => {
+    stopAll()
+    useStore.getState().setCompressOpen(false)
+  }
   const [pages] = useState(targets)
   const [stem] = useState(() => baseName(pages))
   const [original, setOriginal] = useState<number | null>(null)
@@ -48,7 +54,10 @@ function Panel() {
   useEffect(() => {
     alive.current = true
     ;(async () => {
-      for (const id of ['balanced', 'light', 'smallest'] as const) await run(id, { preset: id })
+      for (const id of ['balanced', 'light', 'smallest'] as const) {
+        if (!alive.current) break // the window was closed: do not start the next one
+        await run(id, { preset: id })
+      }
     })()
     panel.current?.focus()
     return () => {

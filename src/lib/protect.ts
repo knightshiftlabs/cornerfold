@@ -1,6 +1,7 @@
 // Locking a PDF with a password, on this device. The encryption is done by qpdf (the same program many servers use),
 // compiled to WebAssembly and loaded only when someone protects a file. This file holds the parts that do not
 // need the browser, so tests can run them against the real qpdf; protect.worker.ts runs them in a worker.
+import { TOO_SLOW, jobLimitMs, onStop } from './cancel'
 
 /** What to lock the file against. The password is needed to open it; the rest are requests to the reader. */
 export interface ProtectOptions {
@@ -76,16 +77,22 @@ export function protectPdf(bytes: Uint8Array, opts: ProtectOptions): Promise<Uin
   const worker = new Worker(new URL('./protect.worker.ts', import.meta.url), { type: 'module' })
   const copy = bytes.slice()
   return new Promise((resolve, reject) => {
-    const done = () => worker.terminate()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let forget = () => {}
+    // Ends the worker and answers once. Cancel, and a job that runs far too long, come through here too.
+    const finish = (settle: () => void) => {
+      clearTimeout(timer)
+      forget()
+      worker.terminate()
+      settle()
+    }
+    forget = onStop((why) => finish(() => reject(why)))
+    timer = setTimeout(() => finish(() => reject(new Error(TOO_SLOW))), jobLimitMs(bytes.length))
     worker.onmessage = (e: MessageEvent<{ ok: boolean; bytes?: Uint8Array; error?: string }>) => {
-      done()
-      if (e.data.ok && e.data.bytes) resolve(e.data.bytes)
-      else reject(new Error(e.data.error || 'The file could not be locked.'))
+      if (e.data.ok && e.data.bytes) finish(() => resolve(e.data.bytes!))
+      else finish(() => reject(new Error(e.data.error || 'The file could not be locked.')))
     }
-    worker.onerror = () => {
-      done()
-      reject(new Error('The locking engine could not start. Reload the page and try again.'))
-    }
+    worker.onerror = () => finish(() => reject(new Error('The locking engine could not start. Reload the page and try again.')))
     worker.postMessage({ bytes: copy, options: opts, owner: ownerFor(opts) }, [copy.buffer])
   })
 }

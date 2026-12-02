@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { cancelRequested, clearCancel } from './cancel'
 import type { DocDetails } from './details'
 import { arrayMove } from '@dnd-kit/sortable'
 import { DEFAULT_PAPER, type Paper } from './paper'
@@ -251,8 +252,16 @@ export const useStore = create<State>((set, get) => {
         return { pages: next, past: [...s.past, s.pages], future: rest, selected: keepExisting(s.selected, next) }
       }),
 
-    setBusy: (busy) => set({ busy }),
-    notify: (text, opts) => set({ toast: { id: ++toastSeq, text, tone: opts?.tone ?? 'ok', action: opts?.action } }),
+    // A cancel is remembered from the press until the job's bar closes: the job's own "failed" message is then not shown.
+    setBusy: (busy) =>
+      set((s) => {
+        if (!s.busy || !busy) clearCancel()
+        return { busy }
+      }),
+    notify: (text, opts) => {
+      if (opts?.tone === 'error' && cancelRequested()) return // the person stopped it; they do not need to be told it failed
+      set({ toast: { id: ++toastSeq, text, tone: opts?.tone ?? 'ok', action: opts?.action } })
+    },
     dismissToast: () => set({ toast: null }),
   }
 })

@@ -1,6 +1,7 @@
 // Saving pages as images or text, and exporting with page numbers or a watermark. Loaded with the tool panels.
 import { zipSync } from 'fflate'
 import { baseName, download, message, targets } from './actions'
+import { throwIfCancelled } from './cancel'
 import { runJob } from './engine'
 import { checkZipBudget } from './exportBudget'
 import { pagePictures, pageText, renderPageImage } from './pdf'
@@ -27,6 +28,7 @@ export async function saveImages(format: 'jpg' | 'png', dpi: number) {
     st.setBusy('Applying redactions')
     const { pages: flat, sources } = await (await import('./redact')).withRedactions(list)
     for (let i = 0; i < flat.length; i++) {
+      throwIfCancelled()
       st.setBusy(`Saving page ${i + 1} of ${list.length}`)
       const p = flat[i]
       files[`${base}-page-${pad(i + 1, list.length)}.${format}`] = await renderPageImage(sources[p.sourceId], p.index, p.rotation, dpi, type)
@@ -69,6 +71,7 @@ export async function savePictures(): Promise<{ saved: number; redactedSkipped: 
   let redactedSkipped = 0
   try {
     for (let i = 0; i < list.length; i++) {
+      throwIfCancelled()
       st.setBusy(`Looking for pictures on page ${i + 1} of ${list.length}`)
       const p = list[i]
       if (hasRedactions(p.marks)) {
