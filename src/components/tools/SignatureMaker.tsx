@@ -6,6 +6,7 @@ import { SIGNATURE_NOTE, inkToImage, loadSignatureFont, photoSignature, typedSig
 import { unsupportedCharacters } from '../../lib/stampText'
 import { Button, Sheet } from '../ui'
 import { Choices } from './parts'
+import { plain } from '../../lib/bytes'
 
 type Way = 'draw' | 'type' | 'photo'
 
@@ -18,7 +19,7 @@ export function SignatureMaker({ onClose, onMade }: { onClose: () => void; onMad
   const [photo, setPhoto] = useState<MarkImage | null>(null)
   const [drawn, setDrawn] = useState(false)
   // One address per photo, made once and given back when the photo changes or the sheet closes.
-  const photoUrl = useMemo(() => (photo ? URL.createObjectURL(new Blob([photo.png], { type: 'image/png' })) : ''), [photo])
+  const photoUrl = useMemo(() => (photo ? URL.createObjectURL(new Blob([plain(photo.png)], { type: 'image/png' })) : ''), [photo])
   useEffect(() => () => void (photoUrl && URL.revokeObjectURL(photoUrl)), [photoUrl])
   const canvas = useRef<HTMLCanvasElement>(null)
 

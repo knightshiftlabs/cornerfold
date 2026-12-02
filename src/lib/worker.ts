@@ -11,6 +11,7 @@ import { checkZipBudget } from './exportBudget'
 import type { DocDetails } from './details'
 import { writeDetails } from './detailsWrite'
 import { Compressor, PRESETS, budgetsFor, type Codec } from './compress'
+import { plain } from './bytes'
 
 interface WorkerSource {
   id: string
@@ -274,8 +275,8 @@ async function rebuildForm(out: PDFDocument, sourceIds: string[]) {
 // ---- Compression ----
 
 const browserCodec: Codec<ImageBitmap> = {
-  decodeJpeg: (bytes) => createImageBitmap(new Blob([bytes], { type: 'image/jpeg' })),
-  fromRGBA: (rgba, w, h) => createImageBitmap(new ImageData(rgba, w, h)),
+  decodeJpeg: (bytes) => createImageBitmap(new Blob([plain(bytes)], { type: 'image/jpeg' })),
+  fromRGBA: (rgba, w, h) => createImageBitmap(new ImageData(plain(rgba), w, h)),
   async encodeJpeg(src, w, h, quality) {
     const canvas = new OffscreenCanvas(w, h)
     try {
