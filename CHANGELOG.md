@@ -8,7 +8,7 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
-## [1.15.0] - TBD
+## [1.15.0] - 2026-12-03
 
 ### Added
 - A Cancel button for anything that takes more than a moment. A small bar at the bottom of the screen says what Cornerfold is doing (for example "Saving page 2 of 9") and stops it when you press Cancel. It works on every screen size, including phones, where the status text in the top bar was hidden. Stopping ends the PDF engine, so the memory it was using comes back at once, and the next job starts fresh.
