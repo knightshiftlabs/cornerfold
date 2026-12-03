@@ -10,6 +10,7 @@ import { useStore } from './store'
 import { combineText } from './text'
 import type { ProtectOptions } from './protect'
 import type { Stamps } from './stampText'
+import { plain } from './bytes'
 
 const count = (n: number, noun: string) => `${n} ${n === 1 ? noun : `${noun}s`}`
 const pad = (n: number, total: number) => String(n).padStart(Math.max(2, String(total).length), '0')
@@ -66,7 +67,7 @@ export async function savePictures(): Promise<{ saved: number; redactedSkipped: 
   const photos = new Set<string>()
   const pagesDone = new Set<string>() // a page included twice gives its pictures once
   const hashes = new Set<string>() // and a picture stored twice in a file comes out once
-  const digest = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map((x) => x.toString(16).padStart(2, '0')).join('')
+  const digest = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', plain(b)))].map((x) => x.toString(16).padStart(2, '0')).join('')
   let made = 0
   let redactedSkipped = 0
   try {

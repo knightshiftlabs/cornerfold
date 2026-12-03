@@ -4,6 +4,7 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { Source } from './store'
 import { pixelBoxes, type Box } from './redactGeometry'
 import { findInPieces, snapToInk, type FindOptions, type Hit, type Piece, type Raster } from './findText'
+import { plain } from './bytes'
 
 /** The app's code couldn't be loaded, usually because a new version was deployed while this tab was open. */
 export class EngineError extends Error {}
@@ -93,7 +94,7 @@ async function renderPdfPage(id: string, index: number) {
 }
 
 async function renderImage(source: Source) {
-  const blob = new Blob([source.bytes], { type: source.mime })
+  const blob = new Blob([plain(source.bytes)], { type: source.mime })
   const landscape = (source.width ?? 1) > (source.height ?? 1)
   const bmp = await createImageBitmap(blob, landscape ? { resizeWidth: THUMB_PX } : { resizeHeight: THUMB_PX })
   const canvas = document.createElement('canvas')
@@ -138,7 +139,7 @@ async function drawPage(source: Source, index: number, rotation: number, longPx:
       page.cleanup()
     } else {
       const landscape = (source.width ?? 1) >= (source.height ?? 1)
-      const bmp = await createImageBitmap(new Blob([source.bytes], { type: source.mime }), landscape ? { resizeWidth: longPx } : { resizeHeight: longPx })
+      const bmp = await createImageBitmap(new Blob([plain(source.bytes)], { type: source.mime }), landscape ? { resizeWidth: longPx } : { resizeHeight: longPx })
       const quarter = turn % 180 !== 0
       canvas.width = quarter ? bmp.height : bmp.width
       canvas.height = quarter ? bmp.width : bmp.height
@@ -265,7 +266,7 @@ export async function pagePictures(source: Source, index: number, seen: Set<stri
       canvas.height = img.height
       const ctx = canvas.getContext('2d')!
       if (img.bitmap) ctx.drawImage(img.bitmap, 0, 0)
-      else if (img.data) ctx.putImageData(new ImageData(toRgba(img.kind ?? 3, img.data, img.width, img.height), img.width, img.height), 0, 0)
+      else if (img.data) ctx.putImageData(new ImageData(plain(toRgba(img.kind ?? 3, img.data, img.width, img.height)), img.width, img.height), 0, 0)
       else continue
       const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'))
       canvas.width = canvas.height = 0

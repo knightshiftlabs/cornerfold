@@ -5,6 +5,7 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | File | What it protects |
 |---|---|
 | `format.test.ts` | The custom size box and file-size labels |
+| `bytes.test.ts` | Bytes handed to Blob, ImageData and crypto: the same array normally, a copy only out of shared memory |
 | `ingest.test.ts` | Adding files through the app’s real import code: valid PDFs and images, signed, password-protected, restricted, damaged, fake, empty, HEIC and unsupported files, phone-photo rotation |
 | `actions.test.ts` | The buttons: what gets exported, empty inputs, double-clicks, readable error messages |
 | `detection.test.ts` | What happens when a file is added: passwords, restrictions, signatures, damaged or fake files |
