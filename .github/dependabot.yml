@@ -2,14 +2,18 @@
 # .github/workflows/, and the npm packages. Minor and patch updates of the packages come together in one pull
 # request, so a week's worth is one review and one CI run; a major update gets its own. Security updates for npm are
 # also switched on in the repository settings, and arrive as soon as an advisory is published, not weekly.
+# Version updates go to dev, like all other work, and reach main with the next release. (GitHub sends security
+# updates to main whatever this file says.)
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
+    target-branch: dev
     schedule:
       interval: weekly
   - package-ecosystem: npm
     directory: /
+    target-branch: dev
     schedule:
       interval: weekly
     open-pull-requests-limit: 5

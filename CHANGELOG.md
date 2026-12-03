@@ -8,6 +8,9 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Fixed
+- Choosing files in Firefox and Safari could sometimes do nothing: the browser threw away the file picker while it was still open, so the files you picked never arrived. The picker now stays in the page until it closes.
+
 ## [1.15.0] - 2026-12-03
 
 ### Added

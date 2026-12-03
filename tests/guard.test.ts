@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { badRequest } from './e2e/guard'
+import { badRequest, isBrowserNoise } from './e2e/guard'
 
 const origin = 'http://127.0.0.1:4173'
 const bad = (url: string, method = 'GET', hasBody = false) => badRequest(origin, { url, method, hasBody })
@@ -45,5 +45,26 @@ describe('the privacy guard in the browser tests', () => {
     expect(check(`${origin}/assets/index-abc.js?v=1`)).toBeNull()
     expect(check(`${origin}/c/Zm9v`)).toMatch(/does not have/)
     expect(check(`${origin}/privacy/Zm9v`)).toMatch(/does not have/)
+  })
+})
+
+describe('messages from the test browsers themselves', () => {
+  const origin = 'http://127.0.0.1:4173'
+
+  it('ignores the two known ones, exactly as the browsers word them', () => {
+    expect(isBrowserNoise('[JavaScript Error: "NS_BINDING_ABORTED: " {file: "chrome://juggler/content/content/WorkerMain.js" line: 6}]', origin)).toBe(true)
+    expect(isBrowserNoise('/127.0.0.1:4173/sw.js due to access control checks.', origin)).toBe(true)
+  })
+
+  it('still counts everything else, including the same words about any other script or site', () => {
+    for (const m of [
+      'Uncaught TypeError: x is undefined',
+      '/127.0.0.1:4173/assets/index.js due to access control checks.',
+      '/evil.example/sw.js due to access control checks.',
+      'NS_BINDING_ABORTED',
+      'Refused to load https://example.com/x.js because it violates the Content Security Policy',
+    ]) {
+      expect(isBrowserNoise(m, origin), m).toBe(false)
+    }
   })
 })

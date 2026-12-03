@@ -772,3 +772,31 @@ describe('the busy bar', () => {
     await tick()
   })
 })
+
+describe('the file picker', () => {
+  const pickers = () => [...document.querySelectorAll<HTMLInputElement>('body > input[type="file"]')]
+
+  it('stays in the page, hidden, while it is open, so the browser cannot throw it away', async () => {
+    const { pickFiles } = await import('../src/lib/actions')
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+    pickFiles()
+    expect(pickers()).toHaveLength(1)
+    expect(pickers()[0].hidden).toBe(true)
+    expect(pickers()[0].multiple).toBe(true)
+    expect(click).toHaveBeenCalledTimes(1)
+    pickers()[0].dispatchEvent(new Event('cancel'))
+    expect(pickers()).toHaveLength(0)
+    click.mockRestore()
+  })
+
+  it('goes away once files are chosen, and opening it again never leaves two behind', async () => {
+    const { pickFiles } = await import('../src/lib/actions')
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+    pickFiles()
+    pickFiles()
+    expect(pickers()).toHaveLength(1)
+    pickers()[0].dispatchEvent(new Event('change'))
+    expect(pickers()).toHaveLength(0)
+    click.mockRestore()
+  })
+})

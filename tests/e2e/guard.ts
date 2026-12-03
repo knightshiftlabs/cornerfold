@@ -24,3 +24,18 @@ export function badRequest(
   if (isKnownPath && !isKnownPath(path)) return `a request to a path the site does not have: ${url.slice(0, 80)}`
   return null
 }
+
+/**
+ * Messages that come from the test browser's own machinery, not from Cornerfold, so the guard does not count them.
+ * Kept as narrow as possible: each names exactly where it comes from.
+ *   - Playwright drives Firefox through its own add-on, "juggler", which sometimes logs that it aborted one of its
+ *     own loads (NS_BINDING_ABORTED in chrome://juggler/...). No page can make that message.
+ *   - WebKit reports a service worker script whose download was cut short by the next page load as blocked "due to
+ *     access control checks", even on the same site. Only the site's own /sw.js is let through, so any other
+ *     blocked script still fails the test, and the Chrome tests still check the offline copy for real.
+ */
+export function isBrowserNoise(message: string, origin: string): boolean {
+  if (/chrome:\/\/juggler\//.test(message)) return true
+  const host = new URL(origin).host
+  return message === `${host}/sw.js due to access control checks.` || message === `/${host}/sw.js due to access control checks.`
+}

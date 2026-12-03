@@ -84,12 +84,30 @@ export function rotateTargets(delta: number) {
   st.rotate(st.selected.size ? st.selected : new Set(st.pages.map((p) => p.id)), delta)
 }
 
+// The file picker's input stays in the page, hidden, until the picker closes. An input that is only made and
+// clicked, never added to the page, has nothing holding on to it once this function returns, and Firefox and
+// Safari can throw it away while the picker is still open, so the chosen files never arrive.
+let picker: HTMLInputElement | null = null
+
 export function pickFiles() {
+  picker?.remove()
   const input = document.createElement('input')
   input.type = 'file'
   input.multiple = true
   input.accept = 'application/pdf,.pdf,image/*'
-  input.onchange = () => input.files && ingestFiles([...input.files])
+  input.hidden = true
+  const done = () => {
+    input.remove()
+    if (picker === input) picker = null
+  }
+  input.onchange = () => {
+    const files = input.files ? [...input.files] : []
+    done()
+    ingestFiles(files)
+  }
+  input.addEventListener('cancel', done)
+  document.body.append(input)
+  picker = input
   input.click()
 }
 

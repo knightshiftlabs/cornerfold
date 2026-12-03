@@ -1,43 +1,84 @@
-# When a version is tagged (git push --follow-tags), checks that the tag is fit to release, then builds it on GitHub's machines and publishes a Release with the
-# built site as one archive, a SHA256SUMS.txt for every file in it, and that version's changelog entry. The same
-# build is what cornerfold.org serves, so anyone can compare: `sha256sum -c SHA256SUMS.txt` inside the unpacked
-# archive, or the daily live-site check, which compares the running site with a fresh build.
+# Publishes a release when a new version reaches main: merging the release pull request (dev into main, after
+# `npm version` on dev) is all it takes. The workflow sees that package.json has a version with no tag yet, checks it
+# is fit to release, tags the merge commit, builds it on GitHub's machines and publishes a Release with the built site
+# as one archive, a SHA256SUMS.txt for every file in it, and that version's changelog entry. Pushing a v* tag by hand
+# still works, as a fallback. The same build is what cornerfold.org serves, so anyone can compare: `sha256sum -c
+# SHA256SUMS.txt` inside the unpacked archive, or the daily live-site check, which compares the running site with a
+# fresh build.
 name: Release
 on:
   push:
+    branches: [main]
     tags: ['v*']
 permissions:
-  contents: write
-  actions: read   # to see whether CI passed on the tagged commit
+  contents: write # to create the tag and the Release
+  actions: read   # to see whether CI passed on the commit
+concurrency:
+  group: release
+  cancel-in-progress: false
 jobs:
-  release:
+  # Which version, if any, this push releases. A push to main whose version is already tagged (an ordinary merge, or
+  # a security fix) releases nothing.
+  decide:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.which.outputs.tag }}
+      create: ${{ steps.which.outputs.create }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: which
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"; echo "create=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          TAG="v$(node -p "require('./package.json').version")"
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "$TAG is already released; nothing to do."
+            echo "tag=" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"; echo "create=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    needs: decide
+    if: needs.decide.outputs.tag != ''
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.decide.outputs.tag }}
     timeout-minutes: 75 # up to 45 of these are spent waiting for CI to finish
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # the whole history, to check the tagged commit is on main
+          fetch-depth: 0 # the whole history, to check the commit is on main
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
       # The gate. Nothing is built or published until all three checks pass.
       - name: The tag, package.json and the changelog agree
-        run: node scripts/check-release.mjs "$GITHUB_REF_NAME"
-      - name: The tagged commit is on main
+        run: node scripts/check-release.mjs "$TAG"
+      - name: The commit is on main
         run: |
           git fetch origin main
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main, so it is not released. Merge it into main first, or tag a commit that is."; exit 1; }
-      - name: CI passed on the tagged commit
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$TAG is not on main, so it is not released. Merge it into main first, or tag a commit that is."; exit 1; }
+      - name: CI passed on the commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/await-ci.mjs "$GITHUB_SHA" 45
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Tag the release
+        if: needs.decide.outputs.create == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "$TAG" -m "Release ${TAG#v}" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
       - name: Assets
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${TAG#v}"
           node scripts/release-assets.mjs "$VERSION" release
           # A fixed order, owner and time, so building the same commit twice gives the same archive.
           tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='2026-01-01 00:00Z' -C dist -cf - . | gzip -n > "release/cornerfold-$VERSION.tar.gz"
@@ -46,6 +87,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" "release/cornerfold-$VERSION.tar.gz" release/SHA256SUMS.txt \
+          VERSION="${TAG#v}"
+          gh release create "$TAG" "release/cornerfold-$VERSION.tar.gz" release/SHA256SUMS.txt \
             --title "Cornerfold $VERSION" --notes-file release/notes.md --verify-tag
