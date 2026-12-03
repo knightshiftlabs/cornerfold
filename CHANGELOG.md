@@ -8,15 +8,17 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.15.0] - TBD
+
 ### Added
 - A Cancel button for anything that takes more than a moment. A small bar at the bottom of the screen says what Cornerfold is doing (for example "Saving page 2 of 9") and stops it when you press Cancel. It works on every screen size, including phones, where the status text in the top bar was hidden. Stopping ends the PDF engine, so the memory it was using comes back at once, and the next job starts fresh.
 
 ### Fixed
+- A job that never finishes no longer leaves the page stuck on "Exporting". After a long time (three minutes, plus a minute for every 20 MB of files, never more than twenty), Cornerfold stops it and says so, with what to try: fewer pages or a smaller file. This covers exporting, compressing, locking with a password and opening a protected file.
+- Closing the Compress window now stops the compression still running for it, and does not start the remaining levels, so the engine is not left working for nobody.
 - Updated two build and test tools (terser and ws) to versions without newly reported security advisories. Neither is part of the app you use, so nothing changes for you.
 - Brought the smaller dependencies up to date (the styling tool Tailwind, the state library zustand, the build tool Vite and its offline plugin, the Geist font, and the test and type tooling). Nothing looks or works differently.
 - Updated the icons (Lucide 1.86) and the testing and type-checking tools (Vitest 5, TypeScript 5.9, jsdom 30, React 19 types). The icons look the same.
-- A job that never finishes no longer leaves the page stuck on "Exporting". After a long time (three minutes, plus a minute for every 20 MB of files, never more than twenty), Cornerfold stops it and says so, with what to try: fewer pages or a smaller file. This covers exporting, compressing, locking with a password and opening a protected file.
-- Closing the Compress window now stops the compression still running for it, and does not start the remaining levels, so the engine is not left working for nobody.
 
 ## [1.14.0] - 2026-11-26
 
