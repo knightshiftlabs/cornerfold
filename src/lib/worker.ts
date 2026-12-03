@@ -12,6 +12,7 @@ import type { DocDetails } from './details'
 import { writeDetails } from './detailsWrite'
 import { Compressor, PRESETS, budgetsFor, type Codec } from './compress'
 import { plain } from './bytes'
+import { loadPdf } from './loadPdf'
 
 interface WorkerSource {
   id: string
@@ -56,7 +57,7 @@ function loadSource(id: string) {
   if (!doc) {
     const s = sources.get(id)
     if (!s) throw new Error('Source missing in worker')
-    doc = PDFDocument.load(s.bytes, { updateMetadata: false })
+    doc = loadPdf(s.bytes)
     parsed.set(id, doc)
   }
   return doc
@@ -76,7 +77,7 @@ async function sourceFor(id: string, recipe: Recipe) {
   if (!answers || !Object.keys(answers).length) return loadSource(id)
   const s = sources.get(id)
   if (!s) throw new Error('Source missing in worker')
-  const doc = await PDFDocument.load(s.bytes, { updateMetadata: false })
+  const doc = await loadPdf(s.bytes)
   fillForm(doc, answers)
   return doc
 }

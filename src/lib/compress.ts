@@ -6,6 +6,7 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFRe
 import { unzlibSync } from 'fflate'
 import type { DocDetails } from './details'
 import { writeDetails } from './detailsWrite'
+import { loadPdf } from './loadPdf'
 
 export interface Codec<B extends { width: number; height: number }> {
   decodeJpeg(bytes: Uint8Array): Promise<B>
@@ -99,7 +100,7 @@ export class Compressor<B extends { width: number; height: number }> {
   }
 
   async init() {
-    const doc = await PDFDocument.load(this.source, { updateMetadata: false })
+    const doc = await loadPdf(this.source)
     this.maxPagePt = Math.max(...doc.getPages().map((p) => Math.max(p.getWidth(), p.getHeight())), 1)
     this.candidates = findCandidates(doc)
   }
@@ -126,7 +127,7 @@ export class Compressor<B extends { width: number; height: number }> {
   }
 
   private async runNow(params: Params): Promise<Uint8Array> {
-    const doc = await PDFDocument.load(this.source, { updateMetadata: false })
+    const doc = await loadPdf(this.source)
     const capPx = (this.maxPagePt / 72) * params.dpi
     for (const c of this.candidates) {
       const jpeg = await this.encode(doc, c, capPx, params.quality)
