@@ -1,8 +1,6 @@
 // Cancel on a phone, where the status text in the top bar is hidden.
 import { test, expect } from './fixtures'
 
-test.beforeEach(async ({ app }) => app.open())
-
 test('Cancel is reachable on a phone, where the status text in the top bar is hidden', async ({ page, app }) => {
   await page.addInitScript(() => {
     const send = Worker.prototype.postMessage
@@ -11,8 +9,7 @@ test('Cancel is reachable on a phone, where the status text in the top bar is hi
       return send.call(this, message, transfer as Transferable[])
     } as typeof Worker.prototype.postMessage
   })
-  await page.reload()
-  await expect(page.getByRole('button', { name: 'Choose files' }).first()).toBeVisible()
+  await app.open() // opened only now, so the page starts with the stuck engine
   await app.add('report.pdf')
   await app.thumbnails(4)
   await page.getByRole('button', { name: /^Export/ }).first().click()

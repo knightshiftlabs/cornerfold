@@ -43,6 +43,9 @@ test('the page cards show their buttons without hovering, since a phone can’t 
 test('the Tools menu rises from the bottom, inside the screen, and every tool can be reached', async ({ page }) => {
   await page.getByRole('button', { name: 'Tools' }).tap()
   const menu = page.getByRole('menu')
+  await expect(menu).toBeVisible()
+  // Measure where the menu comes to rest, not a frame of it still rising (a slow machine can catch it mid-way).
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))))
   const box = (await menu.boundingBox())!
   const screen = page.viewportSize()!
   expect(box.x).toBeGreaterThanOrEqual(0)

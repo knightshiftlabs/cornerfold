@@ -63,6 +63,7 @@ test('text goes exactly where the page is clicked', async ({ page, app }) => {
   await editor(page).getByRole('button', { name: 'Text' }).click()
   await expect(editor(page).getByRole('status')).toContainText('Click on the page where it should go')
   await clickPage(page, 0.5, 0.5)
+  await expect(editor(page).getByLabel('Text to add')).toBeFocused() // Firefox can take a moment to focus it
   await page.keyboard.type('Approved')
   await page.keyboard.press('Escape')
   await done(page)

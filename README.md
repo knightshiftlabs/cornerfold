@@ -63,7 +63,7 @@ detection, size parsing, editing and undo, and the interface in a simulated brow
 
 **On GitHub:** every push runs the tests and the build on a clean Linux machine (`.github/workflows/ci.yml`). A red cross next to a commit means something broke. Cloudflare also runs the tests before every build (`npm test && npm run build`), so a commit with failing tests is not deployed. Security reports: see `SECURITY.md`.
 
-**Dependencies:** Dependabot opens a weekly pull request for the pinned GitHub Actions and for npm packages (minor and patch updates grouped; `.github/dependabot.yml`). Read each, let CI run, then merge or close it.
+**Dependencies:** Dependabot opens a weekly pull request into `dev` for the pinned GitHub Actions and for npm packages (minor and patch updates grouped; `.github/dependabot.yml`). Read each, let CI run, then merge or close it. Security updates still go straight to `main`.
 
 **Release criteria:** no release unless `npm test` passes and the production build succeeds. This is
 enforced: `npm version patch`, `minor` or `major` runs both first and stops, with no version bump and
@@ -76,12 +76,12 @@ Cornerfold follows [Semantic Versioning](https://semver.org). For an app people 
 
 `CHANGELOG.md` is the single source of truth. Every build turns it into the public page at `/changes.html`, so never edit that page directly.
 
-While working, add each user-facing change under `## [Unreleased]`, in plain language a user would understand. To release:
+While working, add each user-facing change under `## [Unreleased]`, in plain language a user would understand. Work happens on `dev` (or a branch merged into it); `main` is what cornerfold.org serves. To release, on `dev`:
 
 1. In `CHANGELOG.md`, rename `## [Unreleased]` to the new version with **TBD** as its date, e.g. `## [1.1.0] - TBD`, and add a fresh empty `## [Unreleased]` above it. **Don't type a date.** The release command writes it (step 3), because a hand-typed date in the public release history is easy to get wrong.
 2. Commit that: `git add .` then `git commit -m "Changelog for 1.1.0"`.
-3. Bump the version: `npm version 1.1.0 -m "Release %s"`. This runs the tests and the production build first (if anything fails, nothing is released), bumps the version, then **stamps today's date in India time** (`scripts/stamp-date.mjs`) into the changelog entry, and into the "Last updated" line of the privacy policy and terms **only if that page's text changed since the last release**, and finally commits and tags. It stops if the clock is earlier than the previous release's date. To release under a different date, set it for that one command: in PowerShell, `$env:RELEASE_DATE="2026-11-15"; npm version 1.1.0 -m "Release %s"`.
-4. Publish with the tag: `git push --follow-tags`. The Release workflow then checks, before it builds anything, that the tag matches `package.json` and has a dated changelog entry (`scripts/check-release.mjs`), that the tagged commit is on `main`, and that CI passed on it (`scripts/await-ci.mjs` waits for CI to finish, up to 45 minutes). If any check fails, nothing is published: fix it and tag the fixed commit.
+3. Bump the version: `npm version 1.1.0 -m "Release %s"`. This runs the tests and the production build first (if anything fails, nothing is released), bumps the version, then **stamps today's date in India time** (`scripts/stamp-date.mjs`) into the changelog entry, and into the "Last updated" line of the privacy policy and terms **only if that page's text changed since the last release**, and finally commits. It stops if the clock is earlier than the previous release's date. To release under a different date, set it for that one command: in PowerShell, `$env:RELEASE_DATE="2026-11-15"; npm version 1.1.0 -m "Release %s"`. (It also makes a local tag; there is no need to push it.)
+4. Push `dev` (`git push origin dev`), open a pull request from `dev` into `main`, and merge it with **Create a merge commit**. That is the release: the Release workflow sees a version on `main` with no tag yet, checks that `package.json` and the changelog agree on it and the date is stamped (`scripts/check-release.mjs`), and that CI passed on the merge commit (`scripts/await-ci.mjs` waits for CI to finish, up to 45 minutes). Only then does it tag the merge commit, build, and publish the Release. If any check fails, nothing is tagged or published: fix it on `dev` and release again. Pushing a `v*` tag by hand still works, as a fallback.
 
 `public/changes.html` and `public/licenses.txt` are generated on every build (and when the dev server starts), so they are not committed to Git. Every build regenerates `public/licenses.txt` (the open-source notices) from the installed packages, so adding a dependency updates it automatically.
 

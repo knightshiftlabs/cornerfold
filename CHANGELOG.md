@@ -8,6 +8,12 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.15.1] - 2026-12-03
+
+### Fixed
+- Text or pictures that a PDF's own later edits had deleted could come back when you exported it. A PDF can be saved by adding changes to the end of the file, and a change can delete something from a page; every reader, including Cornerfold's preview, shows it gone, but the export brought it back. Exports now match what you see.
+- Choosing files in Firefox and Safari could sometimes do nothing: the browser threw away the file picker while it was still open, so the files you picked never arrived. The picker now stays in the page until it closes.
+
 ## [1.15.0] - 2026-12-03
 
 ### Added

@@ -10,6 +10,8 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `actions.test.ts` | The buttons: what gets exported, empty inputs, double-clicks, readable error messages |
 | `detection.test.ts` | What happens when a file is added: passwords, restrictions, signatures, damaged or fake files |
 | `compress.test.ts` | Compression quality, size targets, and the files it must leave alone |
+| `realFiles.test.ts` | 22 real-world PDFs from qpdf's test suite (cross-reference streams, hybrid and looping indexes, incremental updates, linearized files, inherited page settings, broken streams, Acrobat forms, signatures, every kind of encryption; see `fixtures/real/README.md`), each opened as the app opens it and then merged, turned, reordered, split, compressed and numbered: every result keeps every page and word, draws, and has no metadata |
+| `loadPdf.test.ts` | Objects a PDF's own later updates deleted stay deleted, in classic indexes and in index streams (with the PNG predictor they usually use), while objects written again afterwards are kept |
 | `worker.test.ts` | The export engine exactly as the app runs it: merge, split (into pages, ranges, or parts under a size), compress, blank pages, photos on paper, page numbers and watermarks read back as they appear on screen (including turned pages), forms (including merging copies of the same form), retrying a failed compression |
 | `memory.test.ts` | How much compression keeps in memory: the budget for decoded pictures, freeing, jobs taking turns, identical output whatever the budget, smaller budgets for small devices |
 | `engine.test.ts` | The messages between the page and the PDF engine, including when the browser can't send one, Cancel, and a job that never finishes |

@@ -1,6 +1,7 @@
 // Opening PDFs that are protected. Runs inside the PDF engine's worker, never on the page.
 // A password is used once, to decrypt a copy of the file in memory. Nothing is stored or sent.
 import { PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFNumber, PDFRawStream, PDFRef, PDFStream } from '@cantoo/pdf-lib'
+import { loadPdf } from './loadPdf'
 
 export type UnlockResult =
   | { status: 'not-encrypted' }
@@ -24,7 +25,7 @@ export async function unlockPdf(bytes: Uint8Array, password: string): Promise<Un
   const flags = probe.context.lookup(probe.context.trailerInfo.Encrypt, PDFDict)?.get(PDFName.of('P'))
   const restricted = flags instanceof PDFNumber ? (flags.asNumber() & PERMISSIONS) !== PERMISSIONS : false
   try {
-    const doc = await PDFDocument.load(bytes, { password, updateMetadata: false })
+    const doc = await loadPdf(bytes, { password })
     dropProtectionLeftovers(doc, probe.context.trailerInfo.Encrypt)
     return { status: 'ok', bytes: await doc.save(), restricted }
   } catch (e) {
