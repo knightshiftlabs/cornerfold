@@ -1,5 +1,6 @@
 // A one-off probe, not part of the suite: which image formats can this browser itself decode, and what does
-// Cornerfold do with each one when it is added alone? Run: npx playwright test probe-images --project=webkit
+// Cornerfold do with each one when it is added alone? It checks nothing, it only prints, so it is skipped unless asked
+// for. Run: PROBE=1 npx playwright test probe-images --project=webkit (in PowerShell, set $env:PROBE=1 first)
 import { test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,6 +15,7 @@ const CASES = [
 ] as const
 
 test('probe: browser decoding and Cornerfold, one format at a time', async ({ page, browserName }) => {
+  test.skip(!process.env.PROBE, 'a one-off probe; set PROBE=1 to run it')
   const lines: string[] = [`browser: ${browserName}`]
   await page.goto('/')
   for (const [name, type] of CASES) {
