@@ -1,6 +1,7 @@
 import { useStore } from './store'
 import { runJob } from './engine'
 import { ingestFiles } from './ingest'
+import { plain } from './bytes'
 
 /** Actions apply to the selection, or to everything when nothing is selected. */
 export function targets() {
@@ -15,7 +16,7 @@ export function baseName(pageList: { sourceId: string }[]) {
 }
 
 export function download(bytes: Uint8Array, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([bytes], { type }))
+  const url = URL.createObjectURL(new Blob([plain(bytes)], { type }))
   const a = document.createElement('a')
   a.href = url
   a.download = name

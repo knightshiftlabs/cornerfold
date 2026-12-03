@@ -138,6 +138,34 @@ describe('compress panel', () => {
     expect($('[role="dialog"]')).toBeNull()
   })
 
+  it('closing it stops the compression still running, and does not start the next one (the engine would work on for nobody)', async () => {
+    const made: { terminated: boolean }[] = []
+    vi.stubGlobal(
+      'Worker',
+      class {
+        terminated = false
+        constructor() {
+          made.push(this)
+        }
+        postMessage() {} // never answers: a compression that is still going
+        terminate() {
+          this.terminated = true
+        }
+      },
+    )
+    try {
+      await openPanel()
+      await tick()
+      expect(made).toHaveLength(1) // the first level is being worked out
+      await press('Escape')
+      await tick()
+      expect(made[0].terminated).toBe(true)
+      expect(made).toHaveLength(1) // and the other two levels were not started afterwards
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('pauses page shortcuts while open', async () => {
     await openPanel()
     await press('r')
@@ -698,5 +726,49 @@ describe('the toolbar on phones', () => {
     expect($('header a[aria-label="Cornerfold home"]')!.className).toContain('max-sm:hidden')
     expect($('header button[aria-label="Undo"]')!.className).toContain('max-sm:hidden')
     useStore.getState().deselect()
+  })
+})
+
+describe('the busy bar', () => {
+  const cancelButton = () => $$('[role="status"] button').find((b) => b.textContent === 'Cancel')
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+  it('appears for work that takes a moment, and Cancel stops it and says so', async () => {
+    const { onStop } = await import('../src/lib/cancel')
+    let stopped = false
+    const forget = onStop(() => void (stopped = true))
+    useStore.getState().setBusy('Saving page 2 of 9')
+    await tick()
+    expect(cancelButton()).toBeUndefined() // not yet: quick jobs never show it
+    await wait(800)
+    expect(cancelButton()).toBeDefined()
+    expect(text()).toContain('Saving page 2 of 9')
+    cancelButton()!.click()
+    await tick()
+    expect(stopped).toBe(true)
+    expect(useStore.getState().toast?.text).toBe('Cancelled')
+    useStore.getState().setBusy(null) // the stopped job’s own cleanup
+    await tick()
+    expect(cancelButton()).toBeUndefined()
+    forget()
+  })
+
+  it('never flashes for a job that finishes quickly', async () => {
+    useStore.getState().setBusy('Exporting')
+    await tick()
+    useStore.getState().setBusy(null)
+    await wait(800)
+    expect(cancelButton()).toBeUndefined()
+  })
+
+  it('shows the step the work has reached as it changes, without starting over', async () => {
+    useStore.getState().setBusy('Saving page 1 of 9')
+    await wait(800)
+    useStore.getState().setBusy('Saving page 2 of 9')
+    await tick()
+    expect(text()).toContain('Saving page 2 of 9')
+    expect(cancelButton()).toBeDefined()
+    useStore.getState().setBusy(null)
+    await tick()
   })
 })

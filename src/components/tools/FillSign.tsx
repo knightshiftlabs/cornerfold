@@ -10,6 +10,7 @@ import { SignatureMaker } from './SignatureMaker'
 import { FindRedact } from './FindRedact'
 import { SIGNATURE_NOTE } from '../../lib/signature'
 import { REDACT_NOTE } from '../../lib/redactNote'
+import { plain } from '../../lib/bytes'
 
 /** A mark before it has an id and a place. (Omit over each kind separately, so each keeps its own fields.) */
 type NewMark = Mark extends infer M ? (M extends Mark ? Omit<M, 'id' | 'x' | 'y'> & { x?: number; y?: number } : never) : never
@@ -33,7 +34,7 @@ function usePageView(page: Page | undefined) {
     ;(async () => {
       if (source.kind === 'image') {
         // A photo is shown on the paper chosen for photos, exactly where the export puts it.
-        url = URL.createObjectURL(new Blob([source.bytes], { type: source.mime }))
+        url = URL.createObjectURL(new Blob([plain(source.bytes)], { type: source.mime }))
         const { page: size, box } = placeImage((source.width ?? 1) * 0.75, (source.height ?? 1) * 0.75, paper)
         if (alive) setView({ url, size, photo: { x: box.x / size[0], y: 1 - (box.y + box.height) / size[1], w: box.width / size[0], h: box.height / size[1] } })
         return
@@ -269,7 +270,7 @@ export default function FillSign() {
         </Button>
         {Object.values(markImages).slice(-2).map((img, i) => (
           <Button key={img.id} className="border border-line" onClick={() => addSignature(img)} aria-label={`Add signature ${i + 1} again`}>
-            <img src={URL.createObjectURL(new Blob([img.png], { type: 'image/png' }))} alt="" className="h-6 max-w-16 object-contain" onLoad={(e) => URL.revokeObjectURL(e.currentTarget.src)} />
+            <img src={URL.createObjectURL(new Blob([plain(img.png)], { type: 'image/png' }))} alt="" className="h-6 max-w-16 object-contain" onLoad={(e) => URL.revokeObjectURL(e.currentTarget.src)} />
           </Button>
         ))}
         <Button className="border border-line" aria-label="Tick" aria-pressed={armed?.kind === 'tick'} onClick={offer({ kind: 'tick', size: 16 })}>
@@ -464,7 +465,7 @@ function MarkView(props: {
   useEffect(() => {
     if (editing) area.current?.focus()
   }, [editing])
-  const url = useMemo(() => (props.image ? URL.createObjectURL(new Blob([props.image.png], { type: 'image/png' })) : ''), [props.image])
+  const url = useMemo(() => (props.image ? URL.createObjectURL(new Blob([plain(props.image.png)], { type: 'image/png' })) : ''), [props.image])
   useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url])
 
   const ring = selected ? 'outline outline-2 outline-offset-2 outline-ink' : 'hover:outline hover:outline-1 hover:outline-dashed hover:outline-ink/60'

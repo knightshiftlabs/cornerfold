@@ -82,3 +82,15 @@ describe('the test server serves the build as Cloudflare does', () => {
     }
   })
 })
+
+describe('the security contact file (public/.well-known/security.txt)', () => {
+  // RFC 9116 files carry an expiry date so that a stale one is not trusted. This turns red 45 days before it,
+  // as the reminder to renew it, so the file never actually lapses.
+  it('does not expire within the next 45 days: renew the Expires line', () => {
+    const text = readFileSync('public/.well-known/security.txt', 'utf8')
+    const expires = /^Expires:\s*(\S+)/m.exec(text)?.[1]
+    expect(expires, 'security.txt needs an Expires line').toBeTruthy()
+    const days = (new Date(expires!).getTime() - Date.now()) / 86_400_000
+    expect(days, `security.txt expires ${expires}: renew it (a year ahead is fine)`).toBeGreaterThan(45)
+  })
+})

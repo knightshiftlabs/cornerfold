@@ -5,6 +5,7 @@
 // This happens in one place that every export passes through (`withRedactions`, called by the engine and by saving
 // pages as images), so there is no way to export a redacted page without it. The export engine also refuses a
 // redaction that reaches it (markDraw.ts), which is the last line of defence.
+import { throwIfCancelled } from './cancel'
 import { forgetSources } from './engine'
 import { hasRedactions, redactionsOf } from './marks'
 import { placeImage } from './paper'
@@ -66,6 +67,7 @@ export async function withRedactions(pages: Page[]): Promise<{ pages: Page[]; so
       out.push(p)
       continue
     }
+    throwIfCancelled()
     const flat = await flatten(p, sources[p.sourceId])
     sources[flat.id] = flat
     const marks = (p.marks ?? []).filter((m) => m.kind !== 'redact')

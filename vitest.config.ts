@@ -12,9 +12,10 @@ export default defineConfig({
       { find: /^react-dom\/client$/, replacement: 'preact/compat/client' },
       { find: /^react-dom$/, replacement: 'preact/compat' },
       { find: /^react$/, replacement: 'preact/compat' },
-      // These packages have no "exports" map, so Node would pick their CommonJS builds, which load
-      // real React instead of Preact. Point them at their modern builds instead.
-      { find: /^lucide-react$/, replacement: 'lucide-react/dist/esm/lucide-react.js' },
+      // Under Node these packages resolve to their CommonJS builds (lucide-react's "exports" map lists the
+      // CommonJS build first for Node; the others have no map), which load real React instead of Preact.
+      // Point them at their modern builds instead.
+      { find: /^lucide-react$/, replacement: fileURLToPath(new URL('./node_modules/lucide-react/dist/esm/lucide-react.mjs', import.meta.url)) },
       { find: /^@dnd-kit\/(core|sortable|utilities|accessibility)$/, replacement: '@dnd-kit/$1/dist/$1.esm.js' },
     ],
   },

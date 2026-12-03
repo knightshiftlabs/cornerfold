@@ -110,3 +110,16 @@ describe('text extraction', () => {
     expect(out.text.match(/SECRET/g)).toHaveLength(1)
   })
 })
+
+describe('Cancel while redacted pages are being flattened', () => {
+  it('stops between pages: no further page is drawn once Cancel was pressed, and no half-done result is returned', async () => {
+    const { cancelWork, clearCancel } = await import('../src/lib/cancel')
+    rendered.mockImplementationOnce(async () => {
+      cancelWork() // pressed while the first page is being drawn
+      return { bytes: new Uint8Array([1]), width: 10, height: 10 }
+    })
+    await expect(withRedactions([page('a', 0, [box()]), page('b', 1, [box()]), page('c', 2, [box()])])).rejects.toMatchObject({ name: 'CancelledError' })
+    expect(rendered).toHaveBeenCalledTimes(1)
+    clearCancel()
+  })
+})

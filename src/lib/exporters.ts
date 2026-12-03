@@ -1,6 +1,7 @@
 // Saving pages as images or text, and exporting with page numbers or a watermark. Loaded with the tool panels.
 import { zipSync } from 'fflate'
 import { baseName, download, message, targets } from './actions'
+import { throwIfCancelled } from './cancel'
 import { runJob } from './engine'
 import { checkZipBudget } from './exportBudget'
 import { pagePictures, pageText, renderPageImage } from './pdf'
@@ -9,6 +10,7 @@ import { useStore } from './store'
 import { combineText } from './text'
 import type { ProtectOptions } from './protect'
 import type { Stamps } from './stampText'
+import { plain } from './bytes'
 
 const count = (n: number, noun: string) => `${n} ${n === 1 ? noun : `${noun}s`}`
 const pad = (n: number, total: number) => String(n).padStart(Math.max(2, String(total).length), '0')
@@ -27,6 +29,7 @@ export async function saveImages(format: 'jpg' | 'png', dpi: number) {
     st.setBusy('Applying redactions')
     const { pages: flat, sources } = await (await import('./redact')).withRedactions(list)
     for (let i = 0; i < flat.length; i++) {
+      throwIfCancelled()
       st.setBusy(`Saving page ${i + 1} of ${list.length}`)
       const p = flat[i]
       files[`${base}-page-${pad(i + 1, list.length)}.${format}`] = await renderPageImage(sources[p.sourceId], p.index, p.rotation, dpi, type)
@@ -64,11 +67,12 @@ export async function savePictures(): Promise<{ saved: number; redactedSkipped: 
   const photos = new Set<string>()
   const pagesDone = new Set<string>() // a page included twice gives its pictures once
   const hashes = new Set<string>() // and a picture stored twice in a file comes out once
-  const digest = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map((x) => x.toString(16).padStart(2, '0')).join('')
+  const digest = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', plain(b)))].map((x) => x.toString(16).padStart(2, '0')).join('')
   let made = 0
   let redactedSkipped = 0
   try {
     for (let i = 0; i < list.length; i++) {
+      throwIfCancelled()
       st.setBusy(`Looking for pictures on page ${i + 1} of ${list.length}`)
       const p = list[i]
       if (hasRedactions(p.marks)) {

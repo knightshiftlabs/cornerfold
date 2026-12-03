@@ -1,4 +1,4 @@
-# When a version is tagged (git push --follow-tags), builds it on GitHub's machines and publishes a Release with the
+# When a version is tagged (git push --follow-tags), checks that the tag is fit to release, then builds it on GitHub's machines and publishes a Release with the
 # built site as one archive, a SHA256SUMS.txt for every file in it, and that version's changelog entry. The same
 # build is what cornerfold.org serves, so anyone can compare: `sha256sum -c SHA256SUMS.txt` inside the unpacked
 # archive, or the daily live-site check, which compares the running site with a fresh build.
@@ -8,17 +8,32 @@ on:
     tags: ['v*']
 permissions:
   contents: write
+  actions: read   # to see whether CI passed on the tagged commit
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 75 # up to 45 of these are spent waiting for CI to finish
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the whole history, to check the tagged commit is on main
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
+      # The gate. Nothing is built or published until all three checks pass.
+      - name: The tag, package.json and the changelog agree
+        run: node scripts/check-release.mjs "$GITHUB_REF_NAME"
+      - name: The tagged commit is on main
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main, so it is not released. Merge it into main first, or tag a commit that is."; exit 1; }
+      - name: CI passed on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/await-ci.mjs "$GITHUB_SHA" 45
       - run: npm ci
+      - run: npm test
       - run: npm run build
       - name: Assets
         run: |
