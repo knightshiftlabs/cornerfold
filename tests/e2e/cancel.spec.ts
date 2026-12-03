@@ -2,8 +2,6 @@
 // replaced, and the next export works.
 import { test, expect } from './fixtures'
 
-test.beforeEach(async ({ app }) => app.open())
-
 test('Cancel stops a stuck export, says so, and the next export works', async ({ page, app }) => {
   // Make the engine swallow merge jobs, as if it were stuck. Everything else about it is real.
   await page.addInitScript(() => {
@@ -13,8 +11,7 @@ test('Cancel stops a stuck export, says so, and the next export works', async ({
       return send.call(this, message, transfer as Transferable[])
     } as typeof Worker.prototype.postMessage
   })
-  await page.reload()
-  await expect(page.getByRole('button', { name: 'Choose files' }).first()).toBeVisible()
+  await app.open() // opened only now, so the page starts with the stuck engine; a reload could be raced in Firefox
   await app.add('report.pdf')
   await app.thumbnails(4)
 
