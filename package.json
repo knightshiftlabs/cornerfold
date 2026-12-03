@@ -29,7 +29,7 @@
     "fflate": "^0.8.2",
     "lucide-react": "^1.86.0",
     "pdfjs-dist": "^4.10.38",
-    "preact": "^10.29.8",
+    "preact": "^11.2.0",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
