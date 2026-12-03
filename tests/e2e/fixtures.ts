@@ -30,7 +30,8 @@ export class App {
   constructor(readonly page: Page) {}
 
   async open() {
-    await this.page.goto('/')
+    // Not waiting for the "load" event, which WebKit on Linux sometimes never fires; the button below is what counts.
+    await this.page.goto('/', { waitUntil: 'domcontentloaded' })
     await expect(this.page.getByRole('button', { name: 'Choose files' }).first()).toBeVisible()
   }
 
