@@ -27,5 +27,6 @@ export default async function setup() {
   await make('text-100.pdf', () => textPdf(100))
   await make('text-500.pdf', () => textPdf(500))
   await make('scans-20.pdf', () => scanPdf(20)) // 20 full-page photos, as from a phone scanner
+  await make('scans-60.pdf', () => scanPdf(60)) // the same, three times as many: a large scanned document
   for (let i = 1; i <= 10; i++) await make(`part-${String(i).padStart(2, '0')}.pdf`, () => textPdf(20, `Part ${i}`))
 }

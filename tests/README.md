@@ -126,3 +126,7 @@ devices or a person:
 
 The manual checklist in the torture-test pack covers these. Run it before any release that touches
 file handling.
+
+## Benchmarks
+
+`tests/bench/` (run with `npm run bench`, not part of `npm test`) times the main jobs in real Chrome on generated files of real sizes, and records the browser's memory. Its limits are loose (about five times normal), so it only fails when something becomes many times slower. Results: `docs/PERFORMANCE.md`.

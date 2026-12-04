@@ -60,6 +60,7 @@ const CASES = [
   { case: '100 pages of text', files: ['text-100.pdf'] },
   { case: '500 pages of text', files: ['text-500.pdf'] },
   { case: '20 full-page photos', files: ['scans-20.pdf'] },
+  { case: '60 full-page photos', files: ['scans-60.pdf'] },
   { case: '10 files of 20 pages', files: Array.from({ length: 10 }, (_, i) => `part-${String(i + 1).padStart(2, '0')}.pdf`) },
 ]
 
@@ -95,6 +96,13 @@ for (const c of CASES) {
     const mb = c.files.reduce((sum, f) => sum + statSync(join(BENCH_FILES, f)).size, 0) / 1024 / 1024
     const row = { case: c.case, mb: Math.round(mb * 10) / 10, pages, open, export: exportTime, split, compress, peakMb: platform() === 'linux' ? Math.round(peak) : null }
     appendFileSync(RESULTS, JSON.stringify(row) + '\n')
+    // Loose limits, around five times what an ordinary 2-core machine takes (docs/PERFORMANCE.md): they catch a job
+    // becoming many times slower, not the normal ups and downs of a shared CI machine.
+    const limit = c.case.includes('60 full-page') ? 45 : 15
+    expect.soft(open, 'open').toBeLessThanOrEqual(limit)
+    expect.soft(exportTime, 'export').toBeLessThanOrEqual(limit)
+    expect.soft(split, 'split').toBeLessThanOrEqual(limit)
+    expect.soft(compress, 'compress').toBeLessThanOrEqual(limit)
     console.log(JSON.stringify(row))
   })
 }
