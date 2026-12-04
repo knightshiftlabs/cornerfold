@@ -8,6 +8,9 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Fixed
+- The page no longer goes busy for a moment just after it appears on slower phones. Cornerfold now gets its PDF engine ready when you start doing something, or a few seconds after the page has loaded, instead of straight away.
+
 ## [1.15.1] - 2026-12-03
 
 ### Fixed

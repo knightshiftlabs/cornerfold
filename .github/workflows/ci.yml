@@ -21,6 +21,8 @@ jobs:
       - run: npm ci
       - run: npm run test:coverage
       - run: npm run build
+      - name: Starting JavaScript under 100 KB compressed
+        run: node scripts/check-size.mjs
 
   # A short fuzz run with a fixed seed: the same corrupted files every time, so a red cross here is a real regression
   # and can be replayed. A longer random run happens weekly, see fuzz.yml.
