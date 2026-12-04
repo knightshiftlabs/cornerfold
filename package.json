@@ -16,7 +16,8 @@
     "test:e2e": "npm run build && playwright test --project=desktop --project=phone",
     "preversion": "npm test && npm run build",
     "version": "node scripts/stamp-date.mjs",
-    "check:live": "node scripts/check-live.mjs"
+    "check:live": "node scripts/check-live.mjs",
+    "bench": "npm run build && playwright test --config playwright.bench.config.ts"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "^2.11.1",
