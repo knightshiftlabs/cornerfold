@@ -49,7 +49,7 @@ test('compression shows each level’s real size before download, and delivers e
 })
 
 // Slow by nature: it compresses repeatedly to home in on the limit, which takes over a minute for two pages on a
-// slow machine. A known performance problem, measured in the benchmarks; this waits as long as it takes.
+// slow machine. A known performance problem (docs/PERFORMANCE.md); this waits as long as it takes.
 test('fit under a size limit delivers a file under that limit', async ({ page, app }) => {
   test.setTimeout(300_000)
   await app.add('scan-small.pdf')
