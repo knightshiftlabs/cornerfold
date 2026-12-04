@@ -1,5 +1,5 @@
 // Makes the benchmark files once per run, into test-results/bench/files/ (not committed: the biggest is tens of MB).
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PDFDocument, StandardFonts } from '@cantoo/pdf-lib'
 import { scanPdf } from '../helpers/fixtures'
@@ -19,6 +19,7 @@ async function textPdf(pages: number, label = 'Report') {
 
 export default async function setup() {
   mkdirSync(BENCH_FILES, { recursive: true })
+  rmSync(join(BENCH_FILES, '..', 'rows.jsonl'), { force: true }) // results of an earlier run
   const make = async (name: string, bytes: () => Promise<Uint8Array>) => {
     if (!existsSync(join(BENCH_FILES, name))) writeFileSync(join(BENCH_FILES, name), await bytes())
   }

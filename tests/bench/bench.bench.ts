@@ -3,13 +3,16 @@
 // Times depend on the machine, so the results are recorded with it (test-results/bench/results.json and
 // docs/PERFORMANCE.md) rather than checked against fixed numbers.
 import { test, expect, type Page, type Browser } from '@playwright/test'
-import { readFileSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { PDFDocument } from '@cantoo/pdf-lib'
 import { cpus, totalmem, platform } from 'node:os'
 import { join } from 'node:path'
 import { BENCH_FILES } from './setup'
 
 type Row = { case: string; mb: number; pages: number; open: number; export: number; split: number; compress: number; peakMb: number | null }
-const rows: Row[] = []
+// Each result is written as soon as it is measured: a failed case restarts the test worker, which forgets memory.
+// tests/bench/setup.ts clears the file at the start of each run.
+const RESULTS = join(BENCH_FILES, '..', 'rows.jsonl')
 
 /** The memory of every Chrome process (Linux), in MB. Chrome reports its process ids; the kernel reports their size. */
 async function chromeMemory(browser: Browser) {
@@ -53,15 +56,17 @@ const download = async (page: Page, trigger: () => Promise<unknown>) => {
 }
 
 const CASES = [
-  { case: '5 pages of text', files: ['text-5.pdf'], pages: 5 },
-  { case: '100 pages of text', files: ['text-100.pdf'], pages: 100 },
-  { case: '500 pages of text', files: ['text-500.pdf'], pages: 500 },
-  { case: '20 full-page photos', files: ['scans-20.pdf'], pages: 20 },
-  { case: '10 files of 20 pages', files: Array.from({ length: 10 }, (_, i) => `part-${String(i + 1).padStart(2, '0')}.pdf`), pages: 200 },
+  { case: '5 pages of text', files: ['text-5.pdf'] },
+  { case: '100 pages of text', files: ['text-100.pdf'] },
+  { case: '500 pages of text', files: ['text-500.pdf'] },
+  { case: '20 full-page photos', files: ['scans-20.pdf'] },
+  { case: '10 files of 20 pages', files: Array.from({ length: 10 }, (_, i) => `part-${String(i + 1).padStart(2, '0')}.pdf`) },
 ]
 
 for (const c of CASES) {
   test(c.case, async ({ page, browser }) => {
+    let pages = 0
+    for (const f of c.files) pages += (await PDFDocument.load(readFileSync(join(BENCH_FILES, f)))).getPageCount()
     await page.goto('/')
     await expect(page.getByRole('button', { name: 'Choose files' }).first()).toBeVisible()
     let peak = 0
@@ -75,7 +80,7 @@ for (const c of CASES) {
     const open = await step(async () => {
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Choose files' }).first().click()])
       await chooser.setFiles(c.files.map((f) => join(BENCH_FILES, f)))
-      await expect(cards(page)).toHaveCount(c.pages, { timeout: 10 * 60_000 })
+      await expect(cards(page)).toHaveCount(pages, { timeout: 10 * 60_000 })
       await expect.poll(() => page.evaluate(() => !!document.querySelector<HTMLImageElement>('li[aria-label^="Page "] img')?.complete), { timeout: 10 * 60_000 }).toBe(true)
     })
     const exportTime = await step(() => download(page, () => page.getByRole('button', { name: /^Export/ }).first().click()))
@@ -88,13 +93,14 @@ for (const c of CASES) {
     })
 
     const mb = c.files.reduce((sum, f) => sum + statSync(join(BENCH_FILES, f)).size, 0) / 1024 / 1024
-    const row = { case: c.case, mb: Math.round(mb * 10) / 10, pages: c.pages, open, export: exportTime, split, compress, peakMb: platform() === 'linux' ? Math.round(peak) : null }
-    rows.push(row)
+    const row = { case: c.case, mb: Math.round(mb * 10) / 10, pages, open, export: exportTime, split, compress, peakMb: platform() === 'linux' ? Math.round(peak) : null }
+    appendFileSync(RESULTS, JSON.stringify(row) + '\n')
     console.log(JSON.stringify(row))
   })
 }
 
 test.afterAll(async ({ browser }) => {
   const machine = { cpu: cpus()[0]?.model, cores: cpus().length, memoryGb: Math.round(totalmem() / 1024 ** 3), os: platform(), chrome: browser.version() }
+  const rows: Row[] = existsSync(RESULTS) ? readFileSync(RESULTS, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []
   writeFileSync(join(BENCH_FILES, '..', 'results.json'), JSON.stringify({ date: new Date().toISOString(), machine, rows }, null, 2))
 })
