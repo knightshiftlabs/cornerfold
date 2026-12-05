@@ -74,6 +74,11 @@ describe('the How it’s built page', () => {
     expect(text).toContain('Checked against the live site, every day')
   })
 
+  it('checks on every change that a second build in another folder gives the same files', () => {
+    expect(read('.github/workflows/ci.yml')).toContain('node scripts/check-reproducible.mjs')
+    expect(text).toContain('every change is built a second time in another folder and the two must match')
+  })
+
   it('runs the redaction test on every way out it names, and the weekly mutation testing it describes', () => {
     const spec = read('tests/e2e/redact-everywhere.spec.ts')
     for (const way of ['Export', 'Split into separate PDFs', 'Split by ranges', 'Compress', 'Protect with password', 'Page numbers', 'Watermark', 'Trim or resize', '/^Images/', '/^Text/']) expect(spec).toContain(way)
