@@ -1,0 +1,35 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "_comment": "Mutation testing of the redaction core: Stryker changes this code in small ways (a < becomes <=, a check is removed, a condition flipped) and runs the unit tests against each change. A change the tests do not catch is a gap in the tests. Run with: npm run mutate",
+  "testRunner": "vitest",
+  "vitest": {
+    "configFile": "vitest.config.ts",
+    "related": true
+  },
+  "mutate": [
+    "src/lib/redact.ts",
+    "src/lib/marks.ts",
+    "src/lib/redactGeometry.ts",
+    "src/lib/markDraw.ts",
+    "src/lib/engine.ts:75-84",
+    "src/lib/exporters.ts:59-82",
+    "src/lib/exporters.ts:123-135"
+  ],
+  "reporters": [
+    "clear-text",
+    "progress",
+    "json"
+  ],
+  "jsonReporter": {
+    "fileName": "test-results/mutation/mutation.json"
+  },
+  "coverageAnalysis": "perTest",
+  "concurrency": 2,
+  "timeoutMS": 60000,
+  "inPlace": true,
+  "thresholds": {
+    "high": 90,
+    "low": 85,
+    "break": 85
+  }
+}

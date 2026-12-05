@@ -2,7 +2,7 @@
   "name": "cornerfold",
   "private": true,
   "license": "AGPL-3.0-or-later",
-  "version": "1.16.0",
+  "version": "1.16.1",
   "type": "module",
   "scripts": {
     "changelog": "node scripts/changelog.mjs",
@@ -17,7 +17,8 @@
     "preversion": "npm test && npm run build",
     "version": "node scripts/stamp-date.mjs",
     "check:live": "node scripts/check-live.mjs",
-    "bench": "npm run build && playwright test --config playwright.bench.config.ts"
+    "bench": "npm run build && playwright test --config playwright.bench.config.ts",
+    "mutate": "stryker run"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "^2.11.1",
@@ -37,6 +38,8 @@
     "@axe-core/playwright": "^4.14.1",
     "@napi-rs/canvas": "^0.1.65",
     "@playwright/test": "1.64.1",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
