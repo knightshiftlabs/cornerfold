@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>How it’s built: Cornerfold</title>
+<meta name="description" content="What Cornerfold is made of, how it is tested and released, and how fast it is: every claim linked to the code or check that proves it." />
+<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="/look.css" />
+<link rel="stylesheet" href="/pages.css" />
+<script src="/theme.js"></script>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="/"><img src="/icon.svg" alt="" width="26" height="26" />Cornerfold</a>
+  <nav aria-label="Site"><a href="/about.html">About</a><a href="/changes.html">What’s new</a><a href="/privacy.html">Privacy</a><a href="/verify.html">Check our claims</a><a href="/built.html" aria-current="page">How it’s built</a><a href="/terms.html">Terms</a></nav>
+  <a class="open" href="/">Open Cornerfold</a>
+</header>
+<main>
+  <h1>How it’s built</h1>
+  <p class="muted">What Cornerfold is made of, how every change is tested and released, and how fast it is.</p>
+  <p>Cornerfold is made by one developer, KnightShift Labs, and it is AI-coded: most of the code is written by Claude, an AI model from Anthropic, and every change is reviewed, tested and released by KnightShift Labs. What makes it dependable is not the size of the team but the checks every change has to pass. Each statement below links to the code, test or check that proves it, so you don’t have to take it on trust. The <a href="/verify.html">Check our claims</a> page covers the privacy promises one by one.</p>
+
+  <h2>What it is made of</h2>
+  <p>Cornerfold is a website that runs entirely in your browser. There is no server-side code: the host only delivers the same fixed files to everyone, and everything you do with a PDF happens on your own device.</p>
+  <ul>
+    <li><strong>Reading and drawing PDFs:</strong> <a href="https://mozilla.github.io/pdf.js/" rel="noopener noreferrer">pdf.js</a> 4.10, the PDF engine Mozilla built for Firefox.</li>
+    <li><strong>Writing PDFs:</strong> <a href="https://github.com/cantoo-scribe/pdf-lib" rel="noopener noreferrer">pdf-lib</a> 2.11 (the maintained Cantoo edition), with Cornerfold’s own corrections where it differs from what readers show (<a href="https://github.com/knightshiftlabs/cornerfold/blob/main/src/lib/loadPdf.ts" rel="noopener noreferrer">one example</a>).</li>
+    <li><strong>Password protection:</strong> <a href="https://qpdf.sourceforge.io/" rel="noopener noreferrer">qpdf</a>, the widely used open-source PDF toolkit, compiled to WebAssembly so it runs in your browser. Files are encrypted with 256-bit AES.</li>
+    <li><strong>The interface:</strong> <a href="https://preactjs.com/" rel="noopener noreferrer">Preact</a> 10, written in TypeScript 5.9 and built with Vite 6.</li>
+    <li><strong>Working without blocking the page:</strong> the heavy work runs in <a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" rel="noopener noreferrer">Web Workers</a>, background threads, so the page stays responsive. Any job can be cancelled, and one that runs far longer than it should is stopped and its memory given back (<a href="https://github.com/knightshiftlabs/cornerfold/blob/main/src/lib/cancel.ts" rel="noopener noreferrer">how</a>).</li>
+    <li><strong>Working offline:</strong> a <a href="https://developer.chrome.com/docs/workbox" rel="noopener noreferrer">Workbox</a> service worker keeps a copy of the app’s own files, never yours, so it works with the internet switched off.</li>
+    <li><strong>Hosting:</strong> <a href="https://pages.cloudflare.com/" rel="noopener noreferrer">Cloudflare Pages</a>, which serves the same fixed files to everyone, over HTTPS only.</li>
+  </ul>
+  <p>The full list of open-source components and their licences is in <a href="/licenses.txt">licenses.txt</a>. Cornerfold itself is open source under the <a href="https://github.com/knightshiftlabs/cornerfold/blob/main/LICENSE" rel="noopener noreferrer">GNU AGPL 3.0</a>.</p>
+
+  <h2>What the browser is told to allow</h2>
+  <p>Every page is sent with strict security headers (<a href="https://github.com/knightshiftlabs/cornerfold/blob/main/public/_headers" rel="noopener noreferrer">the file</a>). The most important is the Content Security Policy, which tells your browser what the page may load and where it may connect:</p>
+  <p class="long"><code>default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests</code></p>
+  <p>In plain words: everything starts as forbidden. The page may run only its own scripts, load only its own styles, fonts and images, and connect only to cornerfold.org itself, which the app does only to fetch its own files. It cannot be put inside another site’s frame, and it cannot submit forms anywhere.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Header</th><th scope="col">What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>Strict-Transport-Security</code></td><td>Browsers use only HTTPS for cornerfold.org, for two years, including any subdomain.</td></tr>
+      <tr><td><code>Referrer-Policy: no-referrer</code></td><td>Following a link from Cornerfold tells the other site nothing about where you came from.</td></tr>
+      <tr><td><code>Permissions-Policy</code></td><td>The camera, microphone, location, payments and USB are switched off for the site.</td></tr>
+      <tr><td><code>X-Content-Type-Options: nosniff</code></td><td>The browser treats every file only as the type it is sent as.</td></tr>
+      <tr><td><code>Cross-Origin-Opener-Policy</code> and <code>Cross-Origin-Resource-Policy</code></td><td>Other sites cannot reach into a Cornerfold window or embed its files.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Every browser test runs under exactly these headers, and a daily check fails if the live site sends anything different. Check them yourself with <a href="https://securityheaders.com/?q=cornerfold.org&amp;followRedirects=on" rel="noopener noreferrer">securityheaders.com</a>.</p>
+
+  <h2>How every change is tested</h2>
+  <p>A change reaches the site only through a pull request on GitHub, and it cannot be merged until the required checks pass on a clean machine (<a href="https://github.com/knightshiftlabs/cornerfold/blob/main/.github/workflows/ci.yml" rel="noopener noreferrer">the workflow</a>; every run is <a href="https://github.com/knightshiftlabs/cornerfold/actions" rel="noopener noreferrer">public</a>). Those checks are:</p>
+  <ul>
+    <li><strong>Unit tests:</strong> more than 750 automated tests in more than 55 files, covering the PDF engine, compression, redaction, encryption, file detection and the interface (<a href="https://github.com/knightshiftlabs/cornerfold/blob/main/tests/README.md" rel="noopener noreferrer">what each covers</a>). At least 75% of the code must be run by them, and the check fails if that drops.</li>
+    <li><strong>Real-world files:</strong> 22 PDFs from the test suite of qpdf, with the structures that break PDF tools: files saved many times over, broken indexes, “fast web view” files, forms filled in by Adobe Acrobat, digital signatures and four kinds of encryption. Each is merged, turned, reordered, split, compressed and numbered, and every result must keep every page and every word (<a href="https://github.com/knightshiftlabs/cornerfold/blob/main/tests/realFiles.test.ts" rel="noopener noreferrer">the test</a>). This found and fixed a case where text a file’s own later edits had deleted came back on export.</li>
+    <li><strong>Fuzzing:</strong> randomly corrupted PDFs (bytes flipped, PDF syntax inserted, files cut short) fed to the same PDF engines the app uses: 210 on every change, and 3,000 more every week with a new random seed. A crash, a hang or an unexplained error fails it (<a href="https://github.com/knightshiftlabs/cornerfold/blob/main/tests/fuzz/pdf.test.ts" rel="noopener noreferrer">the fuzzer</a>).</li>
+    <li><strong>Browser tests:</strong> more than 200 tests in a real Chrome, on a desktop and as a touch phone, that add, edit and export files the way you would. Every one fails if any request leaves the site. The same tests run in Firefox and Safari’s engine as a report.</li>
+    <li><strong>Accessibility:</strong> automatic contrast checks with <a href="https://github.com/dequelabs/axe-core" rel="noopener noreferrer">axe-core</a> across the themes, and Lighthouse’s accessibility score is 100.</li>
+    <li><strong>Offline:</strong> a browser test visits once, switches the network off, reloads and exports a file (<a href="https://github.com/knightshiftlabs/cornerfold/blob/main/tests/e2e/offline.spec.ts" rel="noopener noreferrer">the test</a>).</li>
+    <li><strong>Speed:</strong> the JavaScript a visitor downloads before the page can be used must stay under 100 KB compressed, and benchmarks run on every change (below).</li>
+  </ul>
+
+  <h2>How fast it is</h2>
+  <p>Measured, not estimated, on 5 December 2026 (<a href="https://github.com/knightshiftlabs/cornerfold/blob/main/docs/PERFORMANCE.md" rel="noopener noreferrer">method and full results</a>). Opening the page, by <a href="https://developer.chrome.com/docs/lighthouse" rel="noopener noreferrer">Lighthouse</a> 12.8:</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col"></th><th scope="col">Phone (CPU slowed 4×)</th><th scope="col">Desktop</th></tr></thead>
+    <tbody>
+      <tr><td>Performance</td><td>99 (89 in one of three runs)</td><td>100</td></tr>
+      <tr><td>Accessibility, Best Practices, SEO</td><td>100, 100, 100</td><td>100, 100, 100</td></tr>
+      <tr><td>Main content shown</td><td>1.7 s</td><td>0.5 s</td></tr>
+      <tr><td>Layout shift</td><td>0</td><td>0</td></tr>
+    </tbody>
+  </table></div>
+  <p>Working with files in Chrome, on an ordinary 2-core computer (Intel Xeon at 2.1 GHz, 8 GB of memory):</p>
+  <div class="table-wrap"><table class="perf">
+    <thead><tr><th scope="col">Files</th><th scope="col">Size</th><th scope="col">Pages</th><th scope="col">Open</th><th scope="col">Export</th><th scope="col">Split</th><th scope="col">Compress</th><th scope="col">Most memory</th></tr></thead>
+    <tbody>
+      <tr><td>5 pages of text</td><td>0.01 MB</td><td>5</td><td>0.5 s</td><td>0.1 s</td><td>0.1 s</td><td>0.1 s</td><td>532 MB</td></tr>
+      <tr><td>100 pages of text</td><td>0.2 MB</td><td>100</td><td>0.9 s</td><td>0.2 s</td><td>0.2 s</td><td>0.2 s</td><td>647 MB</td></tr>
+      <tr><td>500 pages of text</td><td>1 MB</td><td>500</td><td>1.4 s</td><td>0.7 s</td><td>0.5 s</td><td>0.6 s</td><td>886 MB</td></tr>
+      <tr><td>20 full-page photos</td><td>14 MB</td><td>21</td><td>0.9 s</td><td>0.7 s</td><td>0.4 s</td><td>2.5 s</td><td>1,445 MB</td></tr>
+      <tr><td>60 full-page photos</td><td>43 MB</td><td>61</td><td>1.3 s</td><td>1.2 s</td><td>1.0 s</td><td>6.3 s</td><td>1,731 MB</td></tr>
+      <tr><td>10 files of 20 pages</td><td>0.4 MB</td><td>200</td><td>0.9 s</td><td>0.4 s</td><td>0.3 s</td><td>0.5 s</td><td>725 MB</td></tr>
+    </tbody>
+  </table></div>
+  <p>Memory is the whole browser, including about 500 MB that Chrome uses with an empty page. Photos cost the most, because each one is held as pixels while it is drawn or compressed, so a very large scan may be too much for an older phone. Fitting a file under a size limit is the slowest job (it compresses several times to find the right level) and is not in this table yet.</p>
+
+  <h2>How a release reaches you</h2>
+  <ul>
+    <li><strong>Through review:</strong> work happens on a separate branch. A release is a pull request into the branch the site is built from, and that branch accepts nothing else: no direct changes, and no pull request whose required checks have not passed. The rule has no exceptions, including for KnightShift Labs.</li>
+    <li><strong>Gated:</strong> before anything is published, a release must have matching version numbers and a dated entry in the <a href="/changes.html">release history</a>, and the tests must have passed on that exact code (<a href="https://github.com/knightshiftlabs/cornerfold/blob/main/.github/workflows/release.yml" rel="noopener noreferrer">the release workflow</a>).</li>
+    <li><strong>Reproducible:</strong> building the same source gives the same files, byte for byte. Each <a href="https://github.com/knightshiftlabs/cornerfold/releases" rel="noopener noreferrer">release</a> comes with the built site and a SHA-256 checksum of every file in it.</li>
+    <li><strong>Checked against the live site, every day:</strong> GitHub rebuilds the code and compares every file with the one cornerfold.org serves. Any difference, or anything loaded from another website, fails the check (<a href="https://github.com/knightshiftlabs/cornerfold/blob/main/.github/workflows/live-check.yml" rel="noopener noreferrer">the check</a>).</li>
+    <li><strong>A locked-down supply chain:</strong> every GitHub Action the workflows use is pinned to an exact commit, so it cannot change underneath them. Dependencies are locked to exact versions, and Dependabot proposes updates, which go through the same tests.</li>
+    <li><strong>Reachable:</strong> security reports go to <a href="mailto:security@cornerfold.org">security@cornerfold.org</a>, published in the standard <a href="/.well-known/security.txt">security.txt</a> (RFC 9116). A test fails if that file is about to expire.</li>
+  </ul>
+
+  <h2>What this does not prove</h2>
+  <p>These checks show that the site runs the public source code, that it sends nothing about your files anywhere, and that the tested jobs work on the tested files. They are not an independent security audit, which Cornerfold has not had. They cannot find every bug, the AI-written code is reviewed by one person, and an export can still differ from what you expected. Cornerfold comes with no warranty. Check important files before you rely on them, and tell us at <a href="mailto:hello@cornerfold.org">hello@cornerfold.org</a> if something is wrong.</p>
+
+  <footer>
+    <a href="/">Cornerfold</a>
+    <a href="/about.html">About</a>
+    <a href="/changes.html">What’s new</a>
+    <a href="/privacy.html">Privacy</a>
+    <a href="/verify.html">Check our claims</a>
+    <a href="/built.html">How it’s built</a>
+    <a href="/terms.html">Terms</a>
+    <a href="/support.html">Support</a>
+    <a href="/licenses.txt">Open-source licenses</a>
+    <a href="https://github.com/knightshiftlabs/cornerfold">Source code</a>
+  </footer>
+</main>
+</body>
+</html>

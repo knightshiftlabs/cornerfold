@@ -9,6 +9,7 @@ const PAGES = [
   ["What’s new", '/changes.html'],
   ['Privacy', '/privacy.html'],
   ['Check our claims', '/verify.html'],
+  ['How it’s built', '/built.html'],
   ['Terms', '/terms.html'],
 ] as const
 const look = (page: import('@playwright/test').Page, saved: Record<string, unknown>) => page.addInitScript(([k, v]) => localStorage.setItem(k as string, JSON.stringify(v)), ['cornerfold.look', saved])
@@ -41,20 +42,27 @@ test.describe('the site pages', () => {
 
   test('the look chosen in the app is the look of the other pages, at once', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
-    await look(page, { theme: 'dark', accent: 'pink', desk: 'slate' })
+    await look(page, { theme: 'midnight', accent: 'coral', desk: 'slate' })
     await page.goto('/privacy.html')
-    await expect(html(page)).toHaveAttribute('data-theme', 'dark')
-    await expect(html(page)).toHaveAttribute('data-accent', 'pink')
+    await expect(html(page)).toHaveAttribute('data-theme', 'midnight')
+    await expect(html(page)).toHaveAttribute('data-accent', 'coral')
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
     expect(bg).not.toMatch(/^rgb\((23\d|2[4-5]\d), /) // not the light desk
     const open = page.getByRole('link', { name: 'Open Cornerfold' })
-    const pink = await open.evaluate((el) => getComputedStyle(el).backgroundColor)
-    await page.evaluate(() => (document.documentElement.dataset.accent = 'green'))
-    expect(pink).toBe('rgb(214, 51, 108)')
-    await expect.poll(() => open.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(pink)
+    const coral = await open.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await page.evaluate(() => (document.documentElement.dataset.accent = 'mint'))
+    expect(coral).toBe('rgb(255, 154, 133)')
+    await expect.poll(() => open.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(coral)
   })
 
-  test('with nothing chosen, the pages follow the device, dark or light', async ({ page }) => {
+  test('with nothing chosen, the pages are Night, whatever the device says', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.goto('/about.html')
+    await expect(html(page)).toHaveAttribute('data-theme', 'dark')
+  })
+
+  test('with Auto chosen, the pages follow the device, dark or light', async ({ page }) => {
+    await look(page, { theme: 'auto' })
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.goto('/about.html')
     // If this browser's own emulation does not report dark, there is nothing for the page to follow: skip, do not fail.
@@ -65,14 +73,14 @@ test.describe('the site pages', () => {
     await expect(html(page)).toHaveAttribute('data-theme', 'light')
   })
 
-  test('Geist, for devices with no system font of their own, is served with the pages', async ({ page, request }) => {
-    for (const f of ['geist-latin-wght-normal.woff2', 'geist-latin-ext-wght-normal.woff2']) {
+  test('Instrument Sans is served with the pages, from Cornerfold itself', async ({ page, request }) => {
+    for (const f of ['instrument-sans-latin-standard-normal.woff2', 'instrument-sans-latin-ext-standard-normal.woff2']) {
       const res = await request.get(`/fonts/${f}`)
       expect(res.status(), f).toBe(200)
       expect(res.headers()['content-type'], f).toContain('font/woff2')
     }
     await page.goto('/about.html')
-    expect(await page.evaluate(() => [...document.fonts].map((f) => f.family.replace(/"/g, '')))).toEqual(['Geist Variable', 'Geist Variable'])
+    expect(await page.evaluate(() => [...document.fonts].map((f) => f.family.replace(/"/g, '')))).toEqual(['Instrument Sans', 'Instrument Sans'])
   })
 
   test('the bar leads to the other pages', async ({ page }) => {
@@ -116,7 +124,7 @@ test.describe('the Support page', () => {
       await expect(link).toHaveAttribute('href', href)
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
     }
-    for (const path of ['/about.html', '/privacy.html', '/terms.html', '/verify.html', '/changes.html']) {
+    for (const path of ['/about.html', '/privacy.html', '/terms.html', '/verify.html', '/built.html', '/changes.html']) {
       await page.goto(path)
       await expect(page.locator('main footer').getByRole('link', { name: 'Support', exact: true }), path).toHaveAttribute('href', '/support.html')
     }

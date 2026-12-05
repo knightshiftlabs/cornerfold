@@ -73,7 +73,7 @@ const html = `<!doctype html>
 <body>
 <header class="bar">
   <a class="brand" href="/"><img src="/icon.svg" alt="" width="26" height="26" />Cornerfold</a>
-  <nav aria-label="Site"><a href="/about.html">About</a><a href="/changes.html" aria-current="page">What’s new</a><a href="/privacy.html">Privacy</a><a href="/verify.html">Check our claims</a><a href="/terms.html">Terms</a></nav>
+  <nav aria-label="Site"><a href="/about.html">About</a><a href="/changes.html" aria-current="page">What’s new</a><a href="/privacy.html">Privacy</a><a href="/verify.html">Check our claims</a><a href="/built.html">How it’s built</a><a href="/terms.html">Terms</a></nav>
   <a class="open" href="/">Open Cornerfold</a>
 </header>
 <main>
@@ -86,6 +86,7 @@ const html = `<!doctype html>
     <a href="/changes.html">What’s new</a>
     <a href="/privacy.html">Privacy</a>
     <a href="/verify.html">Check our claims</a>
+    <a href="/built.html">How it’s built</a>
     <a href="/terms.html">Terms</a>
     <a href="/support.html">Support</a>
     <a href="/licenses.txt">Open-source licenses</a>

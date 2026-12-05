@@ -2,7 +2,7 @@
   "name": "cornerfold",
   "private": true,
   "license": "AGPL-3.0-or-later",
-  "version": "1.15.1",
+  "version": "1.16.0",
   "type": "module",
   "scripts": {
     "changelog": "node scripts/changelog.mjs",
@@ -16,14 +16,15 @@
     "test:e2e": "npm run build && playwright test --project=desktop --project=phone",
     "preversion": "npm test && npm run build",
     "version": "node scripts/stamp-date.mjs",
-    "check:live": "node scripts/check-live.mjs"
+    "check:live": "node scripts/check-live.mjs",
+    "bench": "npm run build && playwright test --config playwright.bench.config.ts"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "^2.11.1",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
-    "@fontsource-variable/geist": "^5.3.0",
+    "@fontsource-variable/instrument-sans": "5.3.0",
     "@fontsource/caveat": "5.3.0",
     "@neslinesli93/qpdf-wasm": "0.3.1",
     "fflate": "^0.8.2",

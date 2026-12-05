@@ -8,6 +8,19 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-05
+
+### Changed
+- A new look, Night shift. Cornerfold is now dark out of the box: a deep ink-blue desk, pages that glow softly, and a marigold accent. A page you select turns its corner over in the accent, like the logo, and with a mouse a page shows a small curl when you point at it. The new type is Instrument Sans, and the logo, app icon and share picture are new. Day, Paper and Midnight are still in Appearance, and Auto follows your device as before. The accents are now Marigold, Coral, Mint, Sky, Lilac and Chalk; if you had picked one of the old ones, Cornerfold uses Marigold.
+- On phones and tablets the buttons for each page sit in a row under it, so they no longer cover the page.
+
+### Added
+- A How it’s built page: what Cornerfold is made of, the security settings your browser is given, every kind of test each change must pass, measured speeds and memory use, and how a release reaches you, with each statement linked to the code or check behind it.
+- Working offline is now checked automatically on every change, not only by hand before each release.
+
+### Fixed
+- The page no longer goes busy for a moment just after it appears on slower phones. Cornerfold now gets its PDF engine ready when you start doing something, or a few seconds after the page has loaded, instead of straight away.
+
 ## [1.15.1] - 2026-12-03
 
 ### Fixed

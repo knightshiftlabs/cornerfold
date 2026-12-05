@@ -18,8 +18,8 @@ export default defineConfig({
         name: 'Cornerfold',
         short_name: 'Cornerfold',
         description: 'PDF tools that never see your files. Merge, split and compress PDFs on your device: nothing uploaded, no tracking, no account.',
-        theme_color: '#DCE2EA',
-        background_color: '#DCE2EA',
+        theme_color: '#101826',
+        background_color: '#101826',
         display: 'standalone',
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -36,7 +36,7 @@ export default defineConfig({
         globIgnores: ['og.png'],
         // pdf.js worker is ~1 MB; cache it so the app works fully offline.
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-        navigateFallbackDenylist: [/^\/privacy/, /^\/about/, /^\/changes/, /^\/terms/, /^\/verify/, /^\/licenses/, /^\/\.well-known/],
+        navigateFallbackDenylist: [/^\/privacy/, /^\/about/, /^\/changes/, /^\/terms/, /^\/verify/, /^\/built/, /^\/licenses/, /^\/\.well-known/],
       },
     }),
   ],

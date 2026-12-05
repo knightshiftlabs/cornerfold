@@ -44,22 +44,22 @@ describe('the saved look', () => {
   })
 
   it('stores only what differs, and removes the copy once everything is back to default', () => {
-    save({ ...DEFAULTS, accent: 'pink', glass: 20 })
-    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ accent: 'pink', glass: 20 })
+    save({ ...DEFAULTS, accent: 'coral', glass: 20 })
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ accent: 'coral', glass: 20 })
     save(DEFAULTS)
     expect(localStorage.getItem(KEY)).toBeNull()
   })
 
   it('reads a bad or hand-edited copy setting by setting, never all-or-nothing', () => {
-    localStorage.setItem(KEY, JSON.stringify({ theme: 'neon', accent: 'green', glass: 900, size: 'big', contrast: 'yes', sound: true }))
-    expect(load()).toEqual({ ...DEFAULTS, accent: 'green', glass: 100, sound: true })
+    localStorage.setItem(KEY, JSON.stringify({ theme: 'neon', accent: 'mint', glass: 900, size: 'big', contrast: 'yes', sound: true }))
+    expect(load()).toEqual({ ...DEFAULTS, accent: 'mint', glass: 100, sound: true })
   })
 
   it('survives unreadable or blocked storage', () => {
     localStorage.setItem(KEY, '{not json')
     expect(load()).toEqual(DEFAULTS)
     failWrites = true
-    expect(() => save({ ...DEFAULTS, theme: 'dark' })).not.toThrow()
+    expect(() => save({ ...DEFAULTS, theme: 'light' })).not.toThrow()
   })
 
   it('ignores things that are not a look at all', () => {
@@ -68,10 +68,19 @@ describe('the saved look', () => {
 })
 
 describe('applying a look', () => {
-  it('"auto" follows the device, and only auto does', () => {
-    mockMedia(true)
+  it('Night (dark) is the default whatever the device says', () => {
+    mockMedia(false)
     apply({ ...DEFAULTS })
     expect(document.documentElement.dataset.theme).toBe('dark')
+  })
+
+  it('"auto" follows the device, and only auto does', () => {
+    mockMedia(true)
+    apply({ ...DEFAULTS, theme: 'auto' })
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    mockMedia(false)
+    apply({ ...DEFAULTS, theme: 'auto' })
+    expect(document.documentElement.dataset.theme).toBe('light')
     apply({ ...DEFAULTS, theme: 'paper' })
     expect(document.documentElement.dataset.theme).toBe('paper')
   })
@@ -84,12 +93,12 @@ describe('applying a look', () => {
   })
 
   it('changing a setting applies it and saves it in one step', () => {
-    usePrefs.getState().set('accent', 'orange')
-    expect(document.documentElement.dataset.accent).toBe('orange')
-    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ accent: 'orange' })
+    usePrefs.getState().set('accent', 'sky')
+    expect(document.documentElement.dataset.accent).toBe('sky')
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ accent: 'sky' })
     usePrefs.getState().reset()
     expect(localStorage.getItem(KEY)).toBeNull()
-    expect(document.documentElement.dataset.accent).toBe('indigo')
+    expect(document.documentElement.dataset.accent).toBe('marigold')
   })
 })
 
@@ -100,8 +109,9 @@ describe('public/theme.js (runs before the first paint)', () => {
   const cases: Record<string, unknown>[] = [
     {},
     { theme: 'dark' },
-    { theme: 'midnight', accent: 'violet', desk: 'felt' },
-    { theme: 'paper', paper: 'warm', shadow: 'lifted', select: 'ring', corners: 'round', density: 'airy', motion: 'off', text: 'largest', contrast: true, glass: 5, size: 90 },
+    { theme: 'midnight', accent: 'lilac', desk: 'felt' },
+    { theme: 'auto' },
+    { theme: 'paper', paper: 'warm', shadow: 'lifted', select: 'ring', corners: 'sharp', density: 'airy', motion: 'off', text: 'largest', contrast: true, glass: 5, size: 90 },
     { theme: 'neon', accent: 7, glass: -4, size: 'x' },
   ]
   for (const dark of [false, true]) {
@@ -121,7 +131,7 @@ describe('public/theme.js (runs before the first paint)', () => {
   it('does not break the page when storage is unreadable', () => {
     localStorage.setItem(KEY, '{nope')
     expect(run).not.toThrow()
-    expect(document.documentElement.dataset.theme).toBe('light')
+    expect(document.documentElement.dataset.theme).toBe('dark')
   })
 
   it('knows every choice the app offers', () => {

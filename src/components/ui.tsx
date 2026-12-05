@@ -6,7 +6,7 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | '
 export function Button({ variant = 'ghost', size = 'md', className = '', ...rest }: Props) {
   const base =
     'inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold rounded-[var(--r-ctl)] select-none transition-[background-color,transform,filter] duration-100 active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink [&_svg]:size-[1.1em] [&_svg]:shrink-0'
-  const sizes = size === 'lg' ? 'h-14 px-7 text-lg' : 'h-9 px-3.5 text-[0.9rem]'
+  const sizes = size === 'lg' ? 'h-14 px-8 text-lg' : 'h-10 px-4 text-[0.92rem] max-sm:h-9 max-sm:px-3 max-sm:text-[0.875rem]'
   const look = variant === 'primary' ? 'btn-primary' : 'btn-ghost text-fg'
   return <button type="button" className={`${base} ${sizes} ${look} ${className}`} {...rest} />
 }
@@ -17,7 +17,7 @@ export function IconButton({ label, children, className = '', ...rest }: ButtonH
       type="button"
       aria-label={label}
       title={label}
-      className={`grid place-items-center size-9 rounded-[var(--r-ctl)] text-fg hover:bg-fg/10 active:scale-[0.94] transition-[background-color,transform] duration-100 disabled:opacity-35 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink [&_svg]:size-[18px] ${className}`}
+      className={`grid place-items-center size-10 max-sm:size-9 rounded-[var(--r-ctl)] text-fg [@media(hover:hover)_and_(pointer:fine)]:hover:bg-fg/10 active:scale-[0.94] transition-[background-color,transform] duration-100 disabled:opacity-35 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink [&_svg]:size-[18px] ${className}`}
       {...rest}
     >
       {children}
@@ -25,16 +25,22 @@ export function IconButton({ label, children, className = '', ...rest }: ButtonH
   )
 }
 
+/** The mark: a page with its corner folded over in the accent. */
+export function Mark({ className = '' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 28" className={className} aria-hidden="true">
+      <path d="M2.5 1h12.6L23 8.9v16.6a1.5 1.5 0 0 1-1.5 1.5h-19A1.5 1.5 0 0 1 1 25.5v-23A1.5 1.5 0 0 1 2.5 1z" fill="var(--mark)" />
+      <path d="M15.1 1v6.4a1.5 1.5 0 0 0 1.5 1.5H23z" fill="var(--hi)" />
+    </svg>
+  )
+}
+
 /** On small screens with a busy toolbar, `compact` shows just the mark. */
 export function Wordmark({ compact = false }: { compact?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2">
-      <svg viewBox="0 0 64 64" className="size-7" aria-hidden="true">
-        <rect width="64" height="64" rx="14" fill="var(--ink)" />
-        <path d="M19 13h18l10 10v28H19z" fill="#fff" />
-        <path d="M37 13v10h10z" fill="var(--hi)" />
-      </svg>
-      <span className={`wordmark ${compact ? 'hidden sm:inline' : ''}`}>cornerfold</span>
+      <Mark className="h-7 w-6" />
+      <span className={`wordmark ${compact ? 'hidden sm:inline' : ''}`}>Cornerfold</span>
     </span>
   )
 }
@@ -63,7 +69,7 @@ export function Sheet({ title, intro, onClose, children, footer, wide }: { title
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-scrim backdrop-blur-[3px] sm:items-center sm:p-6"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-scrim backdrop-blur-[6px] sm:items-center sm:p-6"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
@@ -76,7 +82,7 @@ export function Sheet({ title, intro, onClose, children, footer, wide }: { title
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 id="sheet-title" className="text-2xl font-semibold tracking-tight">
+            <h2 id="sheet-title" className="text-[1.75rem] font-bold leading-tight [font-stretch:84%]">
               {title}
             </h2>
             {intro && <p className="mt-1 text-sm text-muted">{intro}</p>}

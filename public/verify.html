@@ -13,7 +13,7 @@
 <body>
 <header class="bar">
   <a class="brand" href="/"><img src="/icon.svg" alt="" width="26" height="26" />Cornerfold</a>
-  <nav aria-label="Site"><a href="/about.html">About</a><a href="/changes.html">What’s new</a><a href="/privacy.html">Privacy</a><a href="/verify.html" aria-current="page">Check our claims</a><a href="/terms.html">Terms</a></nav>
+  <nav aria-label="Site"><a href="/about.html">About</a><a href="/changes.html">What’s new</a><a href="/privacy.html">Privacy</a><a href="/verify.html" aria-current="page">Check our claims</a><a href="/built.html">How it’s built</a><a href="/terms.html">Terms</a></nav>
   <a class="open" href="/">Open Cornerfold</a>
 </header>
 <main>
@@ -58,8 +58,11 @@
 
   <h2>It works offline</h2>
   <p><strong>How it’s kept.</strong> After your first visit, the app keeps a copy of its own files, never yours, in your browser.</p>
-  <p><strong>How it’s tested.</strong> Checked by hand before each release. An automatic test is planned but not built yet.</p>
+  <p><strong>How it’s tested.</strong> A browser test visits once, switches the network off, reloads the page, then adds and exports a file. It fails if any of that needs the internet.</p>
   <p><strong>Check it yourself.</strong> Visit once, switch on airplane mode, then reload the page and use it.</p>
+
+  <h2>How it’s all put together</h2>
+  <p>What Cornerfold is built with, every kind of test it runs, how fast it is and how a release reaches you: <a href="/built.html">How it’s built</a>.</p>
 
   <h2>If any of this is ever untrue</h2>
   <p>That would be a serious bug. Please tell us at <a href="mailto:security@cornerfold.org">security@cornerfold.org</a>.</p>
@@ -73,6 +76,7 @@
     <a href="/changes.html">What’s new</a>
     <a href="/privacy.html">Privacy</a>
     <a href="/verify.html">Check our claims</a>
+    <a href="/built.html">How it’s built</a>
     <a href="/terms.html">Terms</a>
     <a href="/support.html">Support</a>
     <a href="/licenses.txt">Open-source licenses</a>

@@ -1,6 +1,5 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import '@fontsource-variable/geist'
 import './index.css'
 import App from './App'
 import { loadPdfEngine, releaseSource } from './lib/pdf'
@@ -8,6 +7,7 @@ import { forgetSources, getWorker } from './lib/engine'
 import { onRelease, useStore } from './lib/store'
 import { startPrefs } from './lib/prefs'
 import { startUpdates } from './lib/updates'
+import { warmUpSoon } from './lib/warm'
 
 startPrefs()
 startUpdates()
@@ -24,10 +24,9 @@ onRelease((ids) => {
   forgetSources(ids)
 })
 
-// Start both PDF engines once the page is idle. The first drop then feels instant, and the
-// engines are already in memory if a new version is deployed while this tab stays open.
-const idle = window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 1200))
-idle(() => {
+// Start both PDF engines before they are needed (src/lib/warm.ts says when). The first drop then feels instant, and
+// the engines are already in memory if a new version is deployed while this tab stays open.
+warmUpSoon(() => {
   loadPdfEngine().catch(() => {})
   getWorker()
 })
