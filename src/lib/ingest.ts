@@ -159,6 +159,24 @@ async function unlockFile(name: string, bytes: Uint8Array): Promise<Uint8Array> 
   })
 }
 
+/**
+ * Opens a PDF to compare against, without adding it to the pages: unlocked the same way as an added file. The
+ * caller releases it (releaseSource) when done.
+ */
+export async function openForCompare(f: File): Promise<Source> {
+  if (!isPdf(f)) throw new NotAPdfError()
+  return (await readFile(f)).source
+}
+
+class NotAPdfError extends Error {}
+
+/** What went wrong reading a file, in words for the person. */
+export function describeFileProblem(f: File, e: unknown) {
+  if (e instanceof NotAPdfError) return `${f.name} isn’t a PDF. Only PDFs can be compared.`
+  if (e instanceof UnlockDeclined) return `${f.name} wasn’t opened.`
+  return describe(f, e)
+}
+
 function describe(f: File, e: unknown) {
   if (e instanceof EmptyError) return `${f.name} is empty.`
   if (e instanceof ImageTooLargeError) return `${f.name} is ${Math.round(e.pixels / 1e6)} megapixels, more than Cornerfold can open safely here (the limit is ${Math.round(e.limit / 1e6)}). Make it smaller first and add it again.`
