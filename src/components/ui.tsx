@@ -6,7 +6,7 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | '
 export function Button({ variant = 'ghost', size = 'md', className = '', ...rest }: Props) {
   const base =
     'inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold rounded-[var(--r-ctl)] select-none transition-[background-color,transform,filter] duration-100 active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink [&_svg]:size-[1.1em] [&_svg]:shrink-0'
-  const sizes = size === 'lg' ? 'h-14 px-8 text-lg' : 'h-10 px-4 text-[0.92rem] max-sm:h-9 max-sm:px-3.5'
+  const sizes = size === 'lg' ? 'h-14 px-8 text-lg' : 'h-10 px-4 text-[0.92rem] max-sm:h-9 max-sm:px-3 max-sm:text-[0.875rem]'
   const look = variant === 'primary' ? 'btn-primary' : 'btn-ghost text-fg'
   return <button type="button" className={`${base} ${sizes} ${look} ${className}`} {...rest} />
 }
