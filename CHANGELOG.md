@@ -8,6 +8,14 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.17.1] - 2026-12-06
+
+### Changed
+- Cornerfold is now built with Vite 8 and runs on Preact 11. What the app downloads to start is slightly smaller, 57.6 KB instead of 59.5 KB.
+
+### Security
+- Development tools only, nothing shipped to the site: moved minimatch and qs, used by the testing tools, to versions without known problems.
+
 ## [1.17.0] - 2026-12-05
 
 ### Added

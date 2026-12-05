@@ -12,6 +12,8 @@ test('after one visit, the app opens and exports with the network switched off',
   await page.mouse.move(10, 10)
   await page.mouse.down()
   await page.mouse.up()
+  // and let those loads finish: going offline mid-load makes Firefox log the cut-off request as an error.
+  await page.waitForLoadState('networkidle')
 
   await context.setOffline(true)
   try {

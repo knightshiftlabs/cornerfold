@@ -30,7 +30,7 @@ test('compares two added files: words changed, a page added, one taken out, a dr
 
   const saved = await app.download(() => dialog.getByRole('button', { name: 'Save as .txt' }).click())
   const text = Buffer.from(saved.bytes).toString('utf8')
-  expect(saved.name).toBe('contract-v1 vs contract-v2.txt')
+  expect(saved.name).toMatch(/^contract-v1[ _]vs[ _]contract-v2\.txt$/) // Safari turns spaces in download names into _
   expect(text).toContain('The rent is [-500-] {+650+} a month')
   expect(text).toContain('--- New page 3 ---')
   // Comparing changes nothing about the pages themselves.
