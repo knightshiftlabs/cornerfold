@@ -83,6 +83,39 @@ describe('flattening redacted pages before export', () => {
     expect(out.sources[out.pages[0].sourceId].pointSize).toBeUndefined() // a photo page follows the paper setting
   })
 
+  it('on a landscape photo with room either side, a box over the left half of the page covers the left half of the photo', async () => {
+    // 800 x 600 pixels is 600 x 450 points; on A4 turned to suit it (842 x 595) it is drawn 793.3 x 595, 24.3 in from the left.
+    useStore.setState({
+      sources: { p: { id: 'p', name: 'photo', kind: 'image', mime: 'image/jpeg', bytes: new Uint8Array(1), pageCount: 1, width: 800, height: 600 } },
+      paper: { size: 'a4', margin: 'none', orientation: 'auto' },
+    })
+    await withRedactions([{ id: 'x', sourceId: 'p', index: 0, rotation: 0, marks: [{ id: 'r', kind: 'redact', x: 0, y: 0.25, w: 0.5, h: 0.5 }] }])
+    const [b] = rendered.mock.calls[0][2] as { x: number; y: number; w: number; h: number }[]
+    ;[b.x, b.y, b.w, b.h].forEach((v, i) => expect(v).toBeCloseTo([0, 0.25, 0.5, 0.5][i], 5))
+  })
+
+  it('draws the picture again when the paper for photos changes, since the boxes then land elsewhere on the photo', async () => {
+    const photoPage = { id: 'x', sourceId: 'p', index: 0, rotation: 0, marks: [{ id: 'r', kind: 'redact' as const, x: 0, y: 0, w: 0.5, h: 0.5 }] }
+    useStore.setState({
+      sources: { p: { id: 'p', name: 'photo', kind: 'image', mime: 'image/jpeg', bytes: new Uint8Array(1), pageCount: 1, width: 800, height: 600 } },
+      paper: { size: 'a4', margin: 'none', orientation: 'auto' },
+    })
+    const first = await withRedactions([photoPage])
+    useStore.setState({ paper: { size: 'a4', margin: 'wide', orientation: 'portrait' } })
+    const second = await withRedactions([photoPage])
+    expect(rendered).toHaveBeenCalledTimes(2)
+    expect(second.pages[0].sourceId).not.toBe(first.pages[0].sourceId)
+    expect(rendered.mock.calls[1][2]).not.toEqual(rendered.mock.calls[0][2])
+  })
+
+  it('draws a PDF page once however often it is exported, and again for different boxes', async () => {
+    await withRedactions([page('a', 0, [box()])])
+    await withRedactions([page('a', 0, [box()])])
+    expect(rendered).toHaveBeenCalledTimes(1)
+    await withRedactions([page('a', 0, [box('b', 0.2)])])
+    expect(rendered).toHaveBeenCalledTimes(2)
+  })
+
   it('forgets the oldest pictures in the export engine once there are too many kept', async () => {
     for (let i = 0; i < 18; i++) await withRedactions([page(`p${i}`, 0, [box(`b${i}`, i / 40)])])
     expect(forgotten.flat()).toHaveLength(2)

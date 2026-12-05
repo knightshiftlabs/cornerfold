@@ -31,6 +31,25 @@ beforeEach(async () => {
 const redacted = { id: 'p1', sourceId: 's', index: 0, rotation: 0, marks: [{ id: 'r', kind: 'redact' as const, x: 0, y: 0, w: 0.5, h: 0.1 }] }
 const plain = { id: 'p2', sourceId: 's', index: 1, rotation: 0 }
 
+describe('pages with a redaction among other marks', () => {
+  it('a page with a box and a signature or text is still flattened; a page with only other marks is sent as it is', async () => {
+    const text = { id: 't', kind: 'text' as const, x: 0.5, y: 0.5, text: 'ok', size: 12 }
+    const mixed = { ...redacted, marks: [text, ...redacted.marks] }
+    const signedOnly = { ...plain, marks: [text] }
+    await runJob('merge', [mixed, signedOnly], 'out')
+    const sent = posted[0]
+    expect(sent.pages[0].sourceId).not.toBe('s')
+    expect((sent.pages[0].marks ?? []).map((m) => m.kind)).toEqual(['text'])
+    expect(sent.pages[1].sourceId).toBe('s')
+    expect(sent.sources.every((s) => s.id === 's' || s.kind === 'image')).toBe(true)
+  })
+
+  it('with no redaction anywhere, nothing is flattened and the original pages go as they are', async () => {
+    await runJob('merge', [plain, { ...plain, id: 'p3', index: 0 }], 'out')
+    expect(posted[0].pages.map((p) => p.sourceId)).toEqual(['s', 's'])
+  })
+})
+
 describe('every kind of export of a redacted page', () => {
   for (const op of ['merge', 'compress', 'split', 'stamp'] as const) {
     it(`${op}: the engine gets a picture with no redaction left, and the original page is not sent for it`, async () => {

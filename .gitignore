@@ -25,3 +25,4 @@ tests/fuzz/failures/
 test-results/
 playwright-report/
 coverage/
+.stryker-tmp/

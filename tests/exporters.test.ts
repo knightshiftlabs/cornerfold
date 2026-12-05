@@ -89,6 +89,18 @@ describe('extracting text', () => {
   })
 })
 
+describe('extracting text from redacted pages', () => {
+  it('never reads a page with a redaction box: it counts as a page with no text, in its place', async () => {
+    pageText.mockImplementation(async (_s, index) => `SECRET of ${index + 1}`)
+    const box = { id: 'r', kind: 'redact' as const, x: 0, y: 0, w: 0.1, h: 0.1 }
+    useStore.setState({ pages: pagesOf(3).map((p) => (p.id === 'p2' ? { ...p, marks: [box] } : p)) })
+    const r = await collectText()
+    expect(pageText.mock.calls.map((c) => c[1])).toEqual([0, 2])
+    expect(r.text).toBe('--- Page 1 ---\n\nSECRET of 1\n\n--- Page 2 ---\n\n(No text on this page.)\n\n--- Page 3 ---\n\nSECRET of 3\n')
+    expect([r.withText, r.without]).toEqual([2, 1])
+  })
+})
+
 describe('exporting with stamps', () => {
   beforeEach(() => runJob.mockImplementation(async (_op, _p, name) => ({ files: [{ name, bytes: new Uint8Array(3) }] })))
 
