@@ -14,6 +14,7 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `loadPdf.test.ts` | Objects a PDF's own later updates deleted stay deleted, in classic indexes and in index streams (with the PNG predictor they usually use), while objects written again afterwards are kept |
 | `warm.test.ts` | When the PDF engines start: at the first press, touch, key or file dragged over the page, or a few seconds after loading, and only once |
 | `sizeBudget.test.ts` | The CI check that the JavaScript downloaded before the page is usable stays under 100 KB compressed, counting up-front imports but not ones loaded later |
+| `builtPage.test.ts` | The How it’s built page states only facts that are still true: installed versions, the exact security policy and headers, 256-bit AES, test and fuzzing numbers, the real-world file count, the JavaScript budget, the performance table (same as `docs/PERFORMANCE.md`), and links to files that exist |
 | `worker.test.ts` | The export engine exactly as the app runs it: merge, split (into pages, ranges, or parts under a size), compress, blank pages, photos on paper, page numbers and watermarks read back as they appear on screen (including turned pages), forms (including merging copies of the same form), retrying a failed compression |
 | `memory.test.ts` | How much compression keeps in memory: the budget for decoded pictures, freeing, jobs taking turns, identical output whatever the budget, smaller budgets for small devices |
 | `engine.test.ts` | The messages between the page and the PDF engine, including when the browser can't send one, Cancel, and a job that never finishes |
@@ -75,6 +76,7 @@ that installs with the other packages.
 | `unlock.spec.ts` | Locked and restricted PDFs, wrong passwords, and that the password is left nowhere in the browser |
 | `tools.spec.ts` | Each tool in the Tools menu through its real panel, with every file it makes checked |
 | `sign.spec.ts` | Fill and sign: every kind of form field, locked answers, text placed by clicking or by keyboard, drawn and typed signatures, ticks and crosses, refused characters, undo, and that a signature is stored nowhere. Placement is checked by drawing the exported page |
+| `offline.spec.ts` | After one visit, the app reopens, adds a file and exports with the network switched off |
 | `phone.spec.ts` | Screens from 320 pixels wide: nothing wider than the screen, labels on one line, every tool reachable |
 
 Two things make these tests worth more than clicking around:

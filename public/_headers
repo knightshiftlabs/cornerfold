@@ -49,3 +49,7 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /verify.html
   Cache-Control: public, max-age=0, must-revalidate, no-transform
+/built
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/built.html
+  Cache-Control: public, max-age=0, must-revalidate, no-transform

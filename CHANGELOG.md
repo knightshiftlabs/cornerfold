@@ -8,6 +8,10 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Added
+- A How it’s built page: what Cornerfold is made of, the security settings your browser is given, every kind of test each change must pass, measured speeds and memory use, and how a release reaches you, with each statement linked to the code or check behind it.
+- Working offline is now checked automatically on every change, not only by hand before each release.
+
 ### Fixed
 - The page no longer goes busy for a moment just after it appears on slower phones. Cornerfold now gets its PDF engine ready when you start doing something, or a few seconds after the page has loaded, instead of straight away.
 
