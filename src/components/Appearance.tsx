@@ -5,23 +5,22 @@ import { CHOICES, DEFAULTS, usePrefs, type Look } from '../lib/prefs'
 import { tick } from '../lib/sound'
 
 const THEMES = [
-  { value: 'auto', label: 'Auto' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
+  { value: 'dark', label: 'Night' },
   { value: 'midnight', label: 'Midnight' },
+  { value: 'light', label: 'Day' },
   { value: 'paper', label: 'Paper' },
+  { value: 'auto', label: 'Auto' },
 ] as const
 const ACCENTS = [
-  { value: 'indigo', label: 'Indigo', color: '#6b7bff' },
-  { value: 'blue', label: 'Blue', color: '#0a84ff' },
-  { value: 'violet', label: 'Violet', color: '#8e5cf0' },
-  { value: 'pink', label: 'Pink', color: '#ff5c93' },
-  { value: 'orange', label: 'Orange', color: '#ff8a3d' },
-  { value: 'green', label: 'Green', color: '#30c48d' },
-  { value: 'graphite', label: 'Graphite', color: '#8e93a4' },
+  { value: 'marigold', label: 'Marigold', color: '#ffc94a' },
+  { value: 'coral', label: 'Coral', color: '#ff9a85' },
+  { value: 'mint', label: 'Mint', color: '#7fe0ab' },
+  { value: 'sky', label: 'Sky', color: '#86c8ff' },
+  { value: 'lilac', label: 'Lilac', color: '#c9b3ff' },
+  { value: 'chalk', label: 'Chalk', color: '#e6eaf1' },
 ] as const
 const DESKS = [
-  { value: 'graphite', label: 'Graphite' },
+  { value: 'graphite', label: 'Ink' },
   { value: 'slate', label: 'Slate' },
   { value: 'linen', label: 'Linen' },
   { value: 'felt', label: 'Felt' },
@@ -29,17 +28,17 @@ const DESKS = [
 
 // Miniatures use fixed colours on purpose: each shows what that choice looks like, whatever the current theme is.
 const THEME_VIEW: Record<(typeof THEMES)[number]['value'], { desk: string; bar: string }> = {
-  auto: { desk: 'linear-gradient(90deg,#e7e8ee 50%,#15171d 50%)', bar: 'rgb(120 124 140 / 0.55)' },
-  light: { desk: '#e7e8ee', bar: '#ffffff' },
-  dark: { desk: '#15171d', bar: 'rgb(255 255 255 / 0.14)' },
+  dark: { desk: 'radial-gradient(120% 90% at 80% 0%,#1e2e49,#101826 65%)', bar: 'rgb(28 41 64 / 0.9)' },
   midnight: { desk: '#000000', bar: 'rgb(255 255 255 / 0.1)' },
-  paper: { desk: '#efe9dc', bar: '#fffdf7' },
+  light: { desk: '#efebe3', bar: '#fffdf8' },
+  paper: { desk: '#e8dcc6', bar: '#fbf5e8' },
+  auto: { desk: 'linear-gradient(90deg,#101826 50%,#efebe3 50%)', bar: 'rgb(120 124 140 / 0.55)' },
 }
 const DESK_VIEW: Record<(typeof DESKS)[number]['value'], string> = {
-  graphite: 'radial-gradient(#2a2d36,#0f1014)',
-  slate: 'linear-gradient(#3b4252,#262b36)',
+  graphite: 'radial-gradient(#1e2e49,#101826)',
+  slate: 'linear-gradient(#3b4658,#222c3b)',
   linen: 'repeating-linear-gradient(45deg,#d9d5cb 0 2px,#cfcabe 2px 4px)',
-  felt: '#1f3a2e',
+  felt: '#173a2c',
 }
 
 const seg = <K extends keyof Look>(key: K, labels: Record<string, string>) => (CHOICES as unknown as Record<string, readonly string[]>)[key as string].map((v) => ({ value: v, label: labels[v] ?? v }))
@@ -84,7 +83,7 @@ export default function Appearance() {
                 <span className="relative block h-16 w-24 overflow-hidden rounded-[9px]" style={{ background: THEME_VIEW[v].desk }}>
                   <span className="absolute inset-x-2 top-2 h-2.5 rounded" style={{ background: THEME_VIEW[v].bar }} />
                   {[12, 38, 64].map((x, i) => (
-                    <span key={x} className="absolute top-[26px] h-7 w-5 rounded-[2px] bg-white shadow-[0_2px_4px_rgb(0_0_0/0.4)]" style={{ left: x, boxShadow: i === 2 ? '0 0 0 1.5px #6b7bff, 0 2px 4px rgb(0 0 0 / 0.4)' : undefined } as CSSProperties} />
+                    <span key={x} className="absolute top-[26px] h-7 w-5 rounded-[2px] bg-[#f6f2ea] shadow-[0_2px_4px_rgb(0_0_0/0.4)]" style={{ left: x, boxShadow: i === 2 ? '0 0 0 1.5px #ffc94a, 0 0 10px rgb(255 201 74 / 0.4)' : undefined } as CSSProperties} />
                   ))}
                 </span>
               )}

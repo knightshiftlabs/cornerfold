@@ -97,7 +97,7 @@ function PaperStack() {
             <span className="ln" />
             <span className="ln" style={{ width: '88%' }} />
             {cls === 'is-front' && <span className="pic" />}
-            <span className="ln" />
+            {cls === 'is-front' ? <span className="redact" /> : <span className="ln" />}
             <span className="ln" style={{ width: '72%' }} />
             <span className="ln" style={{ width: '94%' }} />
             <span className="ln" style={{ width: '60%' }} />

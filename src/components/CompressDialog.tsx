@@ -157,7 +157,7 @@ function Panel() {
                 type="button"
                 onClick={() => fitUnder(kb)}
                 className={`h-9 rounded-full border px-3.5 text-sm font-medium tabular-nums transition-colors active:scale-95 ${
-                  limitKb === kb ? 'border-transparent bg-ink text-white' : 'border-line hover:bg-desk-2'
+                  limitKb === kb ? 'border-transparent bg-ink text-on-ink' : 'border-line hover:bg-desk-2'
                 }`}
               >
                 {formatBytes(kb * 1024)}
@@ -230,18 +230,18 @@ function Option(props: {
       aria-checked={selected}
       onClick={onSelect}
       className={`flex w-full items-center gap-4 rounded-2xl border px-4 py-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
-        selected ? 'border-transparent bg-ink text-white' : 'border-line hover:bg-desk-2'
+        selected ? 'border-transparent bg-ink text-on-ink' : 'border-line hover:bg-desk-2'
       }`}
     >
       <span
-        className={`grid size-5 shrink-0 place-items-center rounded-full border-2 ${selected ? 'border-white bg-white text-ink' : 'border-muted'}`}
+        className={`grid size-5 shrink-0 place-items-center rounded-full border-2 ${selected ? 'border-on-ink bg-on-ink text-ink' : 'border-muted'}`}
         aria-hidden="true"
       >
         {selected && <Check className="size-3" strokeWidth={3.5} />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block font-semibold">{title}</span>
-        <span className={`block text-sm ${selected ? 'text-[#4a4420]' : warn ? 'text-fg' : 'text-muted'}`}>{hint}</span>
+        <span className={`block text-sm ${selected ? 'text-on-ink' : warn ? 'text-fg' : 'text-muted'}`}>{hint}</span>
       </span>
       <span className="shrink-0 text-right tabular-nums">
         {result === 'working' || result === undefined ? (
@@ -251,7 +251,7 @@ function Option(props: {
         ) : (
           <>
             <span className="block font-semibold">{formatBytes(result.size)}</span>
-            <span className={`block text-xs ${selected ? 'text-[#4a4420]' : 'text-muted'}`}>{saved && saved > 0 ? `${saved}% smaller` : 'No saving'}</span>
+            <span className={`block text-xs ${selected ? 'text-on-ink' : 'text-muted'}`}>{saved && saved > 0 ? `${saved}% smaller` : 'No saving'}</span>
           </>
         )}
       </span>

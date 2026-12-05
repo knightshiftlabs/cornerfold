@@ -9,7 +9,7 @@ import { create } from 'zustand'
  */
 export const CHOICES = {
   theme: ['auto', 'light', 'dark', 'midnight', 'paper'],
-  accent: ['indigo', 'blue', 'violet', 'pink', 'orange', 'green', 'graphite'],
+  accent: ['marigold', 'coral', 'mint', 'sky', 'lilac', 'chalk'],
   desk: ['graphite', 'slate', 'linen', 'felt'],
   paper: ['bright', 'soft', 'warm'],
   shadow: ['flat', 'soft', 'lifted'],
@@ -32,13 +32,13 @@ export type Look = { [K in keyof Choices]: Choices[K][number] } & {
 }
 
 export const DEFAULTS: Look = {
-  theme: 'auto',
-  accent: 'indigo',
+  theme: 'dark',
+  accent: 'marigold',
   desk: 'graphite',
   paper: 'soft',
   shadow: 'soft',
   select: 'fold',
-  corners: 'soft',
+  corners: 'round',
   density: 'calm',
   motion: 'full',
   text: 'default',
@@ -90,7 +90,7 @@ const prefersDark = () => matchMedia('(prefers-color-scheme: dark)').matches
 /** The theme actually drawn: "auto" follows the device. */
 export const effectiveTheme = (look: Look): 'light' | 'dark' | 'midnight' | 'paper' => (look.theme === 'auto' ? (prefersDark() ? 'dark' : 'light') : look.theme)
 
-const DESK_COLOR = { light: '#e7e8ee', dark: '#0c0d11', midnight: '#000000', paper: '#efe9dc' }
+const DESK_COLOR = { light: '#efebe3', dark: '#101826', midnight: '#000000', paper: '#e8dcc6' }
 
 /** Puts the look on the page as attributes the stylesheet reads. */
 export function apply(look: Look, root: HTMLElement = document.documentElement) {

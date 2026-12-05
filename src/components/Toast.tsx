@@ -16,14 +16,14 @@ export function Toast() {
       {toast && (
         <div
           key={toast.id}
-          className="toast-in pointer-events-auto absolute left-1/2 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-full bg-fg py-3 pl-5 pr-3 text-[0.95rem] font-medium text-desk shadow-[0_12px_32px_-8px_rgb(16_24_40/0.45)]"
+          className="toast-in pointer-events-auto absolute left-1/2 flex max-w-[calc(100vw-2rem)] items-center gap-3 glass rounded-full py-3 pl-5 pr-3 text-[0.95rem] font-medium text-fg"
         >
           {toast.tone === 'error' && <span className="size-2.5 shrink-0 rounded-full bg-hi" aria-hidden="true" />}
           <span className="min-w-0">{toast.text}</span>
           {toast.action ? (
             <button
               type="button"
-              className="shrink-0 rounded-full bg-hi px-3.5 py-1 font-semibold text-[#1d2532] active:scale-95"
+              className="shrink-0 rounded-full bg-ink px-3.5 py-1 font-semibold text-on-ink active:scale-95"
               onClick={() => {
                 toast.action!.run()
                 dismiss()
