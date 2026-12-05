@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-05
+
 ### Added
 - Compare two PDFs, in Tools. Pick an old and a new version, either files you have added or any other PDF on your device, and Cornerfold shows what changed: pages added or taken out, and on each changed page the words taken out and put in. Pages with no text, such as scans, are compared by how they look. Save the comparison as a text file. As with everything else, the files never leave your device.
 
