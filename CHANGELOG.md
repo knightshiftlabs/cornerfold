@@ -8,6 +8,11 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.17.2] - 2026-12-06
+
+### Fixed
+- Building Cornerfold gives the same files again wherever it is built. Since 1.17.1 (Vite 8), the names of the built files depended on how deep the folder the build ran in was, so the daily check that compares the live site with this source failed even though the site was right. The service worker is now registered by Cornerfold's own code, and every change is built a second time in another folder to make sure the two match.
+
 ## [1.17.1] - 2026-12-06
 
 ### Changed

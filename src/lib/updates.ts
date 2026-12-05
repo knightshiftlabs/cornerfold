@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { registerSW } from 'virtual:pwa-register'
+import { registerSW } from './registerSW'
 import { useStore } from './store'
 
 /**
