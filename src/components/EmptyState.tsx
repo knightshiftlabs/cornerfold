@@ -52,6 +52,9 @@ export function EmptyState() {
         <a href="/verify.html" className="hover:text-fg">
           Check our claims
         </a>
+        <a href="/built.html" className="hover:text-fg">
+          How it’s built
+        </a>
         <a href="/privacy.html" className="hover:text-fg">
           Privacy
         </a>

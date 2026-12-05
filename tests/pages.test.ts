@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 
 // The pages that are not the app share one look and one bar, and Geist is the same file the app uses.
 const read = (p: string) => readFileSync(p, 'utf8')
-const pages = ['about', 'privacy', 'terms', 'verify']
+const pages = ['about', 'privacy', 'terms', 'verify', 'built']
 const header = (html: string) => html.match(/<header class="bar">[\s\S]*?<\/header>/)?.[0] ?? ''
 
 describe('the site pages', () => {

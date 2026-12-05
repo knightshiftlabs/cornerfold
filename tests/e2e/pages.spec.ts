@@ -9,6 +9,7 @@ const PAGES = [
   ["What’s new", '/changes.html'],
   ['Privacy', '/privacy.html'],
   ['Check our claims', '/verify.html'],
+  ['How it’s built', '/built.html'],
   ['Terms', '/terms.html'],
 ] as const
 const look = (page: import('@playwright/test').Page, saved: Record<string, unknown>) => page.addInitScript(([k, v]) => localStorage.setItem(k as string, JSON.stringify(v)), ['cornerfold.look', saved])
@@ -116,7 +117,7 @@ test.describe('the Support page', () => {
       await expect(link).toHaveAttribute('href', href)
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
     }
-    for (const path of ['/about.html', '/privacy.html', '/terms.html', '/verify.html', '/changes.html']) {
+    for (const path of ['/about.html', '/privacy.html', '/terms.html', '/verify.html', '/built.html', '/changes.html']) {
       await page.goto(path)
       await expect(page.locator('main footer').getByRole('link', { name: 'Support', exact: true }), path).toHaveAttribute('href', '/support.html')
     }
