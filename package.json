@@ -31,7 +31,7 @@
     "fflate": "^0.8.2",
     "lucide-react": "^1.86.0",
     "pdfjs-dist": "^4.10.38",
-    "preact": "^10.29.8",
+    "preact": "^11.3.0",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
@@ -60,6 +60,8 @@
     "playwright-core": "1.64.1",
     "workbox-build": {
       "glob": "14.0.6"
-    }
+    },
+    "qs": "6.17.1",
+    "minimatch@>=7": "11.0.10"
   }
 }
