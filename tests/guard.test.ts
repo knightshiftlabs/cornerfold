@@ -51,15 +51,21 @@ describe('the privacy guard in the browser tests', () => {
 describe('messages from the test browsers themselves', () => {
   const origin = 'http://127.0.0.1:4173'
 
-  it('ignores the two known ones, exactly as the browsers word them', () => {
+  it('ignores the known ones, exactly as the browsers word them', () => {
     expect(isBrowserNoise('[JavaScript Error: "NS_BINDING_ABORTED: " {file: "chrome://juggler/content/content/WorkerMain.js" line: 6}]', origin)).toBe(true)
     expect(isBrowserNoise('/127.0.0.1:4173/sw.js due to access control checks.', origin)).toBe(true)
+    expect(isBrowserNoise('/127.0.0.1:4173/assets/pdf.worker.min-yatZIOMy.mjs due to access control checks.', origin)).toBe(true)
+    expect(isBrowserNoise('[JavaScript Error: "Failed to load ‘http://127.0.0.1:4173/assets/worker-DJNfqoOg.js’. A ServiceWorker intercepted the request and encountered an unexpected error." {file: "http://127.0.0.1:4173/workbox-9c191d2f.js" line: 1}]', origin)).toBe(true)
   })
 
   it('still counts everything else, including the same words about any other script or site', () => {
     for (const m of [
       'Uncaught TypeError: x is undefined',
-      '/127.0.0.1:4173/assets/index.js due to access control checks.',
+      '/127.0.0.1:4173/elsewhere/index.js due to access control checks.',
+      '/evil.example/assets/index.js due to access control checks.',
+      '/127.0.0.1:4173/assets/../x.js due to access control checks.',
+      '[JavaScript Error: "Failed to load ‘https://evil.example/assets/x.js’. A ServiceWorker intercepted the request and encountered an unexpected error." {file: "http://127.0.0.1:4173/workbox-9c191d2f.js" line: 1}]',
+      '[JavaScript Error: "Failed to load ‘http://127.0.0.1:4173/assets/x.js’. A ServiceWorker intercepted the request and encountered an unexpected error." {file: "https://evil.example/workbox-1.js" line: 1}]',
       '/evil.example/sw.js due to access control checks.',
       'NS_BINDING_ABORTED',
       'Refused to load https://example.com/x.js because it violates the Content Security Policy',
