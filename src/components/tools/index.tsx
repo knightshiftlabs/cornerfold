@@ -13,6 +13,7 @@ import { Button, Sheet } from '../ui'
 import { Choices, Field, TextInput } from './parts'
 import Preview from './Preview'
 import FillSign from './FillSign'
+import Compare from './Compare'
 
 export default function Tools() {
   const tool = useStore((s) => s.tool)
@@ -29,6 +30,7 @@ export default function Tools() {
   if (tool === 'details') return <DetailsPanel />
   if (tool === 'layout') return <LayoutPanel />
   if (tool === 'pictures') return <PicturesPanel />
+  if (tool === 'compare') return <Compare />
   return null
 }
 
