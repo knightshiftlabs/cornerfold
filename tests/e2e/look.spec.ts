@@ -9,7 +9,14 @@ const html = (page: import('@playwright/test').Page) => page.locator('html')
 const stored = (page: import('@playwright/test').Page) => page.evaluate((k) => localStorage.getItem(k), KEY)
 
 test.describe('theme', () => {
-  test('follows the device, dark or light', async ({ page, app }) => {
+  test('is Night, the dark theme, out of the box, even on a light device', async ({ page, app }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await app.open()
+    await expect(html(page)).toHaveAttribute('data-theme', 'dark')
+  })
+
+  test('Auto follows the device, dark or light', async ({ page, app }) => {
+    await look(page, { theme: 'auto' })
     await page.emulateMedia({ colorScheme: 'dark' })
     await app.open()
     // If this browser's own emulation does not report dark, there is nothing for the app to follow: skip, do not fail.
@@ -34,14 +41,14 @@ test.describe('theme', () => {
   })
 
   test('the saved look is in place before the app has even started, so a reload never flashes the wrong theme', async ({ page }) => {
-    await page.emulateMedia({ colorScheme: 'light' })
-    await look(page, { theme: 'dark', accent: 'pink' })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await look(page, { theme: 'light', accent: 'coral' })
     // Hold the app's own script back: whatever look the page has now comes from public/theme.js alone.
     await page.route(/\/assets\/index-[^/]+\.js$/, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }))
     await page.goto('/')
-    await expect(html(page)).toHaveAttribute('data-theme', 'dark')
-    await expect(html(page)).toHaveAttribute('data-accent', 'pink')
-    expect(await page.evaluate(() => document.querySelector('meta[name="theme-color"]')!.getAttribute('content'))).toBe('#0c0d11')
+    await expect(html(page)).toHaveAttribute('data-theme', 'light')
+    await expect(html(page)).toHaveAttribute('data-accent', 'coral')
+    expect(await page.evaluate(() => document.querySelector('meta[name="theme-color"]')!.getAttribute('content'))).toBe('#efebe3')
   })
 })
 
@@ -50,22 +57,23 @@ test.describe('choices', () => {
     await app.open()
     expect(await stored(page)).toBeNull()
     await page.getByRole('button', { name: 'Appearance' }).first().click()
-    await page.getByRole('radio', { name: 'Pink' }).click()
-    expect(JSON.parse((await stored(page))!)).toEqual({ accent: 'pink' })
+    await page.getByRole('radio', { name: 'Coral' }).click()
+    expect(JSON.parse((await stored(page))!)).toEqual({ accent: 'coral' })
     await page.getByRole('button', { name: 'Reset to defaults' }).click()
     expect(await stored(page)).toBeNull()
-    await expect(html(page)).toHaveAttribute('data-accent', 'indigo')
+    await expect(html(page)).toHaveAttribute('data-accent', 'marigold')
   })
 
   test('the accent recolours the main button', async ({ page, app }) => {
     await app.open()
     await app.add('report.pdf')
     await app.thumbnails(4)
-    const fill = () => page.getByRole('button', { name: /^Export/ }).evaluate((el) => getComputedStyle(el).backgroundImage)
-    const indigo = await fill()
+    const fill = () => page.getByRole('button', { name: /^Export/ }).evaluate((el) => getComputedStyle(el).backgroundColor)
+    const marigold = await fill()
     await page.getByRole('button', { name: 'Appearance' }).first().click()
-    await page.getByRole('radio', { name: 'Green' }).click()
-    expect(await fill()).not.toBe(indigo)
+    await page.getByRole('radio', { name: 'Mint' }).click()
+    // The button eases into its new colour, so wait for it rather than reading the first frame.
+    await expect.poll(fill).not.toBe(marigold)
   })
 
   test('segmented choices and swatches work with the arrow keys', async ({ page, app }) => {
@@ -78,9 +86,9 @@ test.describe('choices', () => {
     // waits for that without thinking; this test moved on at once, and on a slow machine the late focus move landed
     // after the next focus() below and took the arrow key away from the swatches. So wait for it.
     await expect(page.getByRole('radiogroup', { name: 'Corners' }).getByRole('radio', { checked: true })).toBeFocused()
-    await page.getByRole('radio', { name: 'Indigo' }).focus()
+    await page.getByRole('radio', { name: 'Marigold' }).focus()
     await page.keyboard.press('ArrowRight')
-    await expect(html(page)).toHaveAttribute('data-accent', 'blue')
+    await expect(html(page)).toHaveAttribute('data-accent', 'coral')
   })
 
   test('Escape and Done close the panel and give back the page', async ({ page, app }) => {
@@ -133,7 +141,8 @@ test.describe('pages', () => {
       const clipped = await card.evaluate((el) => getComputedStyle(el).clipPath)
       if (style === 'fold') expect(clipped).toContain('polygon')
       else expect(clipped).toBe('none')
-      await expect(app.card(2).locator('.sel-badge')).toBeVisible({ visible: style !== 'ring' })
+      // Fold shows its turned-over corner and glow instead of a tick; Check shows the tick.
+      await expect(app.card(2).locator('.sel-badge')).toBeVisible({ visible: style === 'check' })
       await expect(app.card(1).locator('.card')).not.toHaveClass(/is-selected/)
     })
   }

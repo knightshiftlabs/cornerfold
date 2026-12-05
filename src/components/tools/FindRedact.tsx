@@ -179,7 +179,7 @@ export function FindRedact({ onClose, onAdded }: { onClose: () => void; onAdded:
                   <span className="shrink-0 tabular-nums text-muted">Page {f.number}</span>
                   <span className="min-w-0 break-words">
                     <span className="text-muted">{f.hit.before}</span>
-                    <mark className="rounded bg-hi px-0.5 font-semibold text-fg">{f.hit.text}</mark>
+                    <mark className="rounded bg-hi px-0.5 font-semibold text-[#101826]">{f.hit.text}</mark>
                     <span className="text-muted">{f.hit.after}</span>
                   </span>
                 </label>

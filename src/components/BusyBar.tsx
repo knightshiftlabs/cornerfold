@@ -25,12 +25,12 @@ export function BusyBar() {
   if (!working || !late) return null
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
-      <div role="status" aria-live="polite" className="toast-in pointer-events-auto flex max-w-full items-center gap-3 rounded-full bg-fg py-2.5 pl-5 pr-2.5 text-[0.95rem] font-medium text-desk shadow-[0_12px_32px_-8px_rgb(16_24_40/0.45)]">
+      <div role="status" aria-live="polite" className="toast-in pointer-events-auto flex max-w-full items-center gap-3 glass rounded-full py-2.5 pl-5 pr-2.5 text-[0.95rem] font-medium text-fg">
         <LoaderCircle className="spin size-4 shrink-0" aria-hidden="true" />
         <span className="min-w-0 truncate">{busy}</span>
         <button
           type="button"
-          className="shrink-0 rounded-full bg-hi px-3.5 py-1 font-semibold text-[#1d2532] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-desk"
+          className="shrink-0 rounded-full bg-ink px-3.5 py-1 font-semibold text-on-ink active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           onClick={() => {
             cancelWork()
             notify('Cancelled')

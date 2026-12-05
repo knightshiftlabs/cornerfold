@@ -54,7 +54,7 @@ export function Choices<T extends string>({ label, value, onChange, options }: {
             onChange(next.value)
             ;(e.currentTarget.parentElement?.children[(i + step + options.length) % options.length] as HTMLElement)?.focus()
           }}
-          className={`h-10 rounded-full border px-4 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ink ${o.value === value ? 'border-ink bg-ink text-white' : 'border-line hover:bg-desk-2'}`}
+          className={`h-10 rounded-full border px-4 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ink ${o.value === value ? 'border-ink bg-ink text-on-ink' : 'border-line hover:bg-desk-2'}`}
         >
           {o.label}
         </button>

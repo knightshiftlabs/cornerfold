@@ -3,7 +3,7 @@
 (function () {
   var C = {
     theme: ['auto', 'light', 'dark', 'midnight', 'paper'],
-    accent: ['indigo', 'blue', 'violet', 'pink', 'orange', 'green', 'graphite'],
+    accent: ['marigold', 'coral', 'mint', 'sky', 'lilac', 'chalk'],
     desk: ['graphite', 'slate', 'linen', 'felt'],
     paper: ['bright', 'soft', 'warm'],
     shadow: ['flat', 'soft', 'lifted'],
@@ -13,8 +13,8 @@
     motion: ['full', 'calm', 'off'],
     text: ['default', 'large', 'largest'],
   }
-  var D = { theme: 'auto', accent: 'indigo', desk: 'graphite', paper: 'soft', shadow: 'soft', select: 'fold', corners: 'soft', density: 'calm', motion: 'full', text: 'default', glass: 70, size: 37 }
-  var DESK = { light: '#e7e8ee', dark: '#0c0d11', midnight: '#000000', paper: '#efe9dc' }
+  var D = { theme: 'dark', accent: 'marigold', desk: 'graphite', paper: 'soft', shadow: 'soft', select: 'fold', corners: 'round', density: 'calm', motion: 'full', text: 'default', glass: 70, size: 37 }
+  var DESK = { light: '#efebe3', dark: '#101826', midnight: '#000000', paper: '#e8dcc6' }
   var saved = {}
   try {
     saved = JSON.parse(localStorage.getItem('cornerfold.look')) || {}

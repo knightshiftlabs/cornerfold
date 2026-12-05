@@ -169,7 +169,7 @@ export function ToolsMenu() {
     },
   ]
 
-  const TILE: Record<string, string> = { 'Make smaller': '#2fa98a', Appearance: '#8e5cf0', Sign: '#5b6cff', Select: '#7b8296', Pages: '#d98a0b', Photos: '#e0587a', Split: '#7a6ae0', 'Save as': '#23a36f', Stamp: '#d9701f' }
+  const TILE: Record<string, string> = { 'Make smaller': '#1f9d7a', Appearance: '#4a6fd6', Sign: '#e0604f', Select: '#5c6b82', Pages: '#d9920b', Photos: '#d65a86', Split: '#2f86c4', 'Save as': '#23a36f', Stamp: '#c8641c' }
 
   const close = (refocus = true) => {
     setOpen(false)
@@ -244,7 +244,7 @@ export function ToolsMenu() {
                         close(false)
                         item.run()
                       }}
-                      className={`group flex w-full items-center gap-3 rounded-[var(--r-ctl)] px-2.5 py-2 text-left outline-none hover:bg-ink hover:text-white focus-visible:bg-ink focus-visible:text-white disabled:opacity-45 disabled:hover:bg-transparent disabled:hover:text-inherit ${item.phoneOnly ? 'sm:hidden' : ''}`}
+                      className={`group flex w-full items-center gap-3 rounded-[min(var(--r-ctl),14px)] px-2.5 py-2 text-left outline-none hover:bg-ink hover:text-on-ink focus-visible:bg-ink focus-visible:text-on-ink disabled:opacity-45 disabled:hover:bg-transparent disabled:hover:text-inherit ${item.phoneOnly ? 'sm:hidden' : ''}`}
                   data-phone-only={item.phoneOnly || undefined}
                     >
                       <span className="tile" style={{ background: `linear-gradient(180deg, color-mix(in srgb, ${TILE[group.name]} 80%, #fff), ${TILE[group.name]})` }} aria-hidden="true">
@@ -252,7 +252,7 @@ export function ToolsMenu() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block font-semibold">{item.label}</span>
-                        {item.hint && <span className="block text-xs text-muted group-hover:text-white group-focus-visible:text-white">{item.hint}</span>}
+                        {item.hint && <span className="block text-xs text-muted group-hover:text-on-ink group-focus-visible:text-on-ink">{item.hint}</span>}
                       </span>
                     </button>
                   ))}

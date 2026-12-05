@@ -135,7 +135,7 @@ const SortablePage = memo(function SortablePage({ page, number }: { page: Page; 
         <CardFace page={page} number={number} selected={selected} />
       </div>
       <div
-        className={`absolute right-3.5 top-3.5 flex gap-1 transition-opacity duration-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 ${selected ? 'opacity-100' : 'opacity-0'}`}
+        className={`absolute left-3.5 top-3.5 flex gap-1 transition-opacity duration-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:static [@media(pointer:coarse)]:mt-1.5 [@media(pointer:coarse)]:justify-between [@media(pointer:coarse)]:px-1.5 [@media(pointer:coarse)]:opacity-100 opacity-0`}
       >
         <CardAction label="Enlarge page" onClick={stop(() => openPreview(page.id))}>
           <Maximize2 />
@@ -162,7 +162,7 @@ function CardAction({ label, onClick, children }: { label: string; onClick: (e: 
       title={label}
       onClick={onClick}
       onPointerDown={(e) => e.stopPropagation()}
-      className="grid size-8 place-items-center rounded-full bg-white/95 text-[#1d2532] shadow-[0_1px_3px_rgb(16_24_40/0.25),inset_0_1px_0_#fff] hover:bg-white active:scale-90 transition-transform [&_svg]:size-4"
+      className="card-act grid size-8 place-items-center rounded-full active:scale-90 transition-transform [&_svg]:size-4"
     >
       {children}
     </button>
@@ -182,7 +182,7 @@ function CardFace({ page, number, selected, lifted }: { page: Page; number: numb
         </span>
       )}
       <div className="mt-2.5 flex min-w-0 items-baseline gap-2 px-0.5">
-        <span className="font-semibold tabular-nums">{number}</span>
+        <span className="card-num font-bold tabular-nums">{number}</span>
         <span className="card-src truncate text-xs text-muted">
           {source.name}
           {source.pageCount > 1 ? `, p. ${page.index + 1}` : ''}
@@ -222,7 +222,7 @@ function Thumb({ page }: { page: Page }) {
   const turn = { transform: `rotate(${page.rotation}deg)` }
   if (url) return <img src={url} alt="" draggable={false} className="sheet" style={turn} />
   return (
-    <div ref={ref} className="sheet is-blank grid place-items-center text-xs text-[#6b7686]" style={turn}>
+    <div ref={ref} className="sheet is-blank grid place-items-center text-xs text-[#4a5568]" style={turn}>
       {failed ? 'Preview unavailable' : null}
     </div>
   )

@@ -45,9 +45,9 @@ export function PrivacyBadge() {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-label={`${label}. About your privacy`}
-        className="btn-ghost inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[0.8rem] font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        className="safe-pill inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[0.8rem] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
-        <Icon className="size-4 text-link" aria-hidden="true" />
+        <Icon className="size-4" aria-hidden="true" />
         <span className="hidden sm:inline">{label}</span>
       </button>
       {open && (
