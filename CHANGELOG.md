@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.16.1] - 2026-12-05
+
 ### Added
 - Redaction is now proven on every way a file can leave Cornerfold. A test draws a real redaction box, then exports, splits, compresses, locks with a password, numbers, watermarks, resizes, and saves as images and as text, and searches every file that comes out for the covered words: in what a reader sees, in every part of the file, and in its raw bytes. The How it’s built page describes it.
 - Mutation testing of the redaction code, every week: Stryker changes the code in about 300 small ways and checks that the tests catch at least 85% of them. It found gaps on its first run (a box on a photo set with margins, a page with a box and a signature together, the text of a redacted page), and tests now cover them.
