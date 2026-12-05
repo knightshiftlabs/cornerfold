@@ -92,10 +92,35 @@ async function formPdf() {
   return doc.save()
 }
 
+/**
+ * Two versions of a contract for Compare. v1: intro, terms (rent 500), schedule, a drawn plan (no text), an annex.
+ * v2: intro, terms (rent 650), a new page, schedule, the plan drawn differently; the annex is gone.
+ */
+async function contractPdf(version: 1 | 2) {
+  const doc = await PDFDocument.create()
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  const page = (lines: string[]) => {
+    const p = doc.addPage([595, 842])
+    lines.forEach((l, i) => p.drawText(l, { x: 60, y: 780 - i * 22, size: 12, font }))
+    return p
+  }
+  page(['Tenancy agreement', 'This agreement is between the landlord and the tenant.'])
+  page(['Terms', `The rent is ${version === 1 ? 500 : 650} a month, paid on the first day.`, 'The deposit is two months of rent.'])
+  if (version === 2) page(['Pets', 'One cat is allowed in the flat.'])
+  page(['Schedule', 'The tenancy starts in March and runs for a year.'])
+  const plan = page([])
+  plan.drawRectangle(version === 1 ? { x: 80, y: 400, width: 200, height: 300 } : { x: 300, y: 100, width: 220, height: 260 })
+  if (version === 1) page(['Annex', 'An old inventory of the furniture.'])
+  return doc.save()
+}
+
 export default async function globalSetup() {
   mkdirSync(FILES, { recursive: true })
   const write = (name: string, bytes: Uint8Array | Buffer) => writeFileSync(join(FILES, name), bytes)
   write('report.pdf', await reportPdf())
+  write('contract-v1.pdf', await contractPdf(1))
+  write('contract-v1-resaved.pdf', await PDFDocument.load(await contractPdf(1)).then((d) => d.save({ useObjectStreams: false })))
+  write('contract-v2.pdf', await contractPdf(2))
   write('form.pdf', await formPdf())
   write('mixed-sizes.pdf', await mixedSizesPdf())
   write('scan.pdf', await scanPdf(3))
