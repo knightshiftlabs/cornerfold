@@ -85,7 +85,9 @@ export const test = base.extend<Fixtures>({
       await context.addInitScript(() => {
         addEventListener('securitypolicyviolation', (e) => {
           const w = window as unknown as { __violations?: string[] }
-          ;(w.__violations ??= []).push(`${e.effectiveDirective} blocked ${e.blockedURI || 'inline'}`)
+          // Where it happened and the first characters of what was blocked, so a failure says what to fix.
+          const where = `${location.pathname}${e.sourceFile ? ` (${e.sourceFile.replace(location.origin, '')}:${e.lineNumber})` : ''}`
+          ;(w.__violations ??= []).push(`${e.effectiveDirective} blocked ${e.blockedURI || 'inline'} on ${where}${e.sample ? `: ${e.sample}` : ''}`)
         })
       })
       context.on('request', (r) => {
