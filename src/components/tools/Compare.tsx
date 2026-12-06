@@ -11,7 +11,7 @@ import { Button, Sheet } from '../ui'
 import { Field } from './parts'
 
 const OTHER = '__other__'
-const selectClass = 'h-11 w-full rounded-[min(var(--r-ctl),14px)] border border-line bg-paper px-3 text-[16px] text-[#101826] outline-none focus:border-ink'
+const selectClass = 'h-11 w-full rounded-[min(var(--r-ctl),14px)] border border-line bg-paper px-3 text-[16px] text-[var(--on-paper)] outline-none focus:border-ink'
 
 type State = { step: 'pick' } | { step: 'reading'; done: number; total: number } | { step: 'done'; results: PageResult[] } | { step: 'failed'; message: string }
 
@@ -146,7 +146,7 @@ export default function Compare() {
           {changes.length > 0 && (
             <ol className="mt-4 flex flex-col gap-3" aria-label="Changes">
               {changes.map((r, k) => (
-                <li key={k} className="rounded-2xl border border-line bg-paper p-3.5 text-[#101826]">
+                <li key={k} className="rounded-2xl border border-line bg-paper p-3.5 text-[var(--on-paper)]">
                   <h3 className="text-sm font-bold">{pairLabel(r.pair)}</h3>
                   <Change r={r} />
                 </li>
@@ -176,7 +176,7 @@ export default function Compare() {
 }
 
 function Change({ r }: { r: PageResult }) {
-  const note = 'mt-1.5 text-sm text-[#4a5568]'
+  const note = 'mt-1.5 text-sm text-[var(--on-paper-muted)]'
   if (r.pair.kind === 'added') return <p className={note}>This page is new.</p>
   if (r.pair.kind === 'removed') return <p className={note}>This page is no longer there.</p>
   if (r.noText) return <p className={note}>No text on these pages (scans or pictures), and they look different.</p>
@@ -185,17 +185,17 @@ function Change({ r }: { r: PageResult }) {
     <p className="mt-1.5 text-[0.95rem] leading-relaxed [overflow-wrap:anywhere]">
       {withContext(r.ops).map((op, k) =>
         op.kind === 'gap' ? (
-          <span key={k} className="text-[#4a5568]">
+          <span key={k} className="text-[var(--on-paper-muted)]">
             {' … '}
           </span>
         ) : op.kind === 'del' ? (
-          <del key={k} className="rounded bg-[#ffd9d2] px-0.5 text-[#7a1d0e]">
+          <del key={k} className="rounded bg-[var(--del-bg)] px-0.5 text-[var(--del-fg)]">
             <span className="sr-only">[taken out: </span>
             {op.words.join(' ')}
             <span className="sr-only">]</span>{' '}
           </del>
         ) : op.kind === 'ins' ? (
-          <ins key={k} className="rounded bg-[#cdf3dc] px-0.5 text-[#0d4a2b] no-underline">
+          <ins key={k} className="rounded bg-[var(--ins-bg)] px-0.5 text-[var(--ins-fg)] no-underline">
             <span className="sr-only">[put in: </span>
             {op.words.join(' ')}
             <span className="sr-only">]</span>{' '}

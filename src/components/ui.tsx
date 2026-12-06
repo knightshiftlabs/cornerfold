@@ -82,7 +82,7 @@ export function Sheet({ title, intro, onClose, children, footer, wide }: { title
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 id="sheet-title" className="text-[1.75rem] font-bold leading-tight [font-stretch:84%]">
+            <h2 id="sheet-title" className="display text-[1.75rem] leading-tight">
               {title}
             </h2>
             {intro && <p className="mt-1 text-sm text-muted">{intro}</p>}

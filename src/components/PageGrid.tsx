@@ -222,7 +222,7 @@ function Thumb({ page }: { page: Page }) {
   const turn = { transform: `rotate(${page.rotation}deg)` }
   if (url) return <img src={url} alt="" draggable={false} className="sheet" style={turn} />
   return (
-    <div ref={ref} className="sheet is-blank grid place-items-center text-xs text-[#4a5568]" style={turn}>
+    <div ref={ref} className="sheet is-blank grid place-items-center text-xs text-[var(--on-paper-muted)]" style={turn}>
       {failed ? 'Preview unavailable' : null}
     </div>
   )
