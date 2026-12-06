@@ -3,7 +3,7 @@ import { useStore, type Page, type Source } from './store'
 import { EngineError, openPdf } from './pdf'
 import { contains } from './bytes'
 import { stage } from './motion'
-import { getWorker, unlockInWorker } from './engine'
+import { getWorker, layoutInWorker, unlockInWorker } from './engine'
 import { askRestricted, questionsFor } from './passwords'
 import { stripJpegMetadata } from './jpeg'
 import { imageType } from './imageType'
@@ -13,11 +13,17 @@ const uid = () => crypto.randomUUID()
 const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
 
 const isImage = (f: File) => imageType(f) !== ''
+const WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+const isWord = (f: File) => f.type === WORD || /\.docx$/i.test(f.name)
+/** Word's older format (.doc, before 2007), which can't be read here. */
+const isOldWord = (f: File) => f.type === 'application/msword' || /\.doc$/i.test(f.name)
 const stem = (name: string) => name.replace(/\.[^.]+$/, '') || 'file'
 
 class UnlockDeclined extends Error {} // the person chose to skip a locked file
 class UnsupportedProtectionError extends Error {}
 class EmptyError extends Error {}
+class OldWordError extends Error {}
+class BadWordError extends Error {}
 class UnsupportedImageError extends Error {
   constructor(readonly heic: boolean) {
     super()
@@ -45,14 +51,14 @@ async function mapLimit<T, R>(items: T[], limit: number, work: (item: T) => Prom
 
 /** Names the files that can't be used, so someone who dropped a whole folder knows which ones. */
 export function notUsable(names: string[]) {
-  if (names.length === 1) return `${names[0]} isn’t a PDF or an image.`
-  if (names.length === 2) return `${names[0]} and ${names[1]} aren’t PDFs or images.`
-  return `${names[0]} and ${names.length - 1} more files aren’t PDFs or images.`
+  if (names.length === 1) return `${names[0]} isn’t a PDF, an image or a Word file.`
+  if (names.length === 2) return `${names[0]} and ${names[1]} aren’t PDFs, images or Word files.`
+  return `${names[0]} and ${names.length - 1} more files aren’t PDFs, images or Word files.`
 }
 
 export async function ingestFiles(files: File[]) {
   const st = useStore.getState()
-  const usable = files.filter((f) => isPdf(f) || isImage(f))
+  const usable = files.filter((f) => isPdf(f) || isImage(f) || isWord(f) || isOldWord(f))
   const skipped = files.filter((f) => !usable.includes(f)).map((f) => f.name)
 
   if (!usable.length) {
@@ -64,8 +70,10 @@ export async function ingestFiles(files: File[]) {
   const problems: string[] = []
   const signed: string[] = []
   const declined: string[] = []
+  /** What a Word file lost on the way, said once its pages are in. */
+  const wordNotes: string[] = []
   const results = await mapLimit(usable, READ_AT_ONCE, (f) =>
-    readFile(f).catch((e: unknown) => {
+    readFile(f, wordNotes).catch((e: unknown) => {
       if (e instanceof UnlockDeclined) declined.push(f.name)
       else problems.push(describe(f, e))
       return null
@@ -98,12 +106,36 @@ export async function ingestFiles(files: File[]) {
     st.notify(`${declined.length === 1 ? declined[0] : `${declined.length} files`} ${declined.length === 1 ? 'was' : 'were'} skipped because ${declined.length === 1 ? 'it’s' : 'they’re'} still locked.`)
   } else if (skipped.length) {
     st.notify(notUsable(skipped), { tone: 'error' })
+  } else if (wordNotes.length) {
+    st.notify(wordNotes.length === 1 ? wordNotes[0] : `${wordNotes[0]} ${wordNotes.length - 1} more Word files lost some characters or pictures too.`)
   }
 }
 
-async function readFile(f: File): Promise<{ source: Source; pages: Page[]; signed: boolean; fileName: string }> {
+async function readFile(f: File, wordNotes: string[] = []): Promise<{ source: Source; pages: Page[]; signed: boolean; fileName: string }> {
   const id = uid()
   if (!f.size) throw new EmptyError()
+  if (isOldWord(f) && !isWord(f)) throw new OldWordError()
+  if (isWord(f)) {
+    // Laid out here as a PDF, then added like any other: the converter loads only when a Word file arrives.
+    // The file is read here; the engine lays it out with the PDF library it already has.
+    const { readWord, describeNotes } = await import('./wordRead')
+    let read
+    try {
+      read = await readWord(new Uint8Array(await f.arrayBuffer()))
+    } catch {
+      throw new BadWordError()
+    }
+    const converted = await layoutInWorker(read.blocks, read.setup)
+    const note = describeNotes(f.name, converted.notes)
+    if (note) wordNotes.push(note)
+    const doc = await openPdf(id, converted.bytes)
+    return {
+      source: { id, name: stem(f.name), kind: 'pdf', bytes: converted.bytes, pageCount: doc.numPages },
+      pages: Array.from({ length: doc.numPages }, (_, index) => ({ id: uid(), sourceId: id, index, rotation: 0 })),
+      signed: false,
+      fileName: f.name,
+    }
+  }
   if (isPdf(f)) {
     const original = new Uint8Array(await f.arrayBuffer())
     // Protected PDFs are opened with the password the person types, into a copy with no password and no restrictions.
@@ -179,6 +211,8 @@ export function describeFileProblem(f: File, e: unknown) {
 
 function describe(f: File, e: unknown) {
   if (e instanceof EmptyError) return `${f.name} is empty.`
+  if (e instanceof OldWordError) return `${f.name} is in Word’s older .doc format, which Cornerfold can’t read. Open it in Word and save it as .docx, then add it again.`
+  if (e instanceof BadWordError) return `Couldn’t read ${f.name} as a Word document. It may be damaged, or saved by a program that writes .docx differently.`
   if (e instanceof ImageTooLargeError) return `${f.name} is ${Math.round(e.pixels / 1e6)} megapixels, more than Cornerfold can open safely here (the limit is ${Math.round(e.limit / 1e6)}). Make it smaller first and add it again.`
   if (e instanceof UnsupportedProtectionError) return `${f.name} uses a kind of protection Cornerfold can’t open, such as one that needs a certificate.`
   if (e instanceof UnsupportedImageError)

@@ -19,7 +19,7 @@ export default defineConfig({
       { find: /^@dnd-kit\/(core|sortable|utilities|accessibility)$/, replacement: '@dnd-kit/$1/dist/$1.esm.js' },
     ],
   },
-  define: { __APP_VERSION__: JSON.stringify('test') },
+  define: { __APP_VERSION__: JSON.stringify('test'), __OCR_DIR__: JSON.stringify('/ocr/test') },
   test: {
     include: ['tests/**/*.test.{ts,tsx}'],
     exclude: ['tests/fuzz/**', 'tests/e2e/**', 'node_modules/**'],

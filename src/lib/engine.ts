@@ -1,9 +1,11 @@
 import { TOO_SLOW, jobLimitMs, onStop, throwIfCancelled } from './cancel'
 import { useStore, type Page, type Source } from './store'
 import type { UnlockResult } from './unlock'
+import type { Block, Notes, Setup } from './wordRead'
+import type { PlacedWord } from './ocrLayer'
 
 type OutFile = { name: string; bytes: Uint8Array }
-export type JobResult = { files: OutFile[]; stats?: { original: number; size: number; met: boolean }; unlock?: UnlockResult; info?: { parts: number; oversize: number } }
+export type JobResult = { word?: { bytes: Uint8Array; notes: Notes }; layered?: Uint8Array; files: OutFile[]; stats?: { original: number; size: number; met: boolean }; unlock?: UnlockResult; info?: { parts: number; oversize: number } }
 import type { Stamps } from './stampText'
 export type JobOptions = { preset?: 'light' | 'balanced' | 'smallest'; target?: number; groups?: number[][]; maxBytes?: number; stamps?: Stamps }
 type Waiter = { resolve: (r: JobResult) => void; reject: (e: Error) => void; timer?: ReturnType<typeof setTimeout> }
@@ -44,12 +46,12 @@ export function getWorker() {
   if (worker) return worker
   worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
   worker.onmessage = (e) => {
-    const { id, ok, files, stats, info, unlock, error } = e.data
+    const { id, ok, files, stats, info, unlock, word, layered, error } = e.data
     const w = waiting.get(id)
     if (!w) return
     clearTimeout(w.timer)
     waiting.delete(id)
-    if (ok) w.resolve({ files, stats, info, unlock })
+    if (ok) w.resolve({ files, stats, info, unlock, word, layered })
     else w.reject(new Error(error))
   }
   // A crash, or a message the engine could not read, ends every job that is waiting, and the next job starts a fresh engine.
@@ -121,6 +123,44 @@ export function unlockInWorker(bytes: Uint8Array, password: string): Promise<Unl
     arm(id, copy.length)
     try {
       w.postMessage({ id, op: 'unlock', password, bytes: copy }, [copy.buffer])
+    } catch (e) {
+      clearTimeout(waiting.get(id)?.timer)
+      waiting.delete(id)
+      reject(e instanceof Error ? e : new Error(String(e)))
+    }
+  })
+}
+
+/** Lays out a Word document's blocks as a PDF, in the engine, which already has the PDF library. */
+export function layoutInWorker(blocks: Block[], setup: Setup): Promise<{ bytes: Uint8Array; notes: Notes }> {
+  const w = getWorker()
+  const id = ++seq
+  const pictures = blocks.flatMap(function inner(b): Uint8Array[] {
+    return b.kind === 'image' ? [b.bytes] : b.kind === 'table' ? b.rows.flatMap((r) => r.flatMap((c) => c.blocks.flatMap(inner))) : []
+  })
+  return new Promise((resolve, reject) => {
+    waiting.set(id, { resolve: (r) => resolve(r.word!), reject })
+    arm(id, pictures.reduce((n, p) => n + p.length, 0))
+    try {
+      w.postMessage({ id, op: 'layout', blocks, setup }, pictures.map((p) => p.buffer))
+    } catch (e) {
+      clearTimeout(waiting.get(id)?.timer)
+      waiting.delete(id)
+      reject(e instanceof Error ? e : new Error(String(e)))
+    }
+  })
+}
+
+/** A copy of a PDF with recognized words written on its pages as invisible text (see ocrLayer.ts). */
+export function textLayerInWorker(bytes: Uint8Array, layers: PlacedWord[][]): Promise<Uint8Array> {
+  const w = getWorker()
+  const id = ++seq
+  const copy = bytes.slice()
+  return new Promise((resolve, reject) => {
+    waiting.set(id, { resolve: (r) => resolve(r.layered!), reject })
+    arm(id, copy.length)
+    try {
+      w.postMessage({ id, op: 'text-layer', bytes: copy, layers }, [copy.buffer])
     } catch (e) {
       clearTimeout(waiting.get(id)?.timer)
       waiting.delete(id)

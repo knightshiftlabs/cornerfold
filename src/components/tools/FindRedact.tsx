@@ -191,7 +191,7 @@ export function FindRedact({ onClose, onAdded }: { onClose: () => void; onAdded:
 
       {found && (unsearchable > 0 || failed > 0) && (
         <p className="mt-3 text-sm font-medium">
-          {unsearchable > 0 && `${unsearchable} ${unsearchable === 1 ? 'page has' : 'pages have'} no text to search (scans and photos), so any words on ${unsearchable === 1 ? 'it' : 'them'} need a box drawn by hand. `}
+          {unsearchable > 0 && `${unsearchable} ${unsearchable === 1 ? 'page has' : 'pages have'} no text to search (scans and photos), so Find can’t see words on ${unsearchable === 1 ? 'it' : 'them'} yet: use Read text in scans first, or draw a box by hand. `}
           {failed > 0 && `${failed} ${failed === 1 ? 'page' : 'pages'} could not be read.`}
         </p>
       )}

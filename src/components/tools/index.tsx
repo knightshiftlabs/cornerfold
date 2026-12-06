@@ -14,6 +14,7 @@ import { Choices, Field, TextInput } from './parts'
 import Preview from './Preview'
 import FillSign from './FillSign'
 import Compare from './Compare'
+import OcrPanel from './Ocr'
 
 export default function Tools() {
   const tool = useStore((s) => s.tool)
@@ -31,6 +32,7 @@ export default function Tools() {
   if (tool === 'layout') return <LayoutPanel />
   if (tool === 'pictures') return <PicturesPanel />
   if (tool === 'compare') return <Compare />
+  if (tool === 'ocr') return <OcrPanel />
   return null
 }
 
@@ -374,7 +376,7 @@ function TextPanel() {
               ? `Text found on ${result.total === 1 ? 'the page' : `all ${result.total} pages`}.`
               : `Text found on ${result.withText} of ${pagesWord(result.total)}.`}
             {result.failed.length > 0 && ` Cornerfold couldn’t read ${result.failed.length === 1 ? 'page' : 'pages'} ${result.failed.join(', ')}, so ${result.failed.length === 1 ? 'it is' : 'they are'} marked in the text.`}
-            {result.without > 0 && ` ${result.without === 1 ? '1 page has' : `${result.without} pages have`} no text: ${result.without === 1 ? 'it is probably a scan or a picture' : 'they are probably scans or pictures'}, and Cornerfold can’t read text from images yet.`}
+            {result.without > 0 && ` ${result.without === 1 ? '1 page has' : `${result.without} pages have`} no text: ${result.without === 1 ? 'it is probably a scan or a picture' : 'they are probably scans or pictures'}, so Read text in scans can read them first.`}
           </p>
           <textarea readOnly value={result.text} aria-label="The text" className="mt-3 h-64 w-full resize-y rounded-2xl border border-line bg-paper p-3 font-mono text-xs outline-none focus:border-ink" />
         </div>

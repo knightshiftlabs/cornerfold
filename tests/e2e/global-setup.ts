@@ -6,6 +6,7 @@ import { createCanvas } from '@napi-rs/canvas'
 import { PDFDocument, StandardFonts } from '@cantoo/pdf-lib'
 import { manyPagesPdf, mixedSizesPdf, photoJpeg, scanPdf } from '../helpers/fixtures'
 import { lockedPdf } from '../helpers/lockedSamples'
+import { sampleDocx } from '../helpers/word'
 
 export const FILES = join(process.cwd(), 'test-results', 'files')
 
@@ -118,6 +119,9 @@ export default async function globalSetup() {
   mkdirSync(FILES, { recursive: true })
   const write = (name: string, bytes: Uint8Array | Buffer) => writeFileSync(join(FILES, name), bytes)
   write('report.pdf', await reportPdf())
+  write('report.docx', await sampleDocx())
+  write('scanned-letter.pdf', await scannedLetterPdf())
+  write('memo.doc', Buffer.from('old Word file'))
   write('contract-v1.pdf', await contractPdf(1))
   write('contract-v1-resaved.pdf', await PDFDocument.load(await contractPdf(1)).then((d) => d.save({ useObjectStreams: false })))
   write('contract-v2.pdf', await contractPdf(2))
@@ -135,4 +139,22 @@ export default async function globalSetup() {
   write('restricted.pdf', lockedPdf('restricted'))
   write('notes.txt', Buffer.from('Not a PDF or an image.'))
   write('damaged.pdf', Buffer.from('%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >>\nthis is not a real PDF\n'))
+}
+
+/** A scanned letter: one page that is only a picture of printed text, with no text a PDF reader can select. */
+async function scannedLetterPdf() {
+  const c = createCanvas(1700, 2200) // US Letter at 200 dots to the inch
+  const x = c.getContext('2d')
+  x.fillStyle = '#fff'
+  x.fillRect(0, 0, 1700, 2200)
+  x.fillStyle = '#111'
+  x.font = 'bold 64px sans-serif'
+  x.fillText('INVOICE 48213', 160, 300)
+  x.font = '44px sans-serif'
+  const lines = ['Customer: Jane Doe', 'Account number 99887766', 'Total due 1,250.00 by 31 January', 'Thank you for your business.']
+  lines.forEach((line, i) => x.fillText(line, 160, 460 + i * 90))
+  const d = await PDFDocument.create()
+  const p = d.addPage([612, 792])
+  p.drawImage(await d.embedJpg(await c.encode('jpeg', 90)), { x: 0, y: 0, width: 612, height: 792 })
+  return d.save()
 }
