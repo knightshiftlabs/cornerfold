@@ -46,3 +46,17 @@ export function isBrowserNoise(message: string, origin: string): boolean {
   if (new RegExp(`^/?${esc(host)}/(sw\\.js|assets/[\\w.-]+\\.m?js) due to access control checks\\.$`).test(message)) return true
   return new RegExp(`^\\[JavaScript Error: "Failed to load ‘${esc(origin)}/assets/[\\w.-]+\\.m?js’\\. A ServiceWorker intercepted the request and encountered an unexpected error\\." \\{file: "${esc(origin)}/workbox-[\\w]+\\.js" line: \\d+\\}\\]$`).test(message)
 }
+
+/**
+ * Notes Tesseract (text recognition) prints as console errors while it works, which say nothing about privacy or
+ * security: a language model naming a setting this engine build doesn't have, the detector guessing a picture's
+ * resolution, or a page with too little text to judge its script. Matched exactly, so any other message still fails.
+ */
+export function isTesseractNote(message: string): boolean {
+  return (
+    /^Warning: Parameter not found: [a-z_]+$/.test(message) ||
+    /^Warning\. Invalid resolution \d+ dpi\. Using \d+ instead\.$/.test(message) ||
+    /^Too few characters\. Skipping this page$/.test(message) ||
+    /^Estimating resolution as \d+$/.test(message)
+  )
+}

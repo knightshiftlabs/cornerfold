@@ -3,12 +3,15 @@ import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { readFileSync } from 'node:fs'
 import type { Plugin } from 'vite'
+import { OCR_LANGUAGES } from './src/lib/ocrLanguages'
 
 /**
- * Text recognition (OCR) runs Tesseract in its own worker, with its engine and English data served from this site
+ * Text recognition (OCR) runs Tesseract in its own worker, with its engine and language data served from this site
  * under /ocr/, never from another one. They come from the exact npm versions in package-lock.json, copied as they
- * are. About 4.5 MB in all, so they are not part of the offline copy every visitor gets: the service worker keeps
- * them the first time someone uses OCR (see runtimeCaching below).
+ * are. Each person downloads only the engine and the languages they use (1 to 3 MB each), so none of it is part of
+ * the offline copy every visitor gets: the service worker keeps each file the first time it is used (see
+ * runtimeCaching below). Automatic detection adds Tesseract's script-detection model and the engine build that runs
+ * it (the plain builds; the -lstm ones only read).
  */
 const version = (pkg: string) => JSON.parse(readFileSync(`node_modules/${pkg}/package.json`, 'utf8')).version as string
 /** The folder carries the versions, so a new engine is a new address and a kept copy of an old one is never used. */
@@ -18,7 +21,11 @@ const OCR_FILES: Record<string, string> = {
   [`${OCR_DIR}/tesseract-core-lstm.wasm.js`]: 'node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js',
   [`${OCR_DIR}/tesseract-core-simd-lstm.wasm.js`]: 'node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
   [`${OCR_DIR}/tesseract-core-relaxedsimd-lstm.wasm.js`]: 'node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js',
-  [`${OCR_DIR}/eng.traineddata.gz`]: 'node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
+  [`${OCR_DIR}/tesseract-core.wasm.js`]: 'node_modules/tesseract.js-core/tesseract-core.wasm.js',
+  [`${OCR_DIR}/tesseract-core-simd.wasm.js`]: 'node_modules/tesseract.js-core/tesseract-core-simd.wasm.js',
+  [`${OCR_DIR}/tesseract-core-relaxedsimd.wasm.js`]: 'node_modules/tesseract.js-core/tesseract-core-relaxedsimd.wasm.js',
+  [`${OCR_DIR}/osd.traineddata.gz`]: 'node_modules/@tesseract.js-data/osd/4.0.0/osd.traineddata.gz',
+  ...Object.fromEntries(OCR_LANGUAGES.map((l) => [`${OCR_DIR}/${l.code}.traineddata.gz`, `node_modules/@tesseract.js-data/${l.code}/4.0.0_best_int/${l.code}.traineddata.gz`])),
 }
 function ocrFiles(): Plugin {
   return {
@@ -79,7 +86,7 @@ export default defineConfig({
           {
             urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/ocr/'),
             handler: 'CacheFirst',
-            options: { cacheName: 'ocr', expiration: { maxEntries: 10, purgeOnQuotaError: true } },
+            options: { cacheName: 'ocr', expiration: { maxEntries: 60, purgeOnQuotaError: true } },
           },
         ],
         // pdf.js worker is ~1 MB; cache it so the app works fully offline.
