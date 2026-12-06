@@ -167,16 +167,17 @@ body {
   letter-spacing: -0.003em;
 }
 /* The desk: light falling from above, and a weave for linen. It sits behind everything and never scrolls. */
-/* The desk's one ornament: the corner of the whole window is turned over, like the corner of a page and the
-   logo. Two flat triangles with a crisp crease: what lies under the corner, and the flap folded down over the desk. */
+/* The desk's one ornament: the bottom-right corner of the whole window is turned up, like the corner of a page
+   and the logo, where nothing else is pinned. Two flat triangles with a crisp crease: what lies under the corner,
+   and the flap folded up over the desk. */
 body::before, body::after {
-  content: ""; position: fixed; top: 0; right: 0; z-index: -1; pointer-events: none;
+  content: ""; position: fixed; bottom: 0; right: 0; z-index: -1; pointer-events: none;
   width: clamp(96px, 20vmin, 220px); aspect-ratio: 1;
 }
-body::before { background: linear-gradient(225deg, var(--under) 50%, transparent 50%); }
+body::before { background: linear-gradient(315deg, var(--under) 50%, transparent 50%); }
 body::after {
-  background: linear-gradient(45deg, var(--flap) 50%, transparent 50%);
-  filter: drop-shadow(-6px 8px 10px rgb(var(--sh) / calc(0.22 * var(--sa))));
+  background: linear-gradient(135deg, var(--flap) 50%, transparent 50%);
+  filter: drop-shadow(-6px -8px 10px rgb(var(--sh) / calc(0.22 * var(--sa))));
 }
 html[data-desk="linen"] body { background-image: repeating-linear-gradient(0deg, rgb(var(--sh) / 0.05) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgb(var(--sh) / 0.05) 0 1px, transparent 1px 3px); }
 

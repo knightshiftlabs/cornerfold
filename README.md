@@ -97,7 +97,7 @@ Any change to the privacy policy or terms gets its own changelog line. The "Last
 
 ## Roadmap
 
-See `CHANGELOG.md` for everything that has shipped (merge, split, reorder, rotate, images to PDF, compression with size targets, installable offline app, opening and adding passwords, find and redact, page tools, page numbers (including Bates numbers) and watermarks, document details, trimming and resizing pages, saving the pictures stored in pages, saving as images or text, comparing two PDFs).
+See `CHANGELOG.md` for everything that has shipped (merge, split, reorder, rotate, images to PDF, compression with size targets, installable offline app, opening and adding passwords, find and redact, putting one mark or redaction on many pages, page tools, page numbers (including Bates numbers) and watermarks, document details, trimming and resizing pages, saving the pictures stored in pages, saving as images or text, comparing two PDFs).
 
 Next: running the real-browser tests automatically, then fill and sign.
 
