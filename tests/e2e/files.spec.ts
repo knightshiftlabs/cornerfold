@@ -49,7 +49,7 @@ test('pasting an image adds it as a page', async ({ page, app, browserName }) =>
 
 test('a file that is not a PDF or an image is named in the explanation, and not added', async ({ app }) => {
   await app.add('notes.txt')
-  await expect(app.notice()).toHaveText('notes.txt isn’t a PDF or an image.')
+  await expect(app.notice()).toHaveText('notes.txt isn’t a PDF, an image or a Word file.')
   await expect(app.cards()).toHaveCount(0)
 })
 

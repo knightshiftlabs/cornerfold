@@ -8,6 +8,9 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Added
+- Word files become PDFs. Add a .docx like any other file and it turns into pages with real text you can select, search and copy, on the page size and margins the document uses. Headings, bold, italic, underlined and struck-through text, lists, tables, pictures and page breaks come across. It is laid out by Cornerfold, not Word, so it won't match Word exactly: lines and pages can break in different places, and headers, footers, columns, text boxes, comments and tracked changes are left out. Text is set in Helvetica, or Times for documents with a serif font, which covers Latin letters only; anything else becomes "?", and Cornerfold tells you how many. Pictures in formats other than PNG or JPEG are left out, and you are told that too. Older .doc files can't be read; Cornerfold says to save them as .docx first. Like everything else, the conversion happens on your device and works offline.
+
 ## [1.19.0] - 2026-12-06
 
 ### Added

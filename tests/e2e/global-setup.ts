@@ -6,6 +6,7 @@ import { createCanvas } from '@napi-rs/canvas'
 import { PDFDocument, StandardFonts } from '@cantoo/pdf-lib'
 import { manyPagesPdf, mixedSizesPdf, photoJpeg, scanPdf } from '../helpers/fixtures'
 import { lockedPdf } from '../helpers/lockedSamples'
+import { sampleDocx } from '../helpers/word'
 
 export const FILES = join(process.cwd(), 'test-results', 'files')
 
@@ -118,6 +119,8 @@ export default async function globalSetup() {
   mkdirSync(FILES, { recursive: true })
   const write = (name: string, bytes: Uint8Array | Buffer) => writeFileSync(join(FILES, name), bytes)
   write('report.pdf', await reportPdf())
+  write('report.docx', await sampleDocx())
+  write('memo.doc', Buffer.from('old Word file'))
   write('contract-v1.pdf', await contractPdf(1))
   write('contract-v1-resaved.pdf', await PDFDocument.load(await contractPdf(1)).then((d) => d.save({ useObjectStreams: false })))
   write('contract-v2.pdf', await contractPdf(2))

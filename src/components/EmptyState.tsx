@@ -11,7 +11,7 @@ export function EmptyState() {
         <div>
           <h1 className="headline max-w-[13ch]">PDF tools that never see your files.</h1>
           <p className="mt-4 max-w-[46ch] text-base leading-relaxed text-muted sm:mt-7 sm:text-xl">
-            Merge, split, compress, reorder and rotate pages. Everything runs right here on your device, so your documents are never
+            Merge, split, compress, reorder and rotate pages, and turn Word files into PDFs. Everything runs right here on your device, so your documents are never
             uploaded, stored or seen by anyone else.
           </p>
           <ul className="mt-5 grid max-w-md grid-cols-[auto_auto] justify-start gap-x-6 gap-y-2 text-[0.9rem] font-medium max-[380px]:gap-x-4 max-[380px]:text-[0.84rem] sm:mt-7 sm:gap-y-2.5 sm:text-[0.95rem]" aria-label="Privacy">

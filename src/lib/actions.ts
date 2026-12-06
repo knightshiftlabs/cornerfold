@@ -94,7 +94,7 @@ export function pickFiles() {
   const input = document.createElement('input')
   input.type = 'file'
   input.multiple = true
-  input.accept = 'application/pdf,.pdf,image/*'
+  input.accept = 'application/pdf,.pdf,image/*,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   input.hidden = true
   const done = () => {
     input.remove()
