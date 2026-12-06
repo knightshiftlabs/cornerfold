@@ -62,7 +62,10 @@ test('Compress and Split, which have no room in the toolbar, are in the Tools me
   await page.getByRole('button', { name: 'Tools' }).tap()
   await page.getByRole('menuitem', { name: /Compress/ }).tap()
   await expect(page.getByRole('dialog')).toContainText('Compress')
-  await page.keyboard.press('Escape')
+  // Closed the way a phone closes it, with its button. (Escape could land before the dialog took focus, on slow
+  // machines, and leave it open over the page.)
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).tap()
+  await expect(page.getByRole('dialog')).toBeHidden()
   await page.getByRole('button', { name: 'Tools' }).tap()
   const split = page.getByRole('menuitem', { name: /Split into single pages/ })
   await split.scrollIntoViewIfNeeded()

@@ -67,7 +67,7 @@ detection, size parsing, editing and undo, and the interface in a simulated brow
 
 `npm run bench` times opening, exporting, splitting and compressing files of real sizes (up to 500 pages, and 60 full-page photos) in Chrome, with the browser's memory. Results and how they were measured: `docs/PERFORMANCE.md`. CI also fails a change that takes the JavaScript loaded before the page is usable over 100 KB compressed.
 
-**On GitHub:** every push runs the tests and the build on a clean Linux machine (`.github/workflows/ci.yml`). A red cross next to a commit means something broke. Cloudflare also runs the tests before every build (`npm test && npm run build`), so a commit with failing tests is not deployed. Security reports: see `SECURITY.md`.
+**On GitHub:** every pull request, and every push to `dev` and `main`, runs the tests and the build on a clean Linux machine (`.github/workflows/ci.yml`). A red cross next to a commit means something broke. Cloudflare also runs the tests before every build (`npm test && npm run build`), so a commit with failing tests is not deployed. Security reports: see `SECURITY.md`.
 
 **Dependencies:** Dependabot opens a weekly pull request into `dev` for the pinned GitHub Actions and for npm packages (minor and patch updates grouped; `.github/dependabot.yml`). Read each, let CI run, then merge or close it. Security updates still go straight to `main`.
 
