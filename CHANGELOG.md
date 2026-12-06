@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-06
+
 ### Changed
 - Night shift, sharpened. Headlines and the name are now set in Hubot Sans, square and narrow, and everything else in Funnel Sans, which is easier to read. The soft glow behind the page is gone: instead, the top corner of the window is turned over, like the corner of a page and the logo. A selected page gets a crisp ring in the accent instead of a glow, and buttons have plain shadows.
 - Smoother small movements: switches, notifications and turning pages now slow to a stop instead of bouncing past it.
