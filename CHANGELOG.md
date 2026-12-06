@@ -12,6 +12,10 @@ This file is the source for the public page at /changes.html, which is generated
 - Read text in scans now reads 28 languages: English, French, German, Spanish, Italian, Portuguese, Dutch, Polish, Turkish, Swedish, Russian and Ukrainian; Hindi, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, Punjabi and Urdu; Chinese (simplified and traditional), Japanese, Korean, Arabic and Hebrew. Tick up to three for pages that mix them, and your choice is remembered on this device. Each language is downloaded from cornerfold.org the first time you use it (0.5 to 3 MB) and kept for offline use.
 - Or let it detect each page's script. Detection names Latin, Cyrillic, Chinese, Japanese, Korean, Arabic and Hebrew text on its own; where it can't tell, as often with Indian scripts and short pages, it tries the languages you ticked and English, and keeps whichever reads best. It needs about 6 MB more the first time.
 
+### Fixed
+- The About, What's new, Privacy and other site pages read in one centred column again, with headings, rules and text lined up, instead of text squeezed to the left of a wide card.
+- Version numbers in headings no longer look like "1.2θ.θ": the headline font draws zero with a dot, so digits in headlines now use the body font.
+
 ### Changed
 - The hidden text Read text in scans adds can now hold any script, so Hindi, Chinese, Arabic and every other language can be searched, selected and copied. It uses a font with no visible letters, the way Tesseract's own searchable PDFs do. Arabic, Urdu and Hebrew may not always search perfectly, since PDF readers put right-to-left words back in order in different ways.
 

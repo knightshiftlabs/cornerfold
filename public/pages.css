@@ -61,5 +61,10 @@ thead th { font-weight: 600; border-bottom-color: color-mix(in srgb, var(--text)
 table.perf td, table.perf th { white-space: nowrap; }
 table.perf td:not(:first-child), table.perf th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .long code { display: block; padding: 0.7em 0.9em; line-height: 1.6; overflow-wrap: anywhere; }
-main p, main li, main dd { max-width: 56ch; }
+/* One reading column, centred in the card: headings, rules and text share its edges (one width in rem, not ch,
+   since ch grows with each heading's size), and lines stay about 65 characters, easy to read. Tables may run wider,
+   and scroll inside their own box on a phone. */
+main > *:not(.table-wrap), main > section > *:not(.table-wrap) { max-width: 36rem; margin-left: auto; margin-right: auto; }
+main > section { max-width: none; }
+main ul, main ol { box-sizing: border-box; }
 a { text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
