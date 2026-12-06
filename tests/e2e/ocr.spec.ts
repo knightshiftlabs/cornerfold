@@ -1,0 +1,72 @@
+// Read text in scans (OCR), end to end, with the real Tesseract engine served from the site: a page that is only a
+// picture of text gets words that Find and redact can find and the export keeps, while the page looks the same.
+import { test, expect } from './fixtures'
+import { seenText } from './pdf'
+import type { Page } from '@playwright/test'
+
+const editor = (page: Page) => page.getByRole('dialog', { name: 'Fill and sign' })
+const finder = (page: Page) => page.getByRole('dialog', { name: 'Find and redact' })
+
+test('a scanned page gets text that can be found, redacted and exported', async ({ app }) => {
+  test.setTimeout(180_000)
+  const { page } = app
+  await app.open()
+  await app.add('scanned-letter.pdf', 'report.pdf')
+  await app.thumbnails(5)
+  await expect.poll(async () => (await seenText((await app.exportPdf()).bytes))[0].items.length).toBe(0) // a picture only
+
+  await app.tool(/Read text in scans/)
+  await expect(app.dialog()).toContainText('about 4.5 MB')
+  await app.dialog().getByRole('button', { name: 'Read text' }).click()
+  // report.pdf has two pages of text and two blank ones, where there is nothing to read.
+  await expect(app.notice()).toHaveText(
+    'Read the text on 1 page. You can now select, search and copy it, and Find and redact works on it. No words could be made out on 2 pages. 2 pages already had text and were left as they were.',
+    { timeout: 150_000 },
+  )
+
+  // The words are there for every tool now: Find and redact sees them on the scan.
+  await app.tool(/Fill and sign/)
+  await expect(editor(page).getByRole('img', { name: 'Page 1' })).toBeVisible({ timeout: 20_000 })
+  await editor(page).getByRole('button', { name: 'Find and redact' }).click()
+  await finder(page).getByLabel('Words to find').fill('99887766')
+  await finder(page).getByRole('button', { name: 'Find', exact: true }).click()
+  await expect(finder(page).getByRole('status')).toContainText('1 match on 1 page.', { timeout: 20_000 })
+  await finder(page).getByRole('button', { name: 'Close' }).click()
+  await editor(page).getByRole('button', { name: 'Done' }).click()
+
+  const text = await seenText((await app.exportPdf()).bytes)
+  const words = text[0].items.map((i) => i.str).join(' ')
+  for (const w of ['INVOICE', '48213', 'Jane', 'Doe', '99887766', '1,250.00']) expect(words).toContain(w)
+  expect(text).toHaveLength(5)
+
+  // And it can be undone, like any change to the pages.
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await seenText((await app.exportPdf()).bytes))[0].items.length).toBe(0)
+})
+
+test('after it has been used once, text recognition works with the network switched off', async ({ app, context }) => {
+  test.setTimeout(240_000)
+  const { page } = app
+  await app.open()
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 30_000 }).toBe(true)
+  await app.add('scanned-letter.pdf')
+  await app.thumbnails(1)
+  await app.tool(/Read text in scans/)
+  await app.dialog().getByRole('button', { name: 'Read text' }).click()
+  await expect(app.notice()).toContainText('Read the text on 1 page.', { timeout: 150_000 })
+  await page.waitForLoadState('networkidle')
+
+  await context.setOffline(true)
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await app.add('scanned-letter.pdf')
+    await app.thumbnails(1)
+    await app.tool(/Read text in scans/)
+    await app.dialog().getByRole('button', { name: 'Read text' }).click()
+    await expect(app.notice()).toContainText('Read the text on 1 page.', { timeout: 150_000 })
+    const words = (await seenText((await app.exportPdf()).bytes))[0].items.map((i) => i.str).join(' ')
+    expect(words).toContain('99887766')
+  } finally {
+    await context.setOffline(false)
+  }
+})

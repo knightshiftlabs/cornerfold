@@ -30,7 +30,7 @@ export interface Source {
 }
 
 /** The tools that open a panel of their own. */
-export type Tool = 'select' | 'split' | 'paper' | 'preview' | 'images' | 'text' | 'numbers' | 'watermark' | 'sign' | 'protect' | 'details' | 'layout' | 'pictures' | 'compare'
+export type Tool = 'select' | 'split' | 'paper' | 'preview' | 'images' | 'text' | 'numbers' | 'watermark' | 'sign' | 'protect' | 'details' | 'layout' | 'pictures' | 'compare' | 'ocr'
 
 export const newId = () => crypto.randomUUID()
 
@@ -81,6 +81,8 @@ interface State {
   addPages: (sources: Source[], pages: Page[]) => void
   /** Adds pages right after the given page, or at the end. */
   insertAfter: (afterId: string | null, sources: Source[], pages: Page[]) => void
+  /** Points pages at new copies of themselves (text recognition's searchable copy), keeping their turns and marks. Undoable. */
+  swapPages: (sources: Source[], to: Record<string, { sourceId: string; index: number }>) => void
   /** Puts a copy of each of these pages straight after it. */
   duplicate: (ids: Set<string>) => void
   /** Reverses these pages among themselves, or the whole document when fewer than two are given. */
@@ -187,6 +189,11 @@ export const useStore = create<State>((set, get) => {
       const list = get().pages
       const at = afterId ? list.findIndex((p) => p.id === afterId) + 1 : list.length
       commit([...list.slice(0, at || list.length), ...pages, ...list.slice(at || list.length)])
+    },
+
+    swapPages: (sources, to) => {
+      set((s) => ({ sources: { ...s.sources, ...Object.fromEntries(sources.map((x) => [x.id, x])) } }))
+      commit(get().pages.map((p) => (to[p.id] ? { ...p, ...to[p.id] } : p)))
     },
 
     duplicate: (ids) => {
