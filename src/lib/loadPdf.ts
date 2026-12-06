@@ -4,10 +4,27 @@
 // objects on purpose (it needs them to append updates of its own), so a page that still points at one would come
 // back in the export with the deleted content on it. Loading through here applies the file's own deletions first,
 // so what is exported is what the person saw.
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream } from '@cantoo/pdf-lib'
+import { PDFArray, PDFContext, PDFDict, PDFDocument, PDFName, PDFNumber, PDFObjectParser, PDFRawStream } from '@cantoo/pdf-lib'
 import { unzlibSync } from 'fflate'
 
 type LoadOptions = Parameters<typeof PDFDocument.load>[1]
+
+// Copying pages from one document to another (every export, split and compression does) clones each stream, and
+// pdf-lib's clone copies the stream's bytes. For a scanned file that is a second copy of every photo, held at the
+// same time as the first. Nothing changes a stream's bytes in place (pdf-lib replaces them with updateContents, and
+// Cornerfold only ever adds or replaces streams), so the copy can share them: same output, about one file-size
+// less memory per export.
+//
+// Reading a file is the same: pdf-lib copies every stream out of the file's bytes, which are kept anyway. Its byte
+// reader isn't exported, so it is reached through a parser made for one byte, and made to hand out views of the
+// file instead of copies. The views keep the file's bytes alive, which the engine does anyway while a file is open.
+const ByteStream = (PDFObjectParser.forBytes(new Uint8Array(1), PDFContext.create()) as unknown as { bytes: { constructor: { prototype: { bytes: Uint8Array; slice(s: number, e: number): Uint8Array } } } }).bytes.constructor
+ByteStream.prototype.slice = function (start, end) {
+  return this.bytes.subarray(start, end)
+}
+PDFRawStream.prototype.clone = function (this: PDFRawStream, context) {
+  return PDFRawStream.of(this.dict.clone(context), this.contents, this.transform)
+}
 
 /** PDFDocument.load, then the file's own deletions applied (see above). */
 export async function loadPdf(bytes: Uint8Array, options: LoadOptions = {}) {
@@ -17,7 +34,23 @@ export async function loadPdf(bytes: Uint8Array, options: LoadOptions = {}) {
   return doc
 }
 
-const latin1 = new TextDecoder('latin1')
+/**
+ * The file as a string with one character per byte, for the searches below. Bytes above 127 become "?": only the
+ * plain-ASCII words of the file's structure are searched for. TextDecoder('latin1') is really windows-1252, which
+ * turns some bytes into characters above 255 and so makes a string twice the file's size.
+ */
+function asciiText(bytes: Uint8Array) {
+  const parts: string[] = []
+  const CHUNK = 0x8000
+  const buf = new Uint8Array(CHUNK)
+  for (let at = 0; at < bytes.length; at += CHUNK) {
+    const part = bytes.subarray(at, at + CHUNK)
+    for (let i = 0; i < part.length; i++) buf[i] = part[i] < 128 ? part[i] : 63
+    parts.push(String.fromCharCode.apply(null, buf.subarray(0, part.length) as unknown as number[]))
+  }
+  return parts.join('')
+}
+
 const cache = new WeakMap<Uint8Array, Set<number>>()
 
 /**
@@ -30,7 +63,7 @@ const cache = new WeakMap<Uint8Array, Set<number>>()
 export function deletedObjectNumbers(doc: PDFDocument, bytes: Uint8Array): Set<number> {
   const known = cache.get(bytes)
   if (known) return known
-  const text = latin1.decode(bytes)
+  const text = asciiText(bytes)
   const last = new Map<number, { at: number; free: boolean }>()
   const note = (num: number, at: number, free: boolean) => {
     const seen = last.get(num)
@@ -80,6 +113,9 @@ export function deletedObjectNumbers(doc: PDFDocument, bytes: Uint8Array): Set<n
     if (free && num !== 0 && w !== undefined && w < at) deleted.add(num)
   }
   cache.set(bytes, deleted)
+  // A regular expression remembers the last text it searched (RegExp.lastMatch and friends), which would keep this
+  // file-sized string alive for as long as the engine runs. One small search lets it go.
+  ;/./.exec('.')
   return deleted
 }
 

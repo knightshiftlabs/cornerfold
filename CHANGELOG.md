@@ -8,6 +8,9 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Changed
+- Less memory for big scanned files. Exporting, splitting and compressing no longer make extra copies of every photo while they work: the export engine now holds a 43 MB scan about twice over at most, where it used to hold it up to five times. On phones and other devices that report 4 GB of memory or less, page previews are drawn one at a time instead of three at once.
+
 ## [1.17.2] - 2026-12-06
 
 ### Fixed

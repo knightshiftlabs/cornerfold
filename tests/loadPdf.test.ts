@@ -1,7 +1,8 @@
 // Loading a PDF the way readers see it: objects that a later update in the file deleted stay deleted.
 import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
-import { PDFDocument, PDFRef } from '@cantoo/pdf-lib'
+import { PDFDocument, PDFRawStream, PDFRef } from '@cantoo/pdf-lib'
+import { scanPdf } from './helpers/fixtures'
 import { zlibSync } from 'fflate'
 import { deletedObjectNumbers, loadPdf } from '../src/lib/loadPdf'
 
@@ -78,5 +79,38 @@ describe('objects a later update deleted', () => {
       const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })
       expect(deletedObjectNumbers(doc, bytes).size, name).toBe(0)
     }
+  })
+})
+
+describe('memory: pictures are not copied while a file is read and its pages copied', () => {
+  it('a stream read from the file is a view of the file’s own bytes, not a copy', async () => {
+    const bytes = await scanPdf(2)
+    const doc = await loadPdf(bytes)
+    const streams = [...doc.context.enumerateIndirectObjects()].map(([, o]) => o).filter((o): o is PDFRawStream => o instanceof PDFRawStream)
+    expect(streams.length).toBeGreaterThan(0)
+    for (const s of streams) expect(s.getContents().buffer).toBe(bytes.buffer)
+  })
+
+  it('pages copied into an export share the pictures’ bytes, and exporting leaves the file’s bytes unchanged', async () => {
+    const bytes = await scanPdf(2)
+    const before = Buffer.from(bytes).toString('base64')
+    const src = await loadPdf(bytes)
+    const out = await PDFDocument.create()
+    for (const p of await out.copyPages(src, src.getPageIndices())) out.addPage(p)
+    const copied = [...out.context.enumerateIndirectObjects()].map(([, o]) => o).filter((o): o is PDFRawStream => o instanceof PDFRawStream)
+    expect(copied.some((s) => s.getContents().buffer === bytes.buffer)).toBe(true)
+    const saved = await out.save()
+    expect(Buffer.from(bytes).toString('base64')).toBe(before)
+    // The export reads back with the same pages and the same picture bytes.
+    const again = await PDFDocument.load(saved)
+    expect(again.getPageCount()).toBe(src.getPageCount())
+    const size = (d: PDFDocument) => [...d.context.enumerateIndirectObjects()].map(([, o]) => o).filter((o): o is PDFRawStream => o instanceof PDFRawStream).reduce((n, s) => n + s.getContents().length, 0)
+    expect(size(again)).toBeGreaterThanOrEqual(copied.reduce((n, s) => n + s.getContents().length, 0) * 0.99)
+  })
+
+  it('finds deletions in a file full of bytes above 127 (pictures), as before', async () => {
+    const bytes = await scanPdf(1)
+    const doc = await PDFDocument.load(bytes)
+    expect(deletedObjectNumbers(doc, bytes).size).toBe(0)
   })
 })
