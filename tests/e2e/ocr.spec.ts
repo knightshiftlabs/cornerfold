@@ -16,7 +16,7 @@ test('a scanned page gets text that can be found, redacted and exported', async 
   await expect.poll(async () => (await seenText((await app.exportPdf()).bytes))[0].items.length).toBe(0) // a picture only
 
   await app.tool(/Read text in scans/)
-  await expect(app.dialog()).toContainText('about 4.5 MB')
+  await expect(app.dialog()).toContainText('about 4.3 MB')
   await app.dialog().getByRole('button', { name: 'Read text' }).click()
   // report.pdf has two pages of text and two blank ones, where there is nothing to read.
   await expect(app.notice()).toHaveText(
@@ -69,4 +69,50 @@ test('after it has been used once, text recognition works with the network switc
   } finally {
     await context.setOffline(false)
   }
+})
+
+/** The text on every page of the export, with spaces taken out (Chinese is read one character at a time). */
+async function exportedText(app: import('./fixtures').App) {
+  return (await seenText((await app.exportPdf()).bytes)).map((p) => p.items.map((i) => i.str).join('').replace(/\s+/g, ''))
+}
+
+test('a Hindi scan, read in Hindi, gives Hindi text', async ({ app }) => {
+  test.setTimeout(180_000)
+  await app.open()
+  await app.add('scan-hindi.png')
+  await app.thumbnails(1)
+  await app.tool(/Read text in scans/)
+  const panel = app.dialog()
+  await panel.getByRole('checkbox', { name: /English/ }).uncheck()
+  await panel.getByRole('checkbox', { name: /Hindi/ }).check()
+  await expect(panel).toContainText('about 2.8 MB') // the engine and Hindi only
+  await panel.getByRole('button', { name: 'Read text' }).click()
+  await expect(app.notice()).toContainText('Read the text on 1 page.', { timeout: 150_000 })
+  const [text] = await exportedText(app)
+  for (const words of ['भारत', 'सरकार', '556677']) expect(text).toContain(words)
+
+  // The choice is remembered for next time.
+  await app.tool(/Read text in scans/)
+  await expect(app.dialog().getByRole('checkbox', { name: /Hindi/ })).toBeChecked()
+  await expect(app.dialog().getByRole('checkbox', { name: /English/ })).not.toBeChecked()
+})
+
+test('automatic detection reads each page in its own script', async ({ app }) => {
+  test.setTimeout(300_000)
+  await app.open()
+  await app.add('scan-hindi.png', 'scan-chinese.png', 'scan-russian.png')
+  await app.thumbnails(3)
+  await app.tool(/Read text in scans/)
+  await app.dialog().getByRole('radio', { name: 'Detect automatically' }).click()
+  // Detection knows Chinese and Russian on its own; Hindi it can't name, so it tries the ticked languages.
+  await app.dialog().getByRole('checkbox', { name: /Hindi/ }).check()
+  await app.dialog().getByRole('button', { name: 'Read text' }).click()
+  await expect(app.notice()).toContainText('Read the text on 3 pages (found ', { timeout: 280_000 })
+  for (const name of ['Hindi', 'Chinese (simplified)', 'Russian']) await expect(app.notice()).toContainText(name)
+  const [hindi, chinese, russian] = await exportedText(app)
+  expect(hindi).toContain('सरकार')
+  expect(chinese).toContain('王小明')
+  expect(chinese).toContain('48213')
+  expect(russian).toContain('Покупатель')
+  expect(russian).toContain('Иван')
 })

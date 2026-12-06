@@ -1,6 +1,6 @@
 // What every browser test shares: the documents, a guard that holds every test to the privacy promise,
 // and an `app` helper so tests read like what a person does.
-import { badRequest, isBrowserNoise } from './guard'
+import { badRequest, isBrowserNoise, isTesseractNote } from './guard'
 import { test as base, expect, type Page } from '@playwright/test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -95,7 +95,7 @@ export const test = base.extend<Fixtures>({
         if (problem) problems.push(problem)
       })
       page.on('pageerror', (e) => isBrowserNoise(e.message, origin) || problems.push(`script error: ${e.message}`))
-      page.on('console', (m) => m.type() === 'error' && !isBrowserNoise(m.text(), origin) && problems.push(`console error: ${m.text()}`))
+      page.on('console', (m) => m.type() === 'error' && !isBrowserNoise(m.text(), origin) && !isTesseractNote(m.text()) && problems.push(`console error: ${m.text()}`))
       await use()
       const violations = await page.evaluate(() => (window as unknown as { __violations?: string[] }).__violations ?? []).catch(() => [])
       problems.push(...violations.map((v) => `security policy: ${v}`))
