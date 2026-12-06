@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { badRequest, isBrowserNoise } from './e2e/guard'
+import { badRequest, isBrowserNoise, isTesseractNote } from './e2e/guard'
 
 const origin = 'http://127.0.0.1:4173'
 const bad = (url: string, method = 'GET', hasBody = false) => badRequest(origin, { url, method, hasBody })
@@ -72,5 +72,14 @@ describe('messages from the test browsers themselves', () => {
     ]) {
       expect(isBrowserNoise(m, origin), m).toBe(false)
     }
+  })
+})
+
+describe('Tesseract notes', () => {
+  it('lets through only the notes text recognition prints, word for word', () => {
+    for (const m of ['Warning: Parameter not found: language_model_ngram_on', 'Warning. Invalid resolution 0 dpi. Using 70 instead.', 'Too few characters. Skipping this page', 'Estimating resolution as 312'])
+      expect(isTesseractNote(m), m).toBe(true)
+    for (const m of ['Warning: Parameter not found: x; fetch("https://evil.example")', 'Refused to connect to https://evil.example', 'Too few characters. Skipping this page and sending it'])
+      expect(isTesseractNote(m), m).toBe(false)
   })
 })

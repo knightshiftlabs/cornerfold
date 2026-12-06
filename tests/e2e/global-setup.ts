@@ -1,6 +1,6 @@
 // Makes the test documents once per run, into test-results/files/ (not committed): real PDFs and images
 // from the same generators the unit tests use, plus the locked samples.
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createCanvas } from '@napi-rs/canvas'
 import { PDFDocument, StandardFonts } from '@cantoo/pdf-lib'
@@ -121,6 +121,8 @@ export default async function globalSetup() {
   write('report.pdf', await reportPdf())
   write('report.docx', await sampleDocx())
   write('scanned-letter.pdf', await scannedLetterPdf())
+  // Scans in other scripts, drawn once by a browser with the fonts they need (see tests/fixtures/scans).
+  for (const name of ['hindi', 'chinese', 'russian']) write(`scan-${name}.png`, readFileSync(join('tests/fixtures/scans', `${name}.png`)))
   write('memo.doc', Buffer.from('old Word file'))
   write('contract-v1.pdf', await contractPdf(1))
   write('contract-v1-resaved.pdf', await PDFDocument.load(await contractPdf(1)).then((d) => d.save({ useObjectStreams: false })))
