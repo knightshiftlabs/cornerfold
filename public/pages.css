@@ -18,7 +18,7 @@ code { font-size: 0.9em; padding: 0.08em 0.35em; border-radius: 6px; background:
   border: 1px solid var(--glass-edge); border-radius: min(var(--r-bar), 24px);
   box-shadow: var(--pop-shadow);
 }
-.brand { display: flex; align-items: center; gap: 9px; color: var(--text); text-decoration: none; font-weight: 700; font-size: 1.25rem; font-stretch: 86%; letter-spacing: -0.01em; }
+.brand { display: flex; align-items: center; gap: 9px; color: var(--text); text-decoration: none; font-family: var(--font-display); font-weight: 800; font-size: 1.25rem; font-stretch: 82%; letter-spacing: -0.005em; }
 .brand img { width: 28px; height: 28px; border-radius: 8px; }
 .bar nav { display: flex; flex-wrap: wrap; gap: 0 4px; flex: 1 1 auto; font-size: 0.92rem; }
 .bar nav a { color: var(--muted); text-decoration: none; padding: 4px 9px; border-radius: var(--r-ctl); }
@@ -26,7 +26,7 @@ code { font-size: 0.9em; padding: 0.08em 0.35em; border-radius: 6px; background:
 .bar nav a[aria-current="page"] { color: var(--text); font-weight: 600; background: color-mix(in srgb, var(--text) 10%, transparent); }
 .open {
   margin-left: auto; padding: 7px 16px; border-radius: var(--r-ctl); text-decoration: none; font-size: 0.92rem; font-weight: 600;
-  color: var(--on-ink); background: var(--ink); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 8px 24px -10px color-mix(in srgb, var(--ink) 70%, transparent);
+  color: var(--on-ink); background: var(--ink); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), inset 0 -2px 0 rgb(0 0 0 / 0.12), 0 6px 14px -6px rgb(var(--sh) / calc(0.5 * var(--sa)));
 }
 @media (hover: hover) and (pointer: fine) { .open:hover { background: color-mix(in srgb, var(--ink) 86%, #fff); } }
 .open:active { background: var(--ink-press); transform: scale(0.97); }
@@ -40,8 +40,8 @@ main {
 @media (min-width: 720px) { main { padding: 52px 48px 44px; } }
 @media (min-width: 900px) { main { padding: 52px 72px 44px; } }
 @media (max-width: 719px) { .bar, main { margin-left: 10px; margin-right: 10px; } }
-h1 { font-size: clamp(2.5rem, 6vw, 3.6rem); font-weight: 700; font-stretch: 78%; line-height: 0.96; letter-spacing: -0.01em; margin: 0 0 12px; text-wrap: balance; }
-h2 { font-size: 1.25rem; font-weight: 700; font-stretch: 90%; letter-spacing: -0.005em; margin: 2.2em 0 0.4em; }
+h1 { font-family: var(--font-display); font-size: clamp(2.5rem, 6vw, 3.6rem); font-weight: 800; font-stretch: 75%; line-height: 0.96; letter-spacing: -0.01em; margin: 0 0 12px; text-wrap: balance; }
+h2 { font-family: var(--font-display); font-size: 1.25rem; font-weight: 750; font-stretch: 88%; letter-spacing: -0.005em; margin: 2.2em 0 0.4em; }
 h3 { font-size: 1.02rem; font-weight: 700; margin: 1.6em 0 0.3em; }
 p { margin: 0.7em 0; }
 section { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 8px; }
@@ -61,4 +61,5 @@ thead th { font-weight: 600; border-bottom-color: color-mix(in srgb, var(--text)
 table.perf td, table.perf th { white-space: nowrap; }
 table.perf td:not(:first-child), table.perf th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .long code { display: block; padding: 0.7em 0.9em; line-height: 1.6; overflow-wrap: anywhere; }
-main p, main li { max-width: 70ch; }
+main p, main li, main dd { max-width: 56ch; }
+a { text-underline-offset: 0.18em; text-decoration-thickness: 1px; }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 
-// The pages that are not the app share one look and one bar, and Instrument Sans is the same file the app uses.
+// The pages that are not the app share one look and one bar, and Funnel Sans and Hubot Sans are the same files the app uses.
 const read = (p: string) => readFileSync(p, 'utf8')
 const pages = ['about', 'privacy', 'terms', 'verify', 'built']
 const header = (html: string) => html.match(/<header class="bar">[\s\S]*?<\/header>/)?.[0] ?? ''
@@ -30,12 +30,12 @@ describe('the site pages', () => {
     }
   })
 
-  it('the font files in public/fonts are Instrument Sans exactly as published', () => {
-    for (const f of ['instrument-sans-latin-standard-normal.woff2', 'instrument-sans-latin-ext-standard-normal.woff2']) {
-      expect(readFileSync(`public/fonts/${f}`).equals(readFileSync(`node_modules/@fontsource-variable/instrument-sans/files/${f}`)), f).toBe(true)
+  it('the font files in public/fonts are Funnel Sans and Hubot Sans exactly as published', () => {
+    for (const f of ['funnel-sans-latin-wght-normal.woff2', 'funnel-sans-latin-ext-wght-normal.woff2', 'hubot-sans-latin-standard-normal.woff2', 'hubot-sans-latin-ext-standard-normal.woff2']) {
+      expect(readFileSync(`public/fonts/${f}`).equals(readFileSync(`node_modules/@fontsource-variable/${f.split('-latin')[0]}/files/${f}`)), f).toBe(true)
       expect(read('public/look.css')).toContain(`/fonts/${f}`)
     }
-    expect(readdirSync('public/fonts').sort()).toEqual(['instrument-sans-latin-ext-standard-normal.woff2', 'instrument-sans-latin-standard-normal.woff2'])
+    expect(readdirSync('public/fonts').sort()).toEqual(['funnel-sans-latin-ext-wght-normal.woff2', 'funnel-sans-latin-wght-normal.woff2', 'hubot-sans-latin-ext-standard-normal.woff2', 'hubot-sans-latin-standard-normal.woff2'])
   })
 
   it('the app and the pages read the same tokens: look.css is the only place the colours are defined', () => {

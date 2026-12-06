@@ -8,6 +8,18 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-06
+
+### Changed
+- Night shift, sharpened. Headlines and the name are now set in Hubot Sans, square and narrow, and everything else in Funnel Sans, which is easier to read. The soft glow behind the page is gone: instead, the top corner of the window is turned over, like the corner of a page and the logo. A selected page gets a crisp ring in the accent instead of a glow, and buttons have plain shadows.
+- Smoother small movements: switches, notifications and turning pages now slow to a stop instead of bouncing past it.
+- The About, Privacy and other pages keep their lines shorter, so they are easier to read on a wide screen.
+- The text cursor, ticks, sliders and scrollbars now take Cornerfold's colours.
+- Less memory for big scanned files. Exporting, splitting and compressing no longer make extra copies of every photo while they work: the export engine now holds a 43 MB scan about twice over at most, where it used to hold it up to five times. On phones and other devices that report 4 GB of memory or less, page previews are drawn one at a time instead of three at once.
+
+### Fixed
+- Compare two PDFs now offers a file that is still being added when the panel opens, as soon as it is ready.
+
 ## [1.17.2] - 2026-12-06
 
 ### Fixed

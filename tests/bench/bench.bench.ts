@@ -1,5 +1,6 @@
 // How long the main jobs take in real Chrome, and how much memory the browser uses doing them, on files of the sizes
 // people bring: 5, 100 and 500 pages of text, 20 full-page photos, and ten files at once. Run: npm run bench.
+// STEP_MEMORY=1 also prints each step's peak; DEVICE_MEMORY=4 makes the page report a 4 GB device, as a phone would.
 // Times depend on the machine, so the results are recorded with it (test-results/bench/results.json and
 // docs/PERFORMANCE.md) rather than checked against fixed numbers.
 import { test, expect, type Page, type Browser } from '@playwright/test'
@@ -68,11 +69,13 @@ for (const c of CASES) {
   test(c.case, async ({ page, browser }) => {
     let pages = 0
     for (const f of c.files) pages += (await PDFDocument.load(readFileSync(join(BENCH_FILES, f)))).getPageCount()
+    if (process.env.DEVICE_MEMORY) await page.addInitScript((gb) => Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => gb }), Number(process.env.DEVICE_MEMORY))
     await page.goto('/')
     await expect(page.getByRole('button', { name: 'Choose files' }).first()).toBeVisible()
     let peak = 0
     const step = async (job: () => Promise<unknown>) => {
       const m = await measure(browser, job)
+      if (process.env.STEP_MEMORY) console.log(`step peak ${Math.round(m.peak)} MB, ${m.seconds.toFixed(1)} s`)
       peak = Math.max(peak, m.peak)
       return Math.round(m.seconds * 10) / 10
     }
