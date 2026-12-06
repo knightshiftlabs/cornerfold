@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Check, ChevronLeft, ChevronRight, LoaderCircle, Minus, PenLine, Plus, CalendarDays, EyeOff, Search, Trash2, Type, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Copy, LoaderCircle, Minus, PenLine, Plus, CalendarDays, EyeOff, Search, Trash2, Type, X } from 'lucide-react'
 import { clamp01, type Mark, type MarkImage } from '../../lib/marks'
 import { placeImage } from '../../lib/paper'
 import { pageFields, pdfPageSize, renderLarge, type FormField } from '../../lib/pdf'
@@ -8,6 +8,7 @@ import { newId, useStore, type Page } from '../../lib/store'
 import { Button } from '../ui'
 import { SignatureMaker } from './SignatureMaker'
 import { FindRedact } from './FindRedact'
+import { RepeatMark, markName } from './RepeatMark'
 import { SIGNATURE_NOTE } from '../../lib/signature'
 import { REDACT_NOTE } from '../../lib/redactNote'
 import { plain } from '../../lib/bytes'
@@ -71,6 +72,9 @@ export default function FillSign() {
   const [editing, setEditing] = useState<string | null>(null)
   const [making, setMaking] = useState(false)
   const [finding, setFinding] = useState(false)
+  const [repeating, setRepeating] = useState(false)
+  /** What the last bigger change did, said once in the bar at the bottom. */
+  const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   /** A tool waiting for a click on the page to say where its mark goes. */
   const [armed, setArmed] = useState<NewMark | null>(null)
@@ -97,7 +101,10 @@ export default function FillSign() {
 
   const marks = page?.marks ?? []
   const pt = view ? box[1] / view.size[1] : 1 // screen pixels per point
-  const save = (next: Mark[]) => page && setMarks(page.id, next)
+  const save = (next: Mark[]) => {
+    setNotice(null)
+    if (page) setMarks(page.id, next)
+  }
   const update = (id: string, change: Partial<Mark>) => save(marks.map((m) => (m.id === id ? ({ ...m, ...change } as Mark) : m)))
   const remove = (id: string) => {
     save(marks.filter((m) => m.id !== id))
@@ -153,6 +160,7 @@ export default function FillSign() {
     if (!next) return
     setSelected(null)
     setEditing(null)
+    setNotice(null)
     setPageId(next.id)
   }
 
@@ -221,7 +229,7 @@ export default function FillSign() {
   // the handler is in place the moment the editor is drawn, and always knows the current mark rather than the last one.
   useLayoutEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (making || finding) return
+      if (making || finding || repeating) return
       if (e.key === 'Escape') {
         e.preventDefault()
         if (armed) setArmed(null)
@@ -232,7 +240,7 @@ export default function FillSign() {
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [editing, selected, making, finding, armed])
+  }, [editing, selected, making, finding, repeating, armed])
 
   const shown = useMemo(() => marks.map((m) => (draft && draft.id === m.id ? draft : m)), [marks, draft])
   const current = shown.find((m) => m.id === selected)
@@ -299,6 +307,9 @@ export default function FillSign() {
             <Button aria-label="Larger" className="!px-2.5" onClick={() => resize(current, 1)}>
               <Plus />
             </Button>
+            <Button aria-label={`Put this ${markName(current)} on other pages`} title="Put on other pages" className="!px-2.5" onClick={() => setRepeating(true)} disabled={pages.length < 2 || !view}>
+              <Copy />
+            </Button>
             <Button aria-label="Remove" className="!px-2.5" onClick={() => remove(current.id)}>
               <Trash2 />
             </Button>
@@ -360,6 +371,10 @@ export default function FillSign() {
           <p role="status" className="font-medium text-fg">
             Click on the page where it should go. Press Escape to cancel.
           </p>
+        ) : notice ? (
+          <p role="status" className="font-medium text-fg">
+            {notice}
+          </p>
         ) : problem ? (
           <p role="alert" className="flex items-start gap-2 font-medium text-fg">
             <span className="mt-1 size-2.5 shrink-0 rounded-full bg-hi" aria-hidden="true" />
@@ -380,6 +395,18 @@ export default function FillSign() {
         )}
       </div>
 
+      {repeating && current && view && (
+        <RepeatMark
+          mark={current}
+          from={page}
+          fromSize={view.size}
+          onClose={() => setRepeating(false)}
+          onDone={(message) => {
+            setRepeating(false)
+            setNotice(message)
+          }}
+        />
+      )}
       {finding && (
         <FindRedact
           onClose={() => setFinding(false)}
