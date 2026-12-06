@@ -82,6 +82,7 @@ for (const [tool, action] of [
   [/Document details/, 'Save'],
   [/Trim or resize/, 'Export trimmed'],
   [/Pictures in the pages/, 'Save pictures'],
+  [/Read text in scans/, 'Read text'],
 ] as const) {
   test(`${tool.source.replace(/[\^\\]/g, '')}: the panel fits the screen and its main button can be reached`, async ({ page }) => {
     await page.getByRole('button', { name: 'Tools' }).tap()

@@ -283,6 +283,32 @@ export async function pagePictures(source: Source, index: number, seen: Set<stri
   return out
 }
 
+/**
+ * One PDF page drawn large for text recognition, as it is seen (with its own built-in turn, none added), with a
+ * way to turn a point on the picture into a point on the PDF page. `longPx` is the picture's longest side.
+ */
+export async function renderForOcr(sourceId: string, index: number, longPx: number) {
+  const doc = await docs.get(sourceId)
+  if (!doc) throw new Error('Document not loaded')
+  const page = await doc.getPage(index + 1)
+  const base = page.getViewport({ scale: 1 })
+  const viewport = page.getViewport({ scale: longPx / Math.max(base.width, base.height) })
+  const canvas = document.createElement('canvas')
+  try {
+    canvas.width = Math.ceil(viewport.width)
+    canvas.height = Math.ceil(viewport.height)
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    await page.render({ canvasContext: ctx, viewport }).promise
+    page.cleanup()
+    const picture = await toBlob(canvas, 1, 'image/png')
+    return { picture, toPdf: (x: number, y: number) => viewport.convertToPdfPoint(x, y) as [number, number] }
+  } finally {
+    canvas.width = canvas.height = 0
+  }
+}
+
 /** The text on one page, as plain lines. Pages that are pictures (scans, photos) have none. */
 export async function pageText(source: Source, index: number) {
   if (source.kind !== 'pdf') return ''

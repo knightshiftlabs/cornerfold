@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
 import { createPortal } from 'react-dom'
 import { splitPages } from '../lib/actions'
-import { ArrowDownUp, GitCompareArrows, Palette, CopyPlus, Droplets, FilePlus2, FileText, FlipVertical2, Hash, Images, ListChecks, Lock, Ruler, ScanSearch, Scissors, Shrink, Signature, Crop, ImageDown, SquareSplitHorizontal, Tag, Wrench } from 'lucide-react'
+import { ArrowDownUp, GitCompareArrows, ScanText, Palette, CopyPlus, Droplets, FilePlus2, FileText, FlipVertical2, Hash, Images, ListChecks, Lock, Ruler, ScanSearch, Scissors, Shrink, Signature, Crop, ImageDown, SquareSplitHorizontal, Tag, Wrench } from 'lucide-react'
 import { describePaper } from '../lib/paper'
 import { duplicateSelected, insertBlankPage, reverseOrder, selectBlankPages } from '../lib/pageTools'
 import { useStore } from '../lib/store'
@@ -157,6 +157,10 @@ export function ToolsMenu() {
       ],
     },
     {
+      name: 'Scans',
+      items: [{ icon: ScanText, label: 'Read text in scans…', hint: 'OCR: makes scanned pages searchable', run: () => openTool('ocr') }],
+    },
+    {
       name: 'Compare',
       items: [{ icon: GitCompareArrows, label: 'Compare two PDFs…', hint: 'What changed between versions', run: () => openTool('compare') }],
     },
@@ -173,7 +177,7 @@ export function ToolsMenu() {
     },
   ]
 
-  const TILE: Record<string, string> = { 'Make smaller': '#1f9d7a', Appearance: '#4a6fd6', Sign: '#e0604f', Select: '#5c6b82', Pages: '#d9920b', Photos: '#d65a86', Split: '#2f86c4', 'Save as': '#23a36f', Compare: '#2f8f9d', Stamp: '#c8641c' }
+  const TILE: Record<string, string> = { 'Make smaller': '#1f9d7a', Appearance: '#4a6fd6', Sign: '#e0604f', Select: '#5c6b82', Pages: '#d9920b', Photos: '#d65a86', Split: '#2f86c4', 'Save as': '#23a36f', Scans: '#7d5bd0', Compare: '#2f8f9d', Stamp: '#c8641c' }
 
   const close = (refocus = true) => {
     setOpen(false)
