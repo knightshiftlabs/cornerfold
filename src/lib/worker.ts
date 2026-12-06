@@ -13,6 +13,8 @@ import { writeDetails } from './detailsWrite'
 import { Compressor, PRESETS, budgetsFor, type Codec } from './compress'
 import { plain } from './bytes'
 import { loadPdf } from './loadPdf'
+import { layOut } from './wordLayout'
+import type { Block, Setup } from './wordRead'
 
 interface WorkerSource {
   id: string
@@ -338,6 +340,16 @@ self.onmessage = async (e: MessageEvent) => {
       parsed.delete(sid)
     }
     endSession()
+    return
+  }
+  if (e.data.op === 'layout') {
+    const { id, blocks, setup } = e.data as { id: number; blocks: Block[]; setup: Setup }
+    try {
+      const word = await layOut(blocks, setup)
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, word }, [word.bytes.buffer])
+    } catch (err) {
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
     return
   }
   if (e.data.op === 'unlock') {

@@ -21,8 +21,11 @@ test('after one visit, the app opens and exports with the network switched off',
     await expect(page.getByRole('button', { name: 'Choose files' }).first()).toBeVisible()
     await app.add('report.pdf')
     await app.thumbnails(4)
+    // A Word file too: its converter is a separate file, loaded only when one arrives, so it must be kept as well.
+    await app.add('report.docx')
+    await app.thumbnails(6)
     const out = await app.exportPdf()
-    expect((await PDFDocument.load(out.bytes)).getPageCount()).toBe(4)
+    expect((await PDFDocument.load(out.bytes)).getPageCount()).toBe(6)
   } finally {
     await context.setOffline(false)
   }

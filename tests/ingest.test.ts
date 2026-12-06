@@ -6,6 +6,7 @@ import { installBrowserImageApis } from './helpers/canvas'
 import { contains } from '../src/lib/bytes'
 import { fixture, formPdf, textPdf, unsupportedProtectionPdf } from './helpers/fixtures'
 import { PASSWORD, lockedPdf } from './helpers/lockedSamples'
+import { sampleDocx } from './helpers/word'
 import { askPassword, askRestricted } from '../src/lib/passwords'
 
 vi.mock('../src/lib/pdf', async () => {
@@ -18,8 +19,9 @@ vi.mock('../src/lib/pdf', async () => {
   }
 })
 vi.mock('../src/lib/engine', async () => {
-  const { unlockPdf } = await import('../src/lib/unlock') // the real unlocking, without the worker around it
-  return { getWorker: () => {}, runJob: vi.fn(), unlockInWorker: unlockPdf }
+  const { unlockPdf } = await import('../src/lib/unlock') // the real unlocking and layout, without the worker around them
+  const { layOut } = await import('../src/lib/wordLayout')
+  return { getWorker: () => {}, runJob: vi.fn(), unlockInWorker: unlockPdf, layoutInWorker: layOut }
 })
 // The person's answers, scripted per test. A file's questions go through questionsFor, which here passes
 // each one to the same scripted askPassword and askRestricted.
@@ -140,18 +142,32 @@ describe('files that must be refused, each with its own explanation', () => {
   it('files that aren’t PDFs or images at all', async () => {
     await ingestFiles([file(new TextEncoder().encode('hello'), 'notes.txt', 'text/plain')])
     expect(pageCount()).toBe(0)
-    expect(toast()).toBe('notes.txt isn’t a PDF or an image.')
-    await ingestFiles([file(await textPdf(1), 'ok.pdf'), file(new Uint8Array(3), 'a.docx', 'application/msword')])
+    expect(toast()).toBe('notes.txt isn’t a PDF, an image or a Word file.')
+    await ingestFiles([file(await textPdf(1), 'ok.pdf'), file(new Uint8Array(3), 'a.pages', 'application/octet-stream')])
     expect(pageCount()).toBe(1)
-    expect(toast()).toBe('a.docx isn’t a PDF or an image.')
+    expect(toast()).toBe('a.pages isn’t a PDF, an image or a Word file.')
   })
 
   it('names the files it couldn’t use, so a person who dropped a folder knows which (regression)', async () => {
     const junk = (name: string) => file(new Uint8Array(3), name, 'application/octet-stream')
-    await ingestFiles([junk('a.docx'), junk('b.xlsx')])
-    expect(toast()).toBe('a.docx and b.xlsx aren’t PDFs or images.')
-    await ingestFiles([junk('a.docx'), junk('b.xlsx'), junk('c.zip'), junk('d.mp4')])
-    expect(toast()).toBe('a.docx and 3 more files aren’t PDFs or images.')
+    await ingestFiles([junk('a.pages'), junk('b.xlsx')])
+    expect(toast()).toBe('a.pages and b.xlsx aren’t PDFs, images or Word files.')
+    await ingestFiles([junk('a.pages'), junk('b.xlsx'), junk('c.zip'), junk('d.mp4')])
+    expect(toast()).toBe('a.pages and 3 more files aren’t PDFs, images or Word files.')
+  })
+
+  it('turns a Word file into pages, and says what it could not bring across', async () => {
+    const before = pageCount()
+    await ingestFiles([file(await sampleDocx(), 'report.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')])
+    expect(pageCount()).toBe(before + 2)
+    expect(toast()).toBe('report.docx: 3 characters outside Latin letters became “?”.')
+  })
+
+  it('explains a damaged Word file and the older .doc format', async () => {
+    await ingestFiles([file(new Uint8Array(3), 'broken.docx', 'application/octet-stream')])
+    expect(toast()).toBe('Couldn’t read broken.docx as a Word document. It may be damaged, or saved by a program that writes .docx differently.')
+    await ingestFiles([file(new Uint8Array(3), 'old.doc', 'application/msword')])
+    expect(toast()).toBe('old.doc is in Word’s older .doc format, which Cornerfold can’t read. Open it in Word and save it as .docx, then add it again.')
   })
 })
 
