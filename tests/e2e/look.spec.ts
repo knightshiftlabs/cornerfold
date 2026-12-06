@@ -141,7 +141,7 @@ test.describe('pages', () => {
       const clipped = await card.evaluate((el) => getComputedStyle(el).clipPath)
       if (style === 'fold') expect(clipped).toContain('polygon')
       else expect(clipped).toBe('none')
-      // Fold shows its turned-over corner and glow instead of a tick; Check shows the tick.
+      // Fold shows its turned-over corner and a ring instead of a tick; Check shows the tick.
       await expect(app.card(2).locator('.sel-badge')).toBeVisible({ visible: style === 'check' })
       await expect(app.card(1).locator('.card')).not.toHaveClass(/is-selected/)
     })

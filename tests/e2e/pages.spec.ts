@@ -73,14 +73,14 @@ test.describe('the site pages', () => {
     await expect(html(page)).toHaveAttribute('data-theme', 'light')
   })
 
-  test('Instrument Sans is served with the pages, from Cornerfold itself', async ({ page, request }) => {
-    for (const f of ['instrument-sans-latin-standard-normal.woff2', 'instrument-sans-latin-ext-standard-normal.woff2']) {
+  test('Funnel Sans and Hubot Sans are served with the pages, from Cornerfold itself', async ({ page, request }) => {
+    for (const f of ['funnel-sans-latin-wght-normal.woff2', 'funnel-sans-latin-ext-wght-normal.woff2', 'hubot-sans-latin-standard-normal.woff2', 'hubot-sans-latin-ext-standard-normal.woff2']) {
       const res = await request.get(`/fonts/${f}`)
       expect(res.status(), f).toBe(200)
       expect(res.headers()['content-type'], f).toContain('font/woff2')
     }
     await page.goto('/about.html')
-    expect(await page.evaluate(() => [...document.fonts].map((f) => f.family.replace(/"/g, '')))).toEqual(['Instrument Sans', 'Instrument Sans'])
+    expect(await page.evaluate(() => [...document.fonts].map((f) => f.family.replace(/"/g, '')))).toEqual(['Funnel Sans', 'Funnel Sans', 'Hubot Sans', 'Hubot Sans'])
   })
 
   test('the bar leads to the other pages', async ({ page }) => {
