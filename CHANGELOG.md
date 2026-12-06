@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-06
+
 ### Added
 - Put a redaction box, signature, text, tick or cross on other pages in one step: select it in Fill and sign and choose every other page, or type the pages you want. Each copy goes in the same place on its page, which covers a name or account number that repeats in the same spot on every page. Pages of a different size are skipped and named, since the same place would fall somewhere else on them, and pages that already have the mark don't get a second one.
 
