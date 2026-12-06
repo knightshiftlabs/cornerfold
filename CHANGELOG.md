@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.21.0] - 2026-12-06
+
 ### Added
 - Read text in scans now reads 28 languages: English, French, German, Spanish, Italian, Portuguese, Dutch, Polish, Turkish, Swedish, Russian and Ukrainian; Hindi, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, Punjabi and Urdu; Chinese (simplified and traditional), Japanese, Korean, Arabic and Hebrew. Tick up to three for pages that mix them, and your choice is remembered on this device. Each language is downloaded from cornerfold.org the first time you use it (0.5 to 3 MB) and kept for offline use.
 - Or let it detect each page's script. Detection names Latin, Cyrillic, Chinese, Japanese, Korean, Arabic and Hebrew text on its own; where it can't tell, as often with Indian scripts and short pages, it tries the languages you ticked and English, and keeps whichever reads best. It needs about 6 MB more the first time.
