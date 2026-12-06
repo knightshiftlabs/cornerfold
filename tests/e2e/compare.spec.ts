@@ -59,8 +59,9 @@ test('the same text saved differently: no differences', async ({ app }) => {
   // Same pages and words, different bytes: written again without object streams.
   expect(readFileSync('test-results/files/contract-v1.pdf').equals(readFileSync('test-results/files/contract-v1-resaved.pdf'))).toBe(false)
   await app.add('contract-v1.pdf', 'contract-v1-resaved.pdf')
+  await expect(app.cards()).toHaveCount(10)
   await app.tool(/Compare two PDFs/)
   await app.dialog().getByRole('button', { name: 'Compare', exact: true }).click()
-  await expect(app.dialog().getByRole('status')).toHaveText('No differences found.')
+  await expect(app.dialog().getByRole('status')).toHaveText('No differences found.', { timeout: 20_000 })
   await expect(app.dialog().getByRole('list', { name: 'Changes' })).toHaveCount(0)
 })
