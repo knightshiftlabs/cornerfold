@@ -27,6 +27,11 @@ export default function Compare() {
   const all = [...added, ...extra]
   const [oldId, setOldId] = useState(added[0]?.id ?? '')
   const [newId, setNewId] = useState(added[1]?.id ?? '')
+  // Files still being added when the panel opened are offered as soon as they arrive.
+  useEffect(() => {
+    if (!oldId && added[0]) setOldId(added[0].id)
+    if (!newId && added[1]) setNewId(added[1].id)
+  }, [added, oldId, newId])
   const [state, setState] = useState<State>({ step: 'pick' })
   const [problem, setProblem] = useState<string | null>(null)
   const stop = useRef(false)

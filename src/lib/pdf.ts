@@ -160,6 +160,11 @@ async function drawPage(source: Source, index: number, rotation: number, longPx:
 
 let active = 0
 const queue: (() => void)[] = []
+/**
+ * How many pages are drawn at once. Drawing a page decodes its pictures at full size first (a phone scan is about
+ * 33 MB once decoded), so on a device that reports 4 GB of memory or less, pages are drawn one at a time.
+ */
+const AT_ONCE = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4 ? 1 : 3
 function limit<T>(fn: () => Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     const run = () => {
@@ -171,7 +176,7 @@ function limit<T>(fn: () => Promise<T>): Promise<T> {
           queue.shift()?.()
         })
     }
-    if (active < 3) run()
+    if (active < AT_ONCE) run()
     else queue.push(run)
   })
 }
