@@ -4,6 +4,7 @@
 // and in Node tests alike.
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFRef, type PDFObject } from '@cantoo/pdf-lib'
 import { unzlibSync } from 'fflate'
+import { TEXT_FILTERS } from './asciiFilters'
 import type { DocDetails } from './details'
 import { writeDetails } from './detailsWrite'
 import { loadPdf } from './loadPdf'
@@ -59,6 +60,8 @@ interface Candidate {
   width: number
   height: number
   originalBytes: number
+  /** Text-safe filters (ASCII85, hex) wrapped around the picture's own encoding, outermost first. */
+  wrappers: string[]
   kind: 'jpeg' | 'flate'
   components: 1 | 3
   colorSpace: PDFObject | undefined // kept for 3-component images; gray becomes RGB
@@ -169,8 +172,11 @@ export class Compressor<B extends { width: number; height: number }> {
   private async decode(doc: PDFDocument, c: Candidate): Promise<B | null> {
     const stream = doc.context.lookup(c.ref)
     if (!(stream instanceof PDFRawStream)) return null
+    // Text-safe wrappers (ASCII85, hex) come off first: underneath is the JPEG or zip data itself.
+    let contents = stream.contents
+    for (const f of c.wrappers) contents = TEXT_FILTERS[f](contents)
     if (c.kind === 'jpeg') {
-      const bmp = await this.codec.decodeJpeg(stream.contents)
+      const bmp = await this.codec.decodeJpeg(contents)
       // A JPEG carrying EXIF rotation decodes turned; PDF viewers ignore EXIF, so leave it alone.
       if (bmp.width === c.width && bmp.height === c.height) return bmp
       this.codec.release?.(bmp)
@@ -179,7 +185,7 @@ export class Compressor<B extends { width: number; height: number }> {
     const rowBytes = c.width * c.components
     // Never unpack more than the image claims to need, whatever the data says.
     const expected = (c.predictor >= 10 ? rowBytes + 1 : rowBytes) * c.height
-    let samples = inflateAtMost(stream.contents, expected)
+    let samples = inflateAtMost(contents, expected)
     if (c.predictor >= 10) samples = unPng(samples, rowBytes, c.components, c.height)
     if (samples.length < rowBytes * c.height) return null
     const rgba = new Uint8ClampedArray(c.width * c.height * 4)
@@ -271,9 +277,13 @@ function findCandidates(doc: PDFDocument): Candidate[] {
     const smask = doc.context.lookup(d.get(N('SMask')))
     if (smask instanceof PDFRawStream && smask.dict.has(N('Matte'))) continue
 
+    // The picture's own encoding comes last; anything before it must be a text-safe wrapper (ASCII85, hex), which
+    // some PDF makers add and which comes off without loss.
     const filters = filterNames(d.get(N('Filter')))
-    const kind = filters.length === 1 && filters[0] === '/DCTDecode' ? 'jpeg' : filters.length === 1 && filters[0] === '/FlateDecode' ? 'flate' : null
-    if (!kind) continue
+    const last = filters.at(-1)
+    const wrappers = filters.slice(0, -1)
+    const kind = last === '/DCTDecode' || last === '/DCT' ? 'jpeg' : last === '/FlateDecode' || last === '/Fl' ? 'flate' : null
+    if (!kind || !wrappers.every((f) => f in TEXT_FILTERS)) continue
 
     const components = componentCount(doc, d.get(N('ColorSpace')))
     if (components !== 1 && components !== 3) continue
@@ -281,7 +291,8 @@ function findCandidates(doc: PDFDocument): Candidate[] {
     let predictor = 1
     if (kind === 'flate') {
       let parms = doc.context.lookup(d.get(N('DecodeParms')))
-      if (parms instanceof PDFArray) parms = doc.context.lookup(parms.get(0))
+      // With several filters, each has its own entry; the picture's own is the last.
+      if (parms instanceof PDFArray) parms = doc.context.lookup(parms.get(filters.length - 1))
       if (parms instanceof PDFDict) {
         predictor = num(parms.get(N('Predictor'))) ?? 1
         const bpc = num(parms.get(N('BitsPerComponent'))) ?? 8
@@ -300,6 +311,7 @@ function findCandidates(doc: PDFDocument): Candidate[] {
       height,
       originalBytes: stream.contents.length,
       kind,
+      wrappers,
       components,
       colorSpace: components === 3 ? d.get(N('ColorSpace')) : undefined,
       predictor,

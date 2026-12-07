@@ -92,7 +92,7 @@ function send(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp', pages: Pag
   const payload = fresh.map((sid) => {
     const s = sources[sid]
     sent.add(sid)
-    return { id: s.id, kind: s.kind, pageCount: s.pageCount, mime: s.mime, width: s.width, height: s.height, ...(s.pointSize ? { pointSize: s.pointSize } : {}), bytes: s.bytes.slice() }
+    return { id: s.id, kind: s.kind, pageCount: s.pageCount, name: s.name, mime: s.mime, width: s.width, height: s.height, ...(s.pointSize ? { pointSize: s.pointSize } : {}), bytes: s.bytes.slice() }
   })
   return new Promise((resolve, reject) => {
     waiting.set(id, { resolve, reject })
