@@ -1,15 +1,18 @@
 // Redaction, end to end: what a box covers must be gone from the exported file, not just hidden.
 import { test, expect } from './fixtures'
 import { inkAt, pageSizes, seenText } from './pdf'
-import { redactTopOfPageOne } from './redacted'
+import { expectClearLinesKept, expectNoTraceOfPageOne, redactTopOfPageOne } from './redacted'
 
-test('the text under a redaction is gone from the exported file, and the rest of the document is untouched', async ({ app }) => {
+test('the text under a redaction is gone from the exported file, the rest of the page stays searchable, and the other pages are untouched', async ({ app }) => {
   await redactTopOfPageOne(app)
   const out = (await app.exportPdf()).bytes
   expect(await pageSizes(out)).toEqual(['595x842', '595x842', '595x842', '595x842'])
   const text = await seenText(out)
-  // Page 1 is now a picture: none of its text is left, not even the lines the box did not touch.
-  expect(text[0].items).toHaveLength(0)
+  // Page 1 is now a picture. The lines under the box are in no layer of the file; the lines well clear of it are
+  // written back over the picture as invisible words, so the page can still be searched.
+  await expectNoTraceOfPageOne(out, [1], 'export')
+  await expectClearLinesKept(out, 1, 'export')
+  expect(text[0].items.map((i) => i.str).join(' ')).not.toContain('line 4:') // too close to the box to keep
   // The other pages keep their text, selectable as before.
   expect(text[2].items.map((i) => i.str).join(' ')).toContain('Page 3, line 1')
   // The box is black on the page, and the page is otherwise as it was.

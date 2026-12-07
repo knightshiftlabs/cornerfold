@@ -53,10 +53,10 @@ export async function typedSignature(name: string): Promise<MarkImage | null> {
   const size = 120
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')!
-  ctx.font = `${size}px "Cornerfold Signature"`
+  ctx.font = `${size}px "Cornerfold Signature", cursive, sans-serif`
   canvas.width = Math.ceil(ctx.measureText(name).width + size)
   canvas.height = Math.ceil(size * 1.6)
-  ctx.font = `${size}px "Cornerfold Signature"` // resizing a canvas resets its settings
+  ctx.font = `${size}px "Cornerfold Signature", cursive, sans-serif` // resizing a canvas resets its settings
   ctx.fillStyle = '#0d1a40'
   ctx.textBaseline = 'middle'
   ctx.fillText(name, size / 2, canvas.height / 2)

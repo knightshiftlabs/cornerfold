@@ -3,7 +3,6 @@ import { LoaderCircle } from 'lucide-react'
 import type { MarkImage } from '../../lib/marks'
 import { ImageTooLargeError } from '../../lib/imageLimits'
 import { SIGNATURE_NOTE, inkToImage, loadSignatureFont, photoSignature, typedSignature } from '../../lib/signature'
-import { unsupportedCharacters } from '../../lib/stampText'
 import { Button, Sheet } from '../ui'
 import { Choices } from './parts'
 import { plain } from '../../lib/bytes'
@@ -98,8 +97,7 @@ export function SignatureMaker({ onClose, onMade }: { onClose: () => void; onMad
     }
   }
 
-  const badName = unsupportedCharacters(name)
-  const ready = !busy && (way === 'draw' ? drawn : way === 'type' ? !!name.trim() && !badName.length : !!photo)
+  const ready = !busy && (way === 'draw' ? drawn : way === 'type' ? !!name.trim() : !!photo)
 
   return (
     <Sheet
@@ -135,15 +133,9 @@ export function SignatureMaker({ onClose, onMade }: { onClose: () => void; onMad
               Your name
             </label>
             <input id="sign-name" data-autofocus value={name} onInput={(e) => setName(e.currentTarget.value)} autoComplete="name" className="mt-1.5 h-12 w-full rounded-2xl border border-line bg-paper px-4 text-base outline-none focus:border-ink" />
-            {badName.length > 0 ? (
-              <p role="alert" className="mt-2 text-sm font-medium">
-                A typed signature can use Latin letters for now. To sign in another script, choose Draw or Photo.
-              </p>
-            ) : (
-              <p aria-hidden="true" className="mt-3 min-h-16 rounded-2xl bg-white px-4 text-5xl leading-[4rem] text-[#0d1a40]" style={{ fontFamily: '"Cornerfold Signature", cursive' }}>
-                {name}
-              </p>
-            )}
+            <p aria-hidden="true" className="mt-3 min-h-16 rounded-2xl bg-white px-4 text-5xl leading-[4rem] text-[#0d1a40]" style={{ fontFamily: '"Cornerfold Signature", cursive, sans-serif' }}>
+              {name}
+            </p>
           </div>
         )}
         {way === 'photo' && (

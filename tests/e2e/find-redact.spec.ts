@@ -34,7 +34,10 @@ test('searching lists every match, and the ticked ones become redactions that ar
 
   const out = (await app.exportPdf()).bytes
   const text = await seenText(out)
-  expect(text[2].items).toHaveLength(0) // page 3 is a picture now
+  // Page 3 is a picture now. Line 2 is in no layer; the lines either side, clear of the box, stay searchable.
+  const three = text[2].items.map((i) => i.str).join(' ')
+  expect(three).not.toContain('line 2:')
+  for (const n of [1, 3, 30]) expect(three).toContain(`line ${n}:`)
   expect(text[0].items.length).toBeGreaterThan(0) // page 1 was not touched
   // Page 3, line 2 sits 86 points down the 842 point page, its words from 60 points across. Black where "line 2:" was.
   const [on] = await inkAt(out, [[(60 + 22) / 595, 82 / 842]], 3)

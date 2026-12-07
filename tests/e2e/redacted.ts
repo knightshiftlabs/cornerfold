@@ -63,18 +63,33 @@ async function everyStream(bytes: Uint8Array) {
   return out
 }
 
+/** The words only the covered lines have ("1:", "2:", "3:"), as the invisible text layer writes them: one code each. */
+const coveredTokens = ['1:', '2:', '3:'].map((w) => `<${[...w].map((c) => c.charCodeAt(0).toString(16).padStart(4, '0')).join('')}>`)
+
 /**
- * Asserts that nothing of page 1's text is anywhere in this PDF: not in what a reader sees or can select, not in any
- * stream (decoded), and not in the raw bytes. `redactedPages` are the pages, counted from 1, that were page 1.
+ * Asserts that nothing of what the box on page 1 covered (its first three lines) is anywhere in this PDF, and that no
+ * text of page 1 survives as it was written: not in what a reader sees or can select, not in any stream (decoded), and
+ * not in the raw bytes. The rest of a redacted page may come back only as separate invisible words, written over its
+ * picture, never as the original text. `redactedPages` are the pages, counted from 1, that were page 1.
  */
 export async function expectNoTraceOfPageOne(bytes: Uint8Array, redactedPages: number[], label: string, words = 'Page 1, line') {
   const text = await seenText(bytes)
-  for (const n of redactedPages) expect(text[n - 1].items, `${label}: text on page ${n}`).toHaveLength(0)
-  expect(text.flatMap((p) => p.items.map((i) => i.str)).join('\n'), `${label}: selectable text`).not.toContain(words)
+  for (const n of redactedPages) {
+    const seen = text[n - 1].items.map((i) => i.str).join(' ').replace(/\s+/g, ' ')
+    expect(seen, `${label}: covered lines on page ${n}`).not.toMatch(/line [123]:/)
+  }
+  expect(text.flatMap((p) => p.items.map((i) => i.str)).join(' '), `${label}: selectable text`).not.toMatch(/Page 1, line [123]:/)
   const raw = Buffer.from(bytes).toString('latin1').toLowerCase()
   const streams = await everyStream(bytes)
   for (const form of forms(words)) {
     expect(raw.includes(form), `${label}: raw bytes contain "${form}"`).toBe(false)
     expect(streams.filter((s) => s.includes(form)).length, `${label}: streams containing "${form}"`).toBe(0)
   }
+  for (const token of coveredTokens) expect(streams.filter((s) => s.includes(token)).length, `${label}: streams containing the word ${token}`).toBe(0)
+}
+
+/** The lines on page 1 well clear of the box, as searchable words over its picture. */
+export async function expectClearLinesKept(bytes: Uint8Array, pageNumber: number, label: string) {
+  const seen = (await seenText(bytes))[pageNumber - 1].items.map((i) => i.str).join(' ').replace(/\s+/g, ' ')
+  for (const n of [6, 17, 30]) expect(seen, `${label}: line ${n} on page ${pageNumber}`).toContain(`line ${n}:`)
 }

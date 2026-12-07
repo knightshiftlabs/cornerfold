@@ -67,8 +67,8 @@ export function installBrowserImageApis() {
     getContext() {
       return this.c.getContext('2d')
     }
-    async convertToBlob({ quality }: { quality: number }) {
-      return new Blob([await this.c.encode('jpeg', Math.round(quality * 100))])
+    async convertToBlob({ type, quality = 0.92 }: { type?: string; quality?: number } = {}) {
+      return new Blob([type === 'image/png' ? await this.c.encode('png') : await this.c.encode('jpeg', Math.round(quality * 100))])
     }
   }
 }

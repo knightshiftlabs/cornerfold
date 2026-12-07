@@ -4,7 +4,7 @@
 
 import {
   PDFDocument, PDFHexString, PDFString, TextRenderingMode, type PDFRef, beginText, endText, popGraphicsState, pushGraphicsState, rotateAndSkewTextRadiansAndTranslate,
-  setCharacterSqueeze, setFontAndSize, setTextRenderingMode, showText, type PDFPage,
+  setCharacterSqueeze, setFontAndSize, setTextRenderingMode, showText, type PDFPage, type PDFName,
 } from '@cantoo/pdf-lib'
 import { GLYPHLESS_TTF } from './glyphlessFont'
 
@@ -121,7 +121,11 @@ export function glyphlessFont(doc: PDFDocument): PDFRef {
  */
 export function writeWords(page: PDFPage, font: PDFRef, words: readonly PlacedWord[]) {
   if (!words.length) return
-  const key = page.node.newFontDictionary('GlyphLessFont', font)
+  page.pushOperators(...wordOperators(page.node.newFontDictionary('GlyphLessFont', font), words))
+}
+
+/** The drawing operators for `words` as invisible text, in the font named `key` in the resources they're used with. */
+export function wordOperators(key: PDFName, words: readonly PlacedWord[]) {
   // Saved and restored around the words, so their settings (invisible, squeezed) never reach anything after them.
   const ops = [pushGraphicsState(), beginText(), setTextRenderingMode(TextRenderingMode.Invisible)]
   for (const w of words) {
@@ -143,7 +147,7 @@ export function writeWords(page: PDFPage, font: PDFRef, words: readonly PlacedWo
     )
   }
   ops.push(endText(), popGraphicsState())
-  page.pushOperators(...ops)
+  return ops
 }
 
 /** A copy of the PDF with each page's words written on it (by page index). */

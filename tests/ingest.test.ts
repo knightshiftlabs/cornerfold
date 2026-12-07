@@ -156,11 +156,11 @@ describe('files that must be refused, each with its own explanation', () => {
     expect(toast()).toBe('a.pages and 3 more files aren’t PDFs, images or Word files.')
   })
 
-  it('turns a Word file into pages, and says what it could not bring across', async () => {
+  it('turns a Word file into pages, with nothing to report when everything came across', async () => {
     const before = pageCount()
     await ingestFiles([file(await sampleDocx(), 'report.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')])
     expect(pageCount()).toBe(before + 2)
-    expect(toast()).toBe('report.docx: 3 characters outside Latin letters became “?”.')
+    expect(toast()).toBe('')
   })
 
   it('explains a damaged Word file and the older .doc format', async () => {

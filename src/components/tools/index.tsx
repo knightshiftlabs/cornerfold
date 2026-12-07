@@ -1,7 +1,7 @@
 // The tool panels. Loaded only when a tool is first opened, so they cost nothing on the first screen.
 import { useMemo, useState } from 'react'
 import { collectText, exportProtected, exportStamped, saveImages, savePictures } from '../../lib/exporters'
-import { BATES_DIGITS, MAX_PREFIX, labelsFor, unsupportedCharacters, type NumberFormat, type NumberOptions, type NumberPosition, type WatermarkOptions } from '../../lib/stampText'
+import { BATES_DIGITS, MAX_PREFIX, labelsFor, type NumberFormat, type NumberOptions, type NumberPosition, type WatermarkOptions } from '../../lib/stampText'
 import { download } from '../../lib/actions'
 import { describePaper, placeImage, type Paper } from '../../lib/paper'
 import { chunks, selectIndices, splitBy } from '../../lib/pageTools'
@@ -405,14 +405,7 @@ function NumbersPanel() {
   const start = Number(startText)
   const bates = o.format === 'bates'
   const startError = Number.isInteger(start) && start >= 0 && start <= (bates ? 99_999_999 : 99999) ? null : 'Type a whole number, such as 1.'
-  const badPrefix = unsupportedCharacters(o.prefix ?? '')
-  const prefixError = !bates
-    ? null
-    : badPrefix.length
-      ? `The prefix can use Latin letters, numbers and common symbols. Cornerfold can’t draw ${badPrefix.slice(0, 6).join(' ')} yet.`
-      : (o.prefix ?? '').length > MAX_PREFIX
-        ? `Keep the prefix to ${MAX_PREFIX} characters or fewer.`
-        : null
+  const prefixError = bates && [...(o.prefix ?? '')].length > MAX_PREFIX ? `Keep the prefix to ${MAX_PREFIX} characters or fewer.` : null
   const labels = labelsFor(Math.max(1, scope.count), { ...o, start: startError ? 1 : start })
   const example = labels.find((l) => l) ?? '—'
   const top = o.position.startsWith('top')
@@ -501,12 +494,7 @@ function WatermarkPanel() {
   const [text, setText] = useState('')
   const [angle, setAngle] = useState<'45' | '0'>('45')
   const [strength, setStrength] = useState<'0.12' | '0.2' | '0.35'>('0.2')
-  const bad = unsupportedCharacters(text)
-  const error = bad.length
-    ? `Watermarks can use Latin letters, numbers and common symbols for now. Cornerfold can’t draw ${bad.slice(0, 6).join(' ')}${bad.length > 6 ? ' and others' : ''} yet.`
-    : text.length > 60
-      ? 'Keep it under 60 characters, so it fits across the page.'
-      : null
+  const error = [...text].length > 60 ? 'Keep it under 60 characters, so it fits across the page.' : null
   const options: WatermarkOptions = { text: text.trim(), angle: Number(angle) as 0 | 45, opacity: Number(strength) }
   const go = () => {
     if (error || !options.text) return
