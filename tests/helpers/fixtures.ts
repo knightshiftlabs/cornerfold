@@ -1,7 +1,7 @@
 // Test documents, generated on the fly so the repo stays small. Tiny files that need
 // special tools to make (encrypted, signed, corrupted) live in tests/fixtures/.
 import { readFileSync } from 'node:fs'
-import { PDFDocument, PDFName, PDFNumber, StandardFonts, rgb } from '@cantoo/pdf-lib'
+import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFString, StandardFonts, rgb } from '@cantoo/pdf-lib'
 import { createCanvas } from '@napi-rs/canvas'
 
 export const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../fixtures/${name}`, import.meta.url)))
@@ -98,8 +98,15 @@ export async function bookmarkedPdf() {
     p.drawImage(await d.embedJpg(await photoJpeg(1800, 2400, i * 90, 92)), { x: 0, y: 0, width: 595, height: 842 })
     pages.push(p)
   }
-  const items = pages.map((p, i) => d.context.register(d.context.obj({ Title: d.context.obj(`Chapter ${i + 1}`), Dest: [p.ref, PDFName.of('Fit')] })))
-  const outline = d.context.register(d.context.obj({ Type: 'Outlines', First: items[0], Last: items[2], Count: 3 }))
+  const outline = d.context.nextRef()
+  const refs = pages.map(() => d.context.nextRef())
+  pages.forEach((p, i) => {
+    const item = d.context.obj({ Title: PDFString.of(`Chapter ${i + 1}`), Parent: outline, Dest: [p.ref, PDFName.of('Fit')] }) as PDFDict
+    if (i > 0) item.set(PDFName.of('Prev'), refs[i - 1])
+    if (i < 2) item.set(PDFName.of('Next'), refs[i + 1])
+    d.context.assign(refs[i], item)
+  })
+  d.context.assign(outline, d.context.obj({ Type: 'Outlines', First: refs[0], Last: refs[2], Count: 3 }))
   d.catalog.set(PDFName.of('Outlines'), outline)
   d.setTitle('Bookmarked book')
   d.setAuthor('Someone private')

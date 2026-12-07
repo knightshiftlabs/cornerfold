@@ -11,6 +11,7 @@
     "src/lib/marks.ts",
     "src/lib/redactGeometry.ts",
     "src/lib/markDraw.ts",
+    "src/lib/findText.ts:284-327",
     "src/lib/engine.ts:75-84",
     "src/lib/exporters.ts:59-82",
     "src/lib/exporters.ts:123-135"

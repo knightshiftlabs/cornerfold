@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createCanvas } from '@napi-rs/canvas'
-import { PDFDocument, StandardFonts } from '@cantoo/pdf-lib'
+import { PDFDocument, StandardFonts, rgb } from '@cantoo/pdf-lib'
 import { manyPagesPdf, mixedSizesPdf, photoJpeg, scanPdf } from '../helpers/fixtures'
 import { lockedPdf } from '../helpers/lockedSamples'
 import { sampleDocx } from '../helpers/word'
@@ -108,7 +108,8 @@ async function contractPdf(version: 1 | 2) {
   page(['Tenancy agreement', 'This agreement is between the landlord and the tenant.'])
   page(['Terms', `The rent is ${version === 1 ? 500 : 650} a month, paid on the first day.`, 'The deposit is two months of rent.'])
   if (version === 2) page(['Pets', 'One cat is allowed in the flat.'])
-  page(['Schedule', 'The tenancy starts in March and runs for a year.'])
+  // Same words in both versions; only the colour of the logo changes, which only comparing by look can find.
+  page(['Schedule', 'The tenancy starts in March and runs for a year.']).drawRectangle({ x: 400, y: 700, width: 120, height: 80, color: version === 1 ? rgb(0.2, 0.4, 0.8) : rgb(0.85, 0.3, 0.2) })
   const plan = page([])
   plan.drawRectangle(version === 1 ? { x: 80, y: 400, width: 200, height: 300 } : { x: 300, y: 100, width: 220, height: 260 })
   if (version === 1) page(['Annex', 'An old inventory of the furniture.'])
@@ -120,9 +121,13 @@ export default async function globalSetup() {
   const write = (name: string, bytes: Uint8Array | Buffer) => writeFileSync(join(FILES, name), bytes)
   write('report.pdf', await reportPdf())
   write('report.docx', await sampleDocx())
+  write('scripts.docx', await sampleDocx({ extra: ['हिन्दी में एक वाक्य, जो खोजा जा सकता है।', '这是一段中文文字，没有空格。', 'مرحبا بالعالم'] }))
   write('scanned-letter.pdf', await scannedLetterPdf())
   // Scans in other scripts, drawn once by a browser with the fonts they need (see tests/fixtures/scans).
   for (const name of ['hindi', 'chinese', 'russian']) write(`scan-${name}.png`, readFileSync(join('tests/fixtures/scans', `${name}.png`)))
+  // Chinese and Japanese text in fonts the file doesn't carry, in the standard CJK encodings (made with ReportLab's
+  // STSong-Light and HeiseiMin-W3): readable only with pdf.js's character maps.
+  write('cjk.pdf', readFileSync('tests/fixtures/cjk.pdf'))
   write('memo.doc', Buffer.from('old Word file'))
   write('contract-v1.pdf', await contractPdf(1))
   write('contract-v1-resaved.pdf', await PDFDocument.load(await contractPdf(1)).then((d) => d.save({ useObjectStreams: false })))

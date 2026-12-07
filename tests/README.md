@@ -34,7 +34,8 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `pageOps.test.ts` | Selecting, duplicating, reversing and inserting pages, each one undoable |
 | `pageTools.test.ts` | The page tools: what they ask the engine for, what they tell the person, and failures |
 | `paper.test.ts` | Where a photo goes on A4 or Letter: margins, orientation, never stretched |
-| `stamp.test.ts` | Page number wording, which characters a watermark can use, and placing text on turned pages |
+| `stamp.test.ts` | Page number wording, which characters the built-in font can write, and placing text on turned pages |
+| `scriptText.test.ts` | Text in any script (Hindi, Chinese, Arabic…): drawn with the device's fonts and still searchable, in watermarks, page numbers, placed text and form answers, including after locking |
 | `text.test.ts` | Turning what is read off a page into plain text with sensible line breaks |
 | `exporters.test.ts` | Saving as images or text, and exporting with page numbers or a watermark |
 | `ui.test.tsx` | The interface in a simulated browser: clicks, shortcuts, the compress panel, the privacy badge, the password dialog, the Tools menu and its panels, the large preview, the toolbar on phones |

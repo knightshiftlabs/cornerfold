@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest'
 import JSZip from 'jszip'
 import { describeNotes, htmlToBlocks, NotWordError, readPictureSizes, readSetup, readWord } from '../src/lib/wordRead'
 import { cleanText, layOut } from '../src/lib/wordLayout'
-import { pageSize, pdfText, sampleDocx } from './helpers/word'
+import { pageSize, pdfText, sampleDocx, sectionedDocx } from './helpers/word'
+import { PDFDocument } from '@cantoo/pdf-lib'
+import { installBrowserImageApis } from './helpers/canvas'
+
+installBrowserImageApis()
 
 /** Both halves, as the app runs them: read on the page, laid out in the engine. */
 async function wordToPdf(bytes: Uint8Array, title: string) {
@@ -21,9 +25,40 @@ describe('Word to PDF', () => {
     expect(all.indexOf('Summary')).toBeLessThan(all.indexOf('Region'))
     expect(all).toMatch(/1\.\s*Open the file/)
     expect(all).toMatch(/2\.\s*Check the totals/)
-    // Greek letters can't be shown in the standard fonts: they become "?", and the person is told.
-    expect(all).toContain('Greek: ??? end.')
-    expect(notes).toEqual({ replaced: 3, pictures: 0 })
+    // Greek letters aren't in the standard fonts: the device's fonts draw them, and they stay searchable text.
+    expect(all).toContain('Greek: αβγ end.')
+    expect(notes).toEqual({ replaced: 0, pictures: 0 })
+  })
+
+  it('keeps text in other scripts, drawn with the device’s fonts and still searchable, wrapping long lines', async () => {
+    const chinese = '这是一段很长的中文文字，没有空格，所以必须在字与字之间换行才能放进页面里。'.repeat(4)
+    const extra = ['हिन्दी में एक वाक्य, जो खोजा जा सकता है।', chinese, 'مرحبا بالعالم', '日本語のテキスト']
+    const { bytes, notes } = await wordToPdf(await sampleDocx({ extra }), 'scripts')
+    const all = (await pdfText(bytes)).join('\n')
+    const bare = all.replace(/\s+/g, '')
+    for (const t of extra) expect(bare, JSON.stringify(all.slice(all.indexOf('Greek')))).toContain(t.replace(/\s+/g, ''))
+    expect(notes.replaced).toBe(0)
+  })
+
+  it('gives each section its own page size, and draws headers and footers with page numbers', async () => {
+    const { bytes } = await wordToPdf(await sectionedDocx(), 'sections')
+    const doc = await PDFDocument.load(bytes)
+    const sizes = doc.getPages().map((p) => p.getSize()).map(({ width, height }) => (width > height ? 'landscape' : 'portrait'))
+    expect(sizes).toEqual(['portrait', 'landscape', 'landscape', 'portrait'])
+    const pages = await pdfText(bytes)
+    // The cover has its own (empty) header and footer.
+    expect(pages[0]).not.toContain('Acme')
+    expect(pages[0]).not.toContain('Page')
+    // The landscape section counts from 1 again, and the count carries on after it.
+    expect(pages[1]).toContain('Page 1 of 4')
+    expect(pages[2]).toContain('Page 2 of 4')
+    expect(pages[3]).toContain('Page 3 of 4')
+    for (const p of pages.slice(1)) {
+      expect(p).toContain('Acme Ltd')
+      expect(p).toContain('Annual report')
+      expect(p).toContain('गोपनीय')
+    }
+    expect(pages[3]).toContain('Back to portrait.')
   })
 
   it('starts a new page where the document has a page break', async () => {

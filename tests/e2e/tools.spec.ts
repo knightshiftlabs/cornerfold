@@ -153,12 +153,9 @@ test('Page numbers sit at the bottom centre of each page as seen, upright on a t
   await expect(app.cards()).toHaveCount(4) // the pages here are unchanged
 })
 
-test('Bates numbers: a prefix and a zero-padded number on every page, and a prefix it cannot draw is refused', async ({ page, app }) => {
+test('Bates numbers: a prefix and a zero-padded number on every page', async ({ page, app }) => {
   await app.tool(/Page numbers/)
   await app.dialog().getByRole('radio', { name: 'Bates: ABC000001' }).click()
-  await page.locator('#numbers-prefix').fill('दस्तावेज़')
-  await expect(app.dialog().getByRole('alert')).toContainText('can’t draw')
-  await expect(app.dialog().getByRole('button', { name: 'Export with page numbers' })).toBeDisabled()
   await page.locator('#numbers-prefix').fill('ACME-')
   await app.dialog().getByRole('radio', { name: '4' }).click()
   await page.locator('#numbers-start').fill('41')
@@ -217,13 +214,27 @@ test('Resize: every page fits the chosen paper, a landscape page on landscape pa
   expect((await seenText(out.bytes))[0].items.map((i) => i.str).join(' ')).toContain('Page 1, line 1') // the words are still words
 })
 
-test('Watermark explains text it can’t draw yet, and stamps every page', async ({ page, app }) => {
+test('Watermark in any script stamps every page, and its words can be found', async ({ page, app }) => {
   await app.tool(/Watermark/)
-  await page.locator('#watermark-text').fill('गोपनीय')
-  await expect(app.dialog().getByRole('alert')).toContainText('can’t draw')
-  await expect(app.dialog().getByRole('button', { name: 'Export with watermark' })).toBeDisabled()
   await page.locator('#watermark-text').fill('CONFIDENTIAL')
-  const out = await app.download(() => app.dialog().getByRole('button', { name: 'Export with watermark' }).click())
-  const pages = await seenText(out.bytes)
+  let out = await app.download(() => app.dialog().getByRole('button', { name: 'Export with watermark' }).click())
+  let pages = await seenText(out.bytes)
   expect(pages.map((p) => p.items.filter((i) => i.str === 'CONFIDENTIAL' && i.angle === -45).length)).toEqual([1, 1, 1, 1])
+  // Hindi and Chinese, which the PDF's own font can't write: drawn with the device's fonts, still searchable.
+  await app.tool(/Watermark/)
+  await page.locator('#watermark-text').fill('गोपनीय 机密')
+  await expect(app.dialog().getByRole('alert')).toHaveCount(0)
+  out = await app.download(() => app.dialog().getByRole('button', { name: 'Export with watermark' }).click())
+  pages = await seenText(out.bytes)
+  for (const p of pages) expect(p.items.map((i) => i.str).join(' ')).toContain('गोपनीय 机密')
+})
+
+test('Bates numbers with a prefix in another script', async ({ page, app }) => {
+  await app.tool(/Page numbers/)
+  await app.dialog().getByRole('radio', { name: 'Bates: ABC000001' }).click()
+  await page.locator('#numbers-prefix').fill('दस्तावेज़-')
+  await expect(app.dialog().getByRole('alert')).toHaveCount(0)
+  const out = await app.download(() => app.dialog().getByRole('button', { name: 'Export with page numbers' }).click())
+  const seen = (await seenText(out.bytes)).map((p) => p.items.map((it) => it.str).find((s) => s.startsWith('दस्तावेज़')))
+  expect(seen).toEqual(['दस्तावेज़-000001', 'दस्तावेज़-000002', 'दस्तावेज़-000003', 'दस्तावेज़-000004'])
 })

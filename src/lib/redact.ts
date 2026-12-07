@@ -1,6 +1,8 @@
 // Redaction. A box drawn over text only hides it: the text is still in the file, and anyone can select, search or
 // copy it. So a redacted page is not drawn over: it is turned into a picture with the boxes burned into the pixels,
-// and that picture replaces the page. What was under a box is then in no layer of the result.
+// and that picture replaces the page. What was under a box is then in no layer of the result. The words nowhere near
+// a box are written back over the picture as invisible text (findText.ts, wordsClear), so the rest of the page can
+// still be searched, selected and copied; a whole line of text is left out if any of it comes near a box.
 //
 // This happens in one place that every export passes through (`withRedactions`, called by the engine and by saving
 // pages as images), so there is no way to export a redacted page without it. The export engine also refuses a
@@ -9,7 +11,7 @@ import { throwIfCancelled } from './cancel'
 import { forgetSources } from './engine'
 import { hasRedactions, redactionsOf } from './marks'
 import { placeImage } from './paper'
-import { pdfPageSize, renderRedacted } from './pdf'
+import { clearWords, pdfPageSize, renderRedacted } from './pdf'
 import { boxesOnPhoto } from './redactGeometry'
 import { useStore, type Page, type Source } from './store'
 
@@ -37,14 +39,18 @@ async function flatten(page: Page, source: Source): Promise<Source> {
   }
   let pointSize: [number, number] | undefined
   let onPicture = boxes
-  if (source.kind === 'pdf') pointSize = await pdfPageSize(source, page.index)
+  let words: Source['words']
+  if (source.kind === 'pdf') {
+    pointSize = await pdfPageSize(source, page.index)
+    words = await clearWords(source, page.index, boxes)
+  }
   else {
     // A photo sits on the page chosen for photos; the boxes were placed on that page, so map them onto the photo.
     const { page: size, box } = placeImage((source.width ?? 1) * 0.75, (source.height ?? 1) * 0.75, paper)
     onPicture = boxesOnPhoto(boxes, size, box)
   }
   const { bytes, width, height } = await renderRedacted(source, page.index, onPicture)
-  const made: Source = { id, name: source.name, kind: 'image', mime: 'image/jpeg', bytes, pageCount: 1, width, height, ...(pointSize ? { pointSize } : {}) }
+  const made: Source = { id, name: source.name, kind: 'image', mime: 'image/jpeg', bytes, pageCount: 1, width, height, ...(pointSize ? { pointSize } : {}), ...(words?.length ? { words } : {}) }
   cache.set(id, made)
   while (cache.size > CACHE_SIZE) {
     const [oldest] = cache.keys()

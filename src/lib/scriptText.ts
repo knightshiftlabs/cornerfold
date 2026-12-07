@@ -1,0 +1,156 @@
+// Text in any script, drawn into a PDF by the export engine. The standard PDF fonts cover Latin letters only, and
+// embedding a font for every script would mean shipping (and shaping) dozens of them. Instead, text the standard
+// font can't write is drawn by the device itself, with its own fonts, which already shape Hindi, Arabic, Chinese,
+// Thai and the rest correctly, as a sharp picture; the same words are written over it as invisible text in a font
+// with no visible letters (as text recognition does, see ocrLayer.ts), so they can still be selected and searched.
+
+import type { PDFDocument, PDFFont, PDFPage, PDFRef } from '@cantoo/pdf-lib'
+import { degrees } from '@cantoo/pdf-lib'
+import { glyphlessFont, writeWords } from './ocrLayer'
+
+/** Pixels drawn per point: sharp when printed (288 dots to the inch). */
+const SCALE = 4
+
+/** Whether `text` has characters `font` can't write. */
+export function needsDevice(text: string, font: PDFFont) {
+  const set = charSets.get(font) ?? new Set(font.getCharacterSet())
+  charSets.set(font, set)
+  for (const ch of text) if (ch !== '\n' && !set.has(ch.codePointAt(0)!)) return true
+  return false
+}
+const charSets = new WeakMap<PDFFont, Set<number>>()
+
+export interface Look {
+  /** In points. */
+  size: number
+  /** 0 to 1 each. */
+  color?: [number, number, number]
+  bold?: boolean
+  italic?: boolean
+  serif?: boolean
+}
+
+const cssFont = (l: Look, px: number) => `${l.italic ? 'italic ' : ''}${l.bold ? 'bold ' : ''}${px}px ${l.serif ? 'serif' : 'sans-serif'}`
+
+let measurer: OffscreenCanvasRenderingContext2D | null = null
+/** How wide `text` is, in points, set in the device's own font. */
+export function measure(text: string, look: Look) {
+  measurer ??= new OffscreenCanvas(8, 8).getContext('2d') as OffscreenCanvasRenderingContext2D
+  measurer.font = cssFont(look, 100)
+  return (measurer.measureText(text).width / 100) * look.size
+}
+
+interface Picture {
+  png: Uint8Array
+  /** In points. */
+  width: number
+  ascent: number
+  descent: number
+}
+
+async function picture(text: string, look: Look): Promise<Picture> {
+  const px = look.size * SCALE
+  const probe = new OffscreenCanvas(8, 8).getContext('2d') as OffscreenCanvasRenderingContext2D
+  probe.font = cssFont(look, px)
+  const m = probe.measureText(text)
+  // Room above and below the line from the font's own measures, with a little more for accents and descenders.
+  const ascent = Math.ceil(Math.max(m.fontBoundingBoxAscent ?? 0, m.actualBoundingBoxAscent ?? 0, px * 0.9)) + 2
+  const descent = Math.ceil(Math.max(m.fontBoundingBoxDescent ?? 0, m.actualBoundingBoxDescent ?? 0, px * 0.25)) + 2
+  const width = Math.max(1, Math.ceil(m.width) + 2)
+  const canvas = new OffscreenCanvas(width, ascent + descent)
+  try {
+    const ctx = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D
+    ctx.font = cssFont(look, px)
+    const [r, g, b] = look.color ?? [0, 0, 0]
+    ctx.fillStyle = `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})`
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillText(text, 1, ascent)
+    const blob = await canvas.convertToBlob({ type: 'image/png' })
+    return { png: new Uint8Array(await blob.arrayBuffer()), width: width / SCALE, ascent: ascent / SCALE, descent: descent / SCALE }
+  } finally {
+    canvas.width = canvas.height = 0
+  }
+}
+
+const fonts = new WeakMap<PDFDocument, PDFRef>()
+/** The font with no visible letters that searchable words are written in, added to `doc` once. */
+export function searchFont(doc: PDFDocument) {
+  let font = fonts.get(doc)
+  if (!font) fonts.set(doc, (font = glyphlessFont(doc)))
+  return font
+}
+const pictures = new WeakMap<PDFDocument, Map<string, Promise<{ image: Awaited<ReturnType<PDFDocument['embedPng']>>; p: Picture }>>>()
+
+/** `text` drawn with the device's fonts, embedded in `doc` (once for the same text and look). */
+export function devicePicture(doc: PDFDocument, text: string, look: Look) {
+  let cache = pictures.get(doc)
+  if (!cache) pictures.set(doc, (cache = new Map()))
+  const key = JSON.stringify([text, look])
+  let made = cache.get(key)
+  if (!made) {
+    made = picture(text, look).then(async (p) => ({ image: await doc.embedPng(p.png), p }))
+    cache.set(key, made)
+  }
+  return made
+}
+
+export interface Placement {
+  /** Where the text's baseline starts, in the page's own coordinates. */
+  x: number
+  y: number
+  /** Degrees, counter-clockwise. */
+  rotate?: number
+  opacity?: number
+  /** Leave out the invisible text (when the same words are already searchable some other way). */
+  noText?: boolean
+}
+
+/**
+ * Draws `text` on `page` with the device's fonts, as a picture, with the same words over it as invisible text.
+ * The same text with the same look is stored once per document, however many pages show it.
+ */
+export async function drawDeviceText(doc: PDFDocument, page: PDFPage, text: string, look: Look, at: Placement) {
+  const { image, p } = await devicePicture(doc, text, look)
+  const theta = ((at.rotate ?? 0) * Math.PI) / 180
+  // The picture's corner sits below the baseline by its descent, turned with the text.
+  const x = at.x + Math.sin(theta) * p.descent
+  const y = at.y - Math.cos(theta) * p.descent
+  page.drawImage(image, { x, y, width: p.width, height: p.ascent + p.descent, rotate: degrees(at.rotate ?? 0), opacity: at.opacity })
+  if (at.noText || !text.trim()) return
+  const font = searchFont(doc)
+  // Each word over its place in the picture, as text recognition writes the words it reads.
+  const lift = look.size * 0.2
+  writeWords(
+    page,
+    font,
+    wordSpots(text, look).map((w) => ({
+      text: w.text,
+      x: at.x + Math.cos(theta) * w.offset + Math.sin(theta) * lift,
+      y: at.y + Math.sin(theta) * w.offset - Math.cos(theta) * lift,
+      angle: theta,
+      width: w.width,
+      height: look.size,
+    })),
+  )
+}
+
+/** Whether a line reads right to left: its first letter is Arabic, Hebrew, Syriac, Thaana or N'Ko. */
+export const RTL = /^[^\p{L}]*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/u
+
+/**
+ * Each word of a line with how far along it starts, in points, as drawn: in a line read right to left the first
+ * word is at the right.
+ */
+export function wordSpots(text: string, look: Look) {
+  const parts = text.split(/(\s+)/)
+  const widths = parts.map((p) => measure(p, look))
+  const total = widths.reduce((a, b) => a + b, 0)
+  const rtl = RTL.test(text)
+  const spots: { text: string; offset: number; width: number }[] = []
+  let along = 0
+  parts.forEach((p, i) => {
+    if (p.trim()) spots.push({ text: p, offset: rtl ? total - along - widths[i] : along, width: Math.max(widths[i], 0.5) })
+    along += widths[i]
+  })
+  return spots
+}

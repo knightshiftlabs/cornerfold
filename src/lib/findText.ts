@@ -265,3 +265,63 @@ export function snapToInk(box: Box, raster: Raster, snap: Snap = { left: 'letter
   right = Math.min(width, right + 1)
   return { ...box, x: left / width, w: (right - left) / width }
 }
+
+/** A word left visible by redaction: where its baseline starts and ends, as fractions of the page as seen. */
+export interface ClearWord {
+  text: string
+  from: [number, number]
+  to: [number, number]
+  /** Its height in the page's own units. */
+  height: number
+}
+
+/**
+ * The words on a page that no redaction box touches, so a redacted page can keep them as searchable text. Safety
+ * comes first: a whole run of text is dropped if any part of it, made roomy on every side, comes near a box, or if
+ * any of it lies off the page, so a word is kept only when its run is plainly visible and plainly clear of every
+ * box. Only the placing of words inside a kept run is estimated.
+ */
+export function wordsClear(pieces: readonly Piece[], boxes: readonly Box[], measure: Measure, toFraction: ToFraction, margin = 0.006): ClearWord[] {
+  const near = boxes.map((b) => ({ x: b.x - margin, y: b.y - margin, w: b.w + 2 * margin, h: b.h + 2 * margin }))
+  const out: ClearWord[] = []
+  for (const piece of pieces) {
+    const run = runGeometry(piece, toFraction)
+    if (!run) continue
+    // The whole run, made roomy on every side, as fractions of the page.
+    const [x0, x1, y0, y1] = [-0.3 * run.H, run.W + 0.3 * run.H, -0.35 * run.H, 1.1 * run.H]
+    const corners = [run.at(x0, y0), run.at(x1, y0), run.at(x0, y1), run.at(x1, y1)]
+    const xs = corners.map((p) => p[0])
+    const ys = corners.map((p) => p[1])
+    const box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }
+    if (box.x < -0.005 || box.y < -0.005 || box.x + box.w > 1.005 || box.y + box.h > 1.005) continue
+    if (near.some((b) => box.x < b.x + b.w && b.x < box.x + box.w && box.y < b.y + b.h && b.y < box.y + box.h)) continue
+    const letters = [...piece.str]
+    const total = measure(piece.str, piece)
+    const share = (k: number) => (total > 0 ? measure(letters.slice(0, k).join(''), piece) / total : k / letters.length)
+    let i = 0
+    for (const part of piece.str.split(/(\s+)/u)) {
+      const n = [...part].length
+      if (part.trim()) out.push({ text: part, from: run.at(share(i) * run.W, 0), to: run.at(share(i + n) * run.W, 0), height: run.H })
+      i += n
+    }
+  }
+  return out
+}
+
+/**
+ * A run's size and directions: its height and length in the page's units, and a way to turn a point along and above
+ * its baseline into a place on the page. Null for a run with no text or no sensible size.
+ */
+function runGeometry(piece: Piece, toFraction: ToFraction) {
+  const [a, b, c, d, e, f] = piece.transform
+  const n = [...piece.str].length
+  if (!piece.str.trim() || !piece.transform.every(Number.isFinite)) return null
+  const H = piece.height > 0 ? piece.height : Math.hypot(c, d)
+  const W = piece.width > 0 ? piece.width : Math.hypot(a, b) * n * 0.5
+  if (!(H > 0) || !(W > 0)) return null
+  const lenU = Math.hypot(a, b)
+  const lenV = Math.hypot(c, d)
+  const u = lenU > 0 ? [a / lenU, b / lenU] : [1, 0]
+  const v = lenV > 0 ? [c / lenV, d / lenV] : [-u[1], u[0]]
+  return { H, W, at: (sx: number, sy: number) => toFraction(e + u[0] * sx + v[0] * sy, f + u[1] * sx + v[1] * sy) }
+}

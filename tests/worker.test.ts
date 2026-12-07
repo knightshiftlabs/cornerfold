@@ -1,6 +1,6 @@
 // The export engine, exactly as the app runs it: messages in, files out.
 import { beforeAll, describe, expect, it } from 'vitest'
-import { PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib'
 import { unzipSync } from 'fflate'
 import { installBrowserImageApis } from './helpers/canvas'
 import { createCanvas } from '@napi-rs/canvas'
@@ -99,12 +99,14 @@ describe('split', () => {
 })
 
 describe('compress through the engine', () => {
-  it('keeps bookmarks for an untouched PDF, but rebuilds an edited one', async () => {
+  it('keeps bookmarks for an untouched PDF, and rebuilds them for an edited one', async () => {
     const s = pdf(await bookmarkedPdf(), 3)
     const untouched = await load(await job('compress', pages(s), [s], { preset: 'balanced' }))
     expect(untouched.catalog.has(PDFName.of('Outlines'))).toBe(true)
     const reordered = await load(await job('compress', pages(s, [2, 1, 0]), [], { preset: 'balanced' }))
-    expect(reordered.catalog.has(PDFName.of('Outlines'))).toBe(false)
+    // Rebuilt for the new order: chapter 3 is now the first page (see tests/structure.test.ts for the details).
+    const first = reordered.context.lookup(reordered.catalog.lookup(PDFName.of('Outlines'), PDFDict).get(PDFName.of('First'))) as PDFDict
+    expect(first.lookup(PDFName.of('Dest'), PDFArray).get(0).toString()).toBe(reordered.getPage(2).ref.toString())
     expect(reordered.getPageCount()).toBe(3)
   })
 

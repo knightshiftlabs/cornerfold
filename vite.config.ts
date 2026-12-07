@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import type { Plugin } from 'vite'
 import { OCR_LANGUAGES } from './src/lib/ocrLanguages'
 
@@ -27,17 +27,34 @@ const OCR_FILES: Record<string, string> = {
   [`${OCR_DIR}/osd.traineddata.gz`]: 'node_modules/@tesseract.js-data/osd/4.0.0/osd.traineddata.gz',
   ...Object.fromEntries(OCR_LANGUAGES.map((l) => [`${OCR_DIR}/${l.code}.traineddata.gz`, `node_modules/@tesseract.js-data/${l.code}/4.0.0_best_int/${l.code}.traineddata.gz`])),
 }
+/**
+ * pdf.js's character maps, without which it can't read or draw text in Chinese, Japanese and Korean PDFs that use
+ * the standard encodings for those scripts (most of them), and its standard fonts, for PDFs that name a font they
+ * don't carry. Copied as they are from the installed pdfjs-dist, under a folder named for its version. Both are part
+ * of the offline copy (about 1.5 MB compressed together), so such files open offline like any other, even the first
+ * time one is opened without a connection.
+ */
+const PDFJS_DIR = `pdfjs/${version('pdfjs-dist')}`
+const PDFJS_FILES: Record<string, string> = Object.fromEntries(
+  ['cmaps', 'standard_fonts'].flatMap((dir) =>
+    readdirSync(`node_modules/pdfjs-dist/${dir}`)
+      .filter((f) => !f.startsWith('LICENSE'))
+      .map((f) => [`${PDFJS_DIR}/${dir}/${f}`, `node_modules/pdfjs-dist/${dir}/${f}`]),
+  ),
+)
+const COPIED: Record<string, string> = { ...OCR_FILES, ...PDFJS_FILES }
+
 function ocrFiles(): Plugin {
   return {
-    name: 'cornerfold-ocr-files',
+    name: 'cornerfold-copied-files',
     apply: 'build',
     generateBundle() {
-      for (const [fileName, from] of Object.entries(OCR_FILES)) this.emitFile({ type: 'asset', fileName, source: readFileSync(from) })
+      for (const [fileName, from] of Object.entries(COPIED)) this.emitFile({ type: 'asset', fileName, source: readFileSync(from) })
     },
     // In development, the same files at the same addresses.
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const from = OCR_FILES[(req.url ?? '').split('?')[0].replace(/^\//, '')]
+        const from = COPIED[(req.url ?? '').split('?')[0].replace(/^\//, '')]
         if (!from) return next()
         res.setHeader('Content-Type', from.endsWith('.js') ? 'text/javascript' : 'application/octet-stream')
         res.end(readFileSync(from))
@@ -48,7 +65,7 @@ function ocrFiles(): Plugin {
 
 export default defineConfig({
   // Shown in the app footer. npm sets this when the build runs through `npm run`.
-  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? 'dev'), __OCR_DIR__: JSON.stringify(`/${OCR_DIR}`) },
+  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? 'dev'), __OCR_DIR__: JSON.stringify(`/${OCR_DIR}`), __PDFJS_DIR__: JSON.stringify(`/${PDFJS_DIR}`) },
   // JSX is turned into Preact calls by Vite itself (no React plugin needed): the automatic runtime, imported from
   // react/jsx-runtime, which the alias below points at Preact.
   oxc: { jsx: { runtime: 'automatic', importSource: 'react' } },
@@ -77,7 +94,7 @@ export default defineConfig({
       workbox: {
         clientsClaim: true,
         // The locking engine (.wasm) is cached too, so Protect with password works offline like everything else.
-        globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,txt,wasm}'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,txt,wasm,bcmap,pfb,ttf}'],
         // The link-preview image is for chat apps and social sites, not for the app itself.
         globIgnores: ['og.png', 'ocr/**'],
         // Text recognition's engine and data: kept the first time they are used, then served from that copy, so OCR

@@ -5,10 +5,12 @@ import { markContext, drawMarks } from '../src/lib/markDraw'
 import type { Mark } from '../src/lib/marks'
 
 const rendered = vi.fn(async (_source: unknown, _index: number, _boxes: unknown[]) => ({ bytes: new Uint8Array([1, 2, 3]), width: 1654, height: 2339 }))
+const cleared = vi.fn(async (..._a: unknown[]) => [{ text: 'kept', x: 10, y: 700, angle: 0, width: 20, height: 12 }])
 const forgotten: string[][] = []
 vi.mock('../src/lib/pdf', () => ({
   pdfPageSize: async () => [595, 842],
   renderRedacted: (...a: Parameters<typeof rendered>) => rendered(...a),
+  clearWords: (...a: unknown[]) => cleared(...a),
   pageText: vi.fn(async () => 'SECRET'),
   EngineError: class extends Error {},
 }))
@@ -23,6 +25,7 @@ const page = (id: string, index: number, marks?: Mark[], rotation = 0) => ({ id,
 beforeEach(async () => {
   vi.resetModules()
   rendered.mockClear()
+  cleared.mockClear()
   forgotten.length = 0
   ;(globalThis as Record<string, unknown>).matchMedia = () => ({ matches: false })
   ;({ useStore } = await import('../src/lib/store'))
@@ -141,6 +144,17 @@ describe('text extraction', () => {
     expect(pageText).toHaveBeenCalledTimes(1)
     expect(out.text).toContain('SECRET')
     expect(out.text.match(/SECRET/g)).toHaveLength(1)
+  })
+})
+
+describe('the words a redacted page keeps', () => {
+  it('asks for the words clear of the boxes, and carries them with the picture to the export engine', async () => {
+    const boxes = [box('b1'), box('b2', 0.5)]
+    const out = await withRedactions([page('a', 0, boxes)])
+    expect(cleared).toHaveBeenCalledTimes(1)
+    const [source, index, given] = cleared.mock.calls[0] as [unknown, number, { x: number }[]]
+    expect([source, index, given.map((b) => b.x)]).toEqual([pdfSource, 0, [0.1, 0.5]])
+    expect(out.sources[out.pages[0].sourceId].words).toEqual([{ text: 'kept', x: 10, y: 700, angle: 0, width: 20, height: 12 }])
   })
 })
 

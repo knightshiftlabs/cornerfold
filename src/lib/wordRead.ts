@@ -3,7 +3,7 @@
 // export engine then lays the blocks out on pages (wordLayout.ts), with the PDF library it already has. Loaded only
 // when a Word file is added, so the start of the app does not carry it.
 
-import { DOMParser } from '@xmldom/xmldom'
+import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 import JSZip from 'jszip'
 import mammoth from 'mammoth'
 
@@ -23,6 +23,8 @@ export type Block =
   | { kind: 'image'; bytes: Uint8Array; type: string; /** The size Word shows it at, in points, when known. */ size?: [number, number] }
   | { kind: 'table'; rows: { span: number; blocks: Block[] }[][] }
   | { kind: 'break' }
+  /** Where a new section of the document starts: its page size, margins, headers and footers (Setup.sections). */
+  | { kind: 'section'; index: number }
 
 const SKIP_TAGS = new Set(['script', 'style'])
 const INLINE: Record<string, Partial<Span>> = {
@@ -97,6 +99,8 @@ function walkBlocks(parent: El, level: number, out: Block[]) {
 function paragraph(node: El, level: number, out: Block[], heading?: number, marker?: string) {
   const pictures: Block[] = []
   const spans = inline(node, {}, pictures)
+  const section = SECTION_MARK.exec(spans.map((s) => s.text).join(''))
+  if (section) return void out.push({ kind: 'section', index: Number(section[1]) })
   if (spans.some((s) => s.text.trim()) || marker) out.push({ kind: 'para', spans, level, heading, marker })
   out.push(...pictures)
 }
@@ -209,38 +213,170 @@ export async function readPictureSizes(zip: JSZip): Promise<([number, number] | 
 
 // ---- The page the document asks for ------------------------------------------------------------------------
 
-export interface Setup {
+/** One line of a header or footer: what sits on the left, in the middle and on the right. */
+export interface EdgeLine {
+  left: string
+  center: string
+  right: string
+}
+/** A header or footer, by line. `\u0001P\u0001` stands for the page number and `\u0001N\u0001` for the page count. */
+export type Edge = EdgeLine[]
+export interface Edges {
+  default?: Edge
+  first?: Edge
+  even?: Edge
+}
+
+/** A part of the document with its own page size and margins, headers and footers. */
+export interface Section {
   /** Width and height in points. */
+  size: [number, number]
+  margins: { top: number; right: number; bottom: number; left: number }
+  /** How far headers sit from the top of the page, and footers from the bottom, in points. */
+  header: number
+  footer: number
+  /** How the section starts: on a new page (the usual), on the same page, or on the next even or odd page. */
+  start: 'page' | 'continuous' | 'even' | 'odd'
+  /** The page number the section's first page gets, when it starts the count again. */
+  restart?: number
+  /** The first page has its own header and footer (often none). */
+  titlePage: boolean
+  headers: Edges
+  footers: Edges
+}
+
+export interface Setup {
+  /** The first section's page, kept for the layout of anything before the first section break. */
   size: [number, number]
   margins: { top: number; right: number; bottom: number; left: number }
   /** Body text size in points. */
   base: number
   serif: boolean
+  /** Every section, in order; the blocks mark where each one after the first starts. */
+  sections: Section[]
+  /** Even pages have their own headers and footers. */
+  evenAndOdd: boolean
 }
 
 const A4: [number, number] = [595.28, 841.89]
 const twips = (v: string | null | undefined, fallback: number) => (v && Number.isFinite(Number(v)) ? Number(v) / 20 : fallback)
+/** An attribute's value, or null when it isn't there (some XML readers give "" for that). */
+const attr = (e: Element | null | undefined, name: string) => e?.getAttribute(`w:${name}`) || null
+/** The first child element with this name (not any deeper one, as getElementsByTagName finds). */
+const child = (e: Element | null | undefined, name: string) => (e ? (Array.from(e.childNodes).find((c) => c.nodeName === name) as Element | undefined) : undefined)
+const xml = (text: string) => new DOMParser({ errorHandler: () => {} }).parseFromString(text, 'text/xml') as unknown as Document
 
-/** Reads the page size, margins, body text size and whether the body font has serifs, from the file itself. */
+/** A paragraph written where each new section starts, which mammoth passes through as text (see readWord). */
+const SECTION_MARK = /^cornerfold-section-(\d+)$/
+
+/** The text of a header or footer, by paragraph, with page number fields kept as stand-ins. */
+export function readEdge(doc: Document): Edge {
+  const lines: Edge = []
+  for (const p of Array.from(doc.getElementsByTagName('w:p'))) {
+    let text = ''
+    // A field is either one element (w:fldSimple) or a run of parts: begin, its instruction, separate, the value
+    // Word last showed, end. Page numbers are written by the layout, so the stored value is skipped.
+    let inValue = false
+    const field = (instr: string) => (/^\s*PAGE\b/i.test(instr) ? '\u0001P\u0001' : /^\s*(NUMPAGES|SECTIONPAGES)\b/i.test(instr) ? '\u0001N\u0001' : '')
+    const walk = (e: Element) => {
+      for (const c of Array.from(e.childNodes) as Element[]) {
+        if (c.nodeType !== 1) continue
+        const n = c.nodeName
+        if (n === 'w:fldSimple') {
+          const f = field(attr(c, 'instr') ?? '')
+          if (f) text += f
+          else walk(c)
+        } else if (n === 'w:fldChar') {
+          const kind = attr(c, 'fldCharType')
+          if (kind === 'separate') inValue = true
+          if (kind === 'end') inValue = false
+        } else if (n === 'w:instrText') text += field(c.textContent ?? '')
+        else if (n === 'w:t') text += inValue ? '' : (c.textContent ?? '')
+        else if (n === 'w:tab' && e.nodeName === 'w:r' && !inValue) text += '\t'
+        else if (n === 'w:pPr' || n === 'w:rPr' || n === 'w:txbxContent') continue
+        else walk(c)
+      }
+    }
+    walk(p)
+    if (!text.replace(/\t/g, '').trim()) continue
+    // Tabs in a header go to its middle and its right edge; without tabs the paragraph's alignment decides.
+    const parts = text.split('\t')
+    if (parts.length > 1) lines.push({ left: parts[0], center: parts[1] ?? '', right: parts.slice(2).join(' ') })
+    else {
+      const jc = attr(child(child(p, 'w:pPr'), 'w:jc'), 'val') ?? 'left'
+      const where = jc === 'center' ? 'center' : jc === 'right' || jc === 'end' ? 'right' : 'left'
+      lines.push({ left: '', center: '', right: '', [where]: text })
+    }
+  }
+  return lines
+}
+
+/** Reads each section's page, from its w:sectPr, with the headers and footers it uses. */
+async function readSections(zip: JSZip, doc: Document): Promise<Section[]> {
+  const rels = await zip.file('word/_rels/document.xml.rels')?.async('string')
+  const targets = new Map<string, string>()
+  if (rels) for (const r of Array.from(xml(rels).getElementsByTagName('Relationship'))) targets.set(r.getAttribute('Id') ?? '', r.getAttribute('Target') ?? '')
+  const edges = new Map<string, Promise<Edge | undefined>>()
+  const edge = (id: string | null) => {
+    if (!id || !targets.has(id)) return Promise.resolve(undefined)
+    if (!edges.has(id)) {
+      const target = targets.get(id)!.replace(/^\/?(word\/)?/, '')
+      edges.set(id, zip.file(`word/${target}`)?.async('string').then((t) => readEdge(xml(t))) ?? Promise.resolve(undefined))
+    }
+    return edges.get(id)!
+  }
+  const sections: Section[] = []
+  let before: Section | undefined
+  for (const sp of Array.from(doc.getElementsByTagName('w:sectPr'))) {
+    const sz = child(sp, 'w:pgSz')
+    const mar = child(sp, 'w:pgMar')
+    let size: [number, number] = before?.size ?? A4
+    const w = twips(attr(sz, 'w'), size[0])
+    const h = twips(attr(sz, 'h'), size[1])
+    if (w > 72 && h > 72 && w < 14400 && h < 14400) size = [w, h]
+    const m = (k: string, f: number) => Math.min(Math.max(twips(attr(mar, k), f), 0), Math.min(size[0], size[1]) / 4)
+    const type = attr(child(sp, 'w:type'), 'val')
+    const restart = Number(attr(child(sp, 'w:pgNumType'), 'start') ?? NaN)
+    // Headers and footers a section doesn't name are the ones before it.
+    const headers: Edges = { ...before?.headers }
+    const footers: Edges = { ...before?.footers }
+    for (const [tagName, into] of [['w:headerReference', headers], ['w:footerReference', footers]] as const) {
+      for (const ref of Array.from(sp.childNodes).filter((c) => c.nodeName === tagName) as Element[]) {
+        const kind = (attr(ref, 'type') ?? 'default') as keyof Edges
+        if (kind === 'default' || kind === 'first' || kind === 'even') into[kind] = await edge(ref.getAttribute('r:id'))
+      }
+    }
+    const titlePg = child(sp, 'w:titlePg')
+    const section: Section = {
+      size,
+      margins: { top: m('top', 72), right: m('right', 72), bottom: m('bottom', 72), left: m('left', 72) },
+      header: m('header', 36),
+      footer: m('footer', 36),
+      start: type === 'continuous' ? 'continuous' : type === 'evenPage' ? 'even' : type === 'oddPage' ? 'odd' : 'page',
+      restart: Number.isInteger(restart) && restart >= 0 ? restart : undefined,
+      titlePage: !!titlePg && attr(titlePg, 'val') !== '0' && attr(titlePg, 'val') !== 'false',
+      headers,
+      footers,
+    }
+    sections.push(section)
+    before = section
+  }
+  return sections
+}
+
+/** Reads the pages, margins, headers and footers, body text size and whether the body font has serifs. */
 export async function readSetup(zip: JSZip): Promise<Setup> {
-  const setup: Setup = { size: A4, margins: { top: 72, right: 72, bottom: 72, left: 72 }, base: 11, serif: false }
+  const setup: Setup = { size: A4, margins: { top: 72, right: 72, bottom: 72, left: 72 }, base: 11, serif: false, sections: [], evenAndOdd: false }
   const parse = async (path: string) => {
     const text = await zip.file(path)?.async('string')
-    return text ? (new DOMParser({ errorHandler: () => {} }).parseFromString(text, 'text/xml') as unknown as Document) : null
+    return text ? xml(text) : null
   }
-  const attr = (e: Element | undefined, name: string) => e?.getAttribute(`w:${name}`) ?? null
   const doc = await parse('word/document.xml')
-  if (doc) {
-    const sizes = doc.getElementsByTagName('w:pgSz')
-    const margins = doc.getElementsByTagName('w:pgMar')
-    const sz = sizes[sizes.length - 1]
-    const mar = margins[margins.length - 1]
-    const w = twips(attr(sz, 'w'), A4[0])
-    const h = twips(attr(sz, 'h'), A4[1])
-    if (w > 72 && h > 72 && w < 14400 && h < 14400) setup.size = [w, h]
-    const m = (k: string, f: number) => Math.min(Math.max(twips(attr(mar, k), f), 0), Math.min(setup.size[0], setup.size[1]) / 4)
-    setup.margins = { top: m('top', 72), right: m('right', 72), bottom: m('bottom', 72), left: m('left', 72) }
-  }
+  if (doc) setup.sections = await readSections(zip, doc)
+  if (setup.sections.length) Object.assign(setup, { size: setup.sections[0].size, margins: setup.sections[0].margins })
+  const settings = await parse('word/settings.xml')
+  const even = settings?.getElementsByTagName('w:evenAndOddHeaders')[0]
+  setup.evenAndOdd = !!even && attr(even, 'val') !== '0' && attr(even, 'val') !== 'false'
   const styles = await parse('word/styles.xml')
   let font = ''
   if (styles) {
@@ -263,6 +399,31 @@ export async function readSetup(zip: JSZip): Promise<Setup> {
   return setup
 }
 
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+
+/**
+ * The document with a marker paragraph after each paragraph that ends a section, so the layout knows where the
+ * page size, margins, headers and footers change. Unchanged (and not rewritten) when there is only one section.
+ */
+async function markSections(zip: JSZip, bytes: ArrayBuffer): Promise<ArrayBuffer> {
+  const text = await zip.file('word/document.xml')!.async('string')
+  const doc = xml(text)
+  const ends = Array.from(doc.getElementsByTagName('w:sectPr')).filter((s) => s.parentNode?.nodeName === 'w:pPr')
+  if (!ends.length) return bytes
+  ends.forEach((sp, i) => {
+    const p = sp.parentNode!.parentNode as Element
+    const mark = doc.createElementNS(W, 'w:p')
+    const r = doc.createElementNS(W, 'w:r')
+    const t = doc.createElementNS(W, 'w:t')
+    t.appendChild(doc.createTextNode(`cornerfold-section-${i + 1}`))
+    r.appendChild(t)
+    mark.appendChild(r)
+    p.parentNode!.insertBefore(mark, p.nextSibling)
+  })
+  zip.file('word/document.xml', new XMLSerializer().serializeToString(doc as never))
+  return zip.generateAsync({ type: 'arraybuffer' })
+}
+
 /** What was left out or changed, to tell the person. */
 export interface Notes {
   replaced: number
@@ -283,16 +444,13 @@ export async function readWord(bytes: Uint8Array): Promise<{ blocks: Block[]; se
     throw new NotWordError()
   }
   if (!zip.file('word/document.xml')) throw new NotWordError()
-  const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+  const [setup, sizes] = await Promise.all([readSetup(zip), readPictureSizes(zip)])
+  const copy = await markSections(zip, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
   // Each picture is numbered in its alt text as mammoth meets it, in document order, to match it to its size.
   let seen = 0
   const convertImage = mammoth.images.imgElement(async (image) => ({ src: `data:${image.contentType};base64,${await image.read('base64')}`, alt: String(seen++) }))
-  const [setup, sizes, html] = await Promise.all([
-    readSetup(zip),
-    readPictureSizes(zip),
-    // The browser build of mammoth reads `arrayBuffer`, the Node one (used by the tests) `buffer`.
-    mammoth.convertToHtml({ arrayBuffer: copy, buffer: copy } as { arrayBuffer: ArrayBuffer }, { styleMap: STYLE_MAP, includeDefaultStyleMap: true, convertImage }),
-  ])
+  // The browser build of mammoth reads `arrayBuffer`, the Node one (used by the tests) `buffer`.
+  const html = await mammoth.convertToHtml({ arrayBuffer: copy, buffer: copy } as { arrayBuffer: ArrayBuffer }, { styleMap: STYLE_MAP, includeDefaultStyleMap: true, convertImage })
   // Sizes are only trusted when every picture mammoth found has one: pictures in footnotes, say, would shift them.
   return { blocks: htmlToBlocks(html.value, seen === sizes.length ? sizes : []), setup }
 }

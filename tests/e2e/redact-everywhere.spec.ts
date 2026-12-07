@@ -4,7 +4,7 @@
 // including objects no page uses), and in the raw bytes. One way out that forgot to redact would fail here.
 import { test, expect } from './fixtures'
 import { load, openWith, unzip } from './pdf'
-import { decrypt, expectNoTraceOfPageOne, redactTopOfPageOne } from './redacted'
+import { decrypt, expectClearLinesKept, expectNoTraceOfPageOne, redactTopOfPageOne } from './redacted'
 
 test.describe.configure({ timeout: 180_000 })
 
@@ -29,6 +29,7 @@ test('Export, with page 1 duplicated and turned: no copy keeps its words', async
   const out = (await app.exportPdf()).bytes
   expect((await load(out)).getPageCount()).toBe(5)
   await expectNoTraceOfPageOne(out, [1, 2], 'export with a duplicate')
+  await expectClearLinesKept(out, 2, 'the turned duplicate')
 })
 
 test('Split into separate PDFs, and Split by ranges', async ({ app, page }) => {

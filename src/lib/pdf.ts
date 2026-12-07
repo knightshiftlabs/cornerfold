@@ -3,7 +3,8 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { Source } from './store'
 import { pixelBoxes, type Box } from './redactGeometry'
-import { findInPieces, snapToInk, type FindOptions, type Hit, type Piece, type Raster } from './findText'
+import { findInPieces, snapToInk, wordsClear, type FindOptions, type Hit, type Piece, type Raster } from './findText'
+import type { PlacedWord } from './ocrLayer'
 import { plain } from './bytes'
 
 /** The app's code couldn't be loaded, usually because a new version was deployed while this tab was open. */
@@ -30,12 +31,18 @@ export function loadPdfEngine() {
   return engine
 }
 
+/**
+ * Where pdf.js finds its character maps (Chinese, Japanese and Korean text in the standard encodings) and standard
+ * fonts, on this site (see vite.config.ts). Without the maps, such text is neither drawn nor read.
+ */
+export const PDFJS_DATA = { cMapUrl: `${__PDFJS_DIR__}/cmaps/`, cMapPacked: true, standardFontDataUrl: `${__PDFJS_DIR__}/standard_fonts/` }
+
 const docs = new Map<string, Promise<PDFDocumentProxy>>()
 
 export function openPdf(id: string, bytes: Uint8Array) {
   // pdf.js transfers the buffer to its worker, so hand it a copy and keep ours for export.
   const p = loadPdfEngine().then((m) =>
-    Promise.race([m.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise, engineFailed]),
+    Promise.race([m.getDocument({ data: bytes.slice(), isEvalSupported: false, ...PDFJS_DATA }).promise, engineFailed]),
   )
   docs.set(id, p)
   p.catch(() => docs.delete(id))
@@ -362,6 +369,39 @@ export async function pageMatches(source: Source, index: number, query: string, 
           h.boxes = h.boxes.map((b, i) => snapToInk(b, raster!, { left: i === 0 && h.startsWord ? 'word' : 'letter', right: i === h.boxes.length - 1 && h.endsWord ? 'word' : 'letter' }))
     }
     return { hasText, hits }
+  } finally {
+    page.cleanup()
+  }
+}
+
+/**
+ * The words a redacted page keeps: those no box comes near, placed on the page as it is seen (the picture a redacted
+ * page becomes), in points from its bottom left, to be written over the picture as invisible, searchable text.
+ */
+export async function clearWords(source: Source, index: number, boxes: readonly Box[]): Promise<PlacedWord[]> {
+  if (source.kind !== 'pdf') return []
+  const doc = await docs.get(source.id)
+  if (!doc) throw new Error('Document not loaded')
+  const page = await doc.getPage(index + 1)
+  try {
+    const vp = page.getViewport({ scale: 1 })
+    const content = await page.getTextContent()
+    const pieces: Piece[] = content.items
+      .filter((i): i is typeof i & { str: string; transform: number[]; width: number; height: number; fontName: string } => 'str' in i)
+      .map((i) => ({ str: i.str, transform: i.transform, width: i.width, height: i.height, family: content.styles[i.fontName]?.fontFamily }))
+    const toFraction = (x: number, y: number): [number, number] => {
+      const [vx, vy] = vp.convertToViewportPoint(x, y)
+      return [vx / vp.width, vy / vp.height]
+    }
+    const pt = ([fx, fy]: [number, number]) => [fx * vp.width, (1 - fy) * vp.height]
+    return wordsClear(pieces, boxes, measureText, toFraction).map((w) => {
+      const [x0, y0] = pt(w.from)
+      const [x1, y1] = pt(w.to)
+      const angle = Math.atan2(y1 - y0, x1 - x0)
+      // From the baseline to the bottom of the word's box, where descenders end (as ocrLayer places words).
+      const drop = w.height * 0.2
+      return { text: w.text, x: x0 + Math.sin(angle) * drop, y: y0 - Math.cos(angle) * drop, angle, width: Math.max(Math.hypot(x1 - x0, y1 - y0), 0.5), height: w.height }
+    })
   } finally {
     page.cleanup()
   }

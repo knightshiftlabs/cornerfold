@@ -573,14 +573,12 @@ describe('the Tools menu and its panels', () => {
     expect(button('Save 2 images')).toBeDefined()
   })
 
-  it('Watermark: needs some text, and explains characters it can’t draw yet', async () => {
+  it('Watermark: needs some text, in any script, and not too much', async () => {
     await open('Watermark')
     expect(document.activeElement?.id).toBe('watermark-text')
     expect(button('Export with watermark').disabled).toBe(true) // nothing typed
-    await type('#watermark-text', 'गोपनीय')
-    expect($('#watermark-text-note')!.getAttribute('role')).toBe('alert')
-    expect(text()).toContain('Watermarks can use Latin letters, numbers and common symbols for now. Cornerfold can’t draw ग ो प न ी य yet.')
-    expect(button('Export with watermark').disabled).toBe(true)
+    await type('#watermark-text', 'गोपनीय 机密')
+    expect(button('Export with watermark').disabled).toBe(false)
     await type('#watermark-text', 'Brouillon – “final”')
     expect(button('Export with watermark').disabled).toBe(false)
     await type('#watermark-text', 'X'.repeat(61))
