@@ -76,6 +76,9 @@ type Line = { pieces: Piece[]; width: number; height: number; size: number }
 const INK = rgb(0.07, 0.07, 0.09)
 const RULE = rgb(0.62, 0.64, 0.68)
 
+/** Blocks with any text boxes opened up into their contents (inside a table cell, a frame would only crowd it). */
+const flat = (blocks: Block[]): Block[] => blocks.flatMap((b) => (b.kind === 'box' ? flat(b.blocks) : [b]))
+
 class Layout {
   page!: PDFPage
   y = 0
@@ -83,6 +86,12 @@ class Layout {
   section: Section
   sectionIndex = 0
   pages: { page: PDFPage; section: number; number: number; firstOfSection: boolean }[] = []
+  /** The column being filled, where this band of columns starts down the page, and where each earlier column ended. */
+  col = 0
+  top = 0
+  ends: number[] = []
+  /** How far a text box being drawn keeps its contents in from the column's sides. */
+  inset = { left: 0, right: 0 }
   constructor(
     readonly doc: PDFDocument,
     readonly setup: Setup,
@@ -90,14 +99,22 @@ class Layout {
     readonly shown: Set<number>,
     readonly notes: Notes,
   ) {
-    this.section = setup.sections[0] ?? { size: setup.size, margins: setup.margins, header: 36, footer: 36, start: 'page', titlePage: false, headers: {}, footers: {} }
+    this.section = setup.sections[0] ?? { size: setup.size, margins: setup.margins, header: 36, footer: 36, start: 'page', titlePage: false, columns: [], headers: {}, footers: {} }
     this.newPage(true)
   }
   get left() {
-    return this.section.margins.left
+    let x = this.section.margins.left
+    for (const c of this.section.columns.slice(0, this.col)) x += c.width + c.gap
+    return x + this.inset.left
   }
   get width() {
-    return this.section.size[0] - this.section.margins.left - this.section.margins.right
+    return this.columnWidth - this.inset.left - this.inset.right
+  }
+  get columnWidth() {
+    return this.section.columns[this.col]?.width ?? this.section.size[0] - this.section.margins.left - this.section.margins.right
+  }
+  get pageTop() {
+    return this.section.size[1] - this.section.margins.top
   }
   get bottom() {
     return this.section.margins.bottom
@@ -110,11 +127,25 @@ class Layout {
     const number = firstOfSection && this.section.restart !== undefined ? this.section.restart : (last?.number ?? 0) + 1
     this.page = this.doc.addPage(this.section.size)
     this.pages.push({ page: this.page, section: this.sectionIndex, number, firstOfSection })
-    this.y = this.section.size[1] - this.section.margins.top
+    this.y = this.top = this.pageTop
+    this.col = 0
+    this.ends = []
+  }
+  /** Whether the column being filled has anything in it yet. */
+  get fresh() {
+    return this.y >= this.top - 0.01
   }
   /** Whether the page has anything on it yet. */
-  get fresh() {
-    return this.y >= this.section.size[1] - this.section.margins.top - 0.01
+  get pageFresh() {
+    return this.col === 0 && this.top >= this.pageTop - 0.01 && this.fresh
+  }
+  /** On to the next column, or the next page after the last one. */
+  nextColumn() {
+    if (this.col < this.section.columns.length - 1) {
+      this.ends.push(this.y)
+      this.col++
+      this.y = this.top
+    } else this.newPage()
   }
 
   /** A new section: its own page size and margins, on a new page unless it carries on the same one. */
@@ -122,10 +153,16 @@ class Layout {
     const next = this.setup.sections[index]
     if (!next) return
     const sameSize = next.size[0] === this.section.size[0] && next.size[1] === this.section.size[1]
-    const fresh = this.fresh
+    const fresh = this.pageFresh
     this.section = next
     this.sectionIndex = index
-    if (next.start === 'continuous' && sameSize && !fresh) return
+    if (next.start === 'continuous' && sameSize && !fresh) {
+      // Carries on down the same page, below everything so far, in its own columns.
+      this.y = this.top = Math.min(this.y, ...this.ends)
+      this.col = 0
+      this.ends = []
+      return
+    }
     // An empty page left by the section before is used rather than kept blank.
     if (fresh) {
       this.doc.removePage(this.doc.getPageCount() - 1)
@@ -178,7 +215,8 @@ class Layout {
     else page.drawText(clean, { x: at, y, size, font: this.fonts.regular, color: INK })
   }
   room(h: number) {
-    if (this.y - h < this.bottom && !this.fresh) this.newPage()
+    // A column that starts part way down a page (below a section on the same page) moves on even when empty.
+    if (this.y - h < this.bottom && (!this.fresh || this.top < this.pageTop - 0.01)) this.nextColumn()
   }
 
   /** Breaks spans into lines no wider than `width`, splitting at spaces, and inside a word only if it has to. */
@@ -272,7 +310,8 @@ class Layout {
     return this.text(text, size, right, y, 'right')
   }
 
-  async para(b: Extract<Block, { kind: 'para' }>, x = this.left, width = this.width) {
+  /** A paragraph, at `x` if given, otherwise at the left of whichever column each line lands in. */
+  async para(b: Extract<Block, { kind: 'para' }>, at?: number, width = this.width) {
     const base = this.setup.base
     const size = b.heading ? base * HEADING_SCALE[b.heading - 1] : base
     const spans = b.heading ? b.spans.map((s) => ({ ...s, bold: true })) : b.spans
@@ -284,6 +323,7 @@ class Layout {
     if (b.heading) this.room(lines.reduce((h, l) => h + l.height, 0) + base * 2.6)
     for (const [i, line] of lines.entries()) {
       this.room(line.height)
+      const x = at ?? this.left
       if (i === 0 && b.marker) {
         await this.marker(b.marker, size, x + indent - size * 0.45, this.y - size * 0.98)
       }
@@ -292,6 +332,43 @@ class Layout {
       this.y -= line.height
     }
     this.y -= b.heading ? size * 0.3 : size * 0.55
+  }
+
+  async block(b: Block) {
+    if (b.kind === 'para') await this.para(b)
+    else if (b.kind === 'image') await this.image(b)
+    else if (b.kind === 'table') await this.table(b)
+    else if (b.kind === 'box') await this.box(b)
+    else if (b.kind === 'section') this.startSection(b.index)
+    else if (b.kind === 'column') this.nextColumn()
+    else if (!this.pageFresh) this.newPage()
+  }
+
+  /**
+   * A text box: its contents in the flow, inside a thin frame as wide as the box was (at most the column). Where it
+   * runs on to another page, each part gets its own frame.
+   */
+  async box(b: Extract<Block, { kind: 'box' }>) {
+    const pad = 6
+    const width = Math.min(b.width > 0 ? b.width + 2 * pad : this.width, this.width)
+    const saved = { ...this.inset }
+    this.room(this.setup.base * 1.25 + 2 * pad)
+    let start = { page: this.page, x: this.left, top: this.y }
+    this.y -= pad
+    this.inset = { left: saved.left + pad, right: saved.right + (this.width - width) + pad }
+    for (const inner of b.blocks) {
+      const before = { page: this.page, col: this.col, y: this.y }
+      await this.block(inner)
+      // Moved on to another column or page: close the frame where it was and open one at the top of the new place.
+      if (this.page !== before.page || this.col !== before.col) {
+        start.page.drawRectangle({ x: start.x, y: this.bottom, width, height: start.top - this.bottom, borderColor: RULE, borderWidth: 0.6 })
+        start = { page: this.page, x: this.left - this.inset.left + saved.left, top: this.top }
+      }
+    }
+    this.y -= pad / 2
+    this.inset = saved
+    this.page.drawRectangle({ x: start.x, y: this.y, width, height: start.top - this.y, borderColor: RULE, borderWidth: 0.6 })
+    this.y -= this.setup.base * 0.6
   }
 
   async image(b: Extract<Block, { kind: 'image' }>) {
@@ -327,7 +404,7 @@ class Layout {
       const cells = row.map((c) => {
         const w = colWidth * c.span
         const lines: { line: Line; indent: number; marker?: string; gap: number }[] = []
-        for (const blk of c.blocks) {
+        for (const blk of flat(c.blocks)) {
           if (blk.kind !== 'para') continue
           const indent = blk.level * size * 1.6
           const ls = this.lines(blk.spans, size, w - 2 * pad - indent)
@@ -340,7 +417,7 @@ class Layout {
       const height = Math.max(size * 1.25 + 2 * pad, ...cells.map((c) => c.height))
       if (height > this.bodyHeight) {
         // A row taller than a page: its cells' text one after another instead, so none of it is lost.
-        for (const c of row) for (const blk of c.blocks) if (blk.kind === 'para') await this.para(blk)
+        for (const c of row) for (const blk of flat(c.blocks)) if (blk.kind === 'para') await this.para(blk)
         continue
       }
       this.room(height)
@@ -378,13 +455,7 @@ export async function layOut(blocks: Block[], setup: Setup): Promise<{ bytes: Ui
   const shown = new Set(fonts.regular.getCharacterSet())
   const notes: Notes = { replaced: 0, pictures: 0 }
   const layout = new Layout(doc, setup, fonts, shown, notes)
-  for (const b of blocks) {
-    if (b.kind === 'para') await layout.para(b)
-    else if (b.kind === 'image') await layout.image(b)
-    else if (b.kind === 'table') await layout.table(b)
-    else if (b.kind === 'section') layout.startSection(b.index)
-    else if (!layout.fresh) layout.newPage()
-  }
+  for (const b of blocks) await layout.block(b)
   await layout.edges()
   return { bytes: await doc.save(), notes }
 }

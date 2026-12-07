@@ -114,3 +114,32 @@ export async function sectionedDocx(): Promise<Uint8Array> {
   })
   return new Uint8Array(await Packer.toBuffer(doc))
 }
+
+/** Each line of text on each page (per column), with where it starts, in points from the bottom left. */
+export async function pdfPlaces(bytes: Uint8Array): Promise<{ str: string; x: number; y: number }[][]> {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const pdf = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, verbosity: 0 }).promise
+  const pages: { str: string; x: number; y: number }[][] = []
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const content = await (await pdf.getPage(i)).getTextContent()
+    const items = content.items.flatMap((it) => ('str' in it && it.str.trim() ? [{ str: it.str, x: it.transform[4], y: it.transform[5] }] : []))
+    // Words drawn one by one on the same line, and close together, are one piece of text.
+    const rows: { str: string; x: number; y: number; end: number }[] = []
+    for (const it of items.sort((a, b) => b.y - a.y || a.x - b.x)) {
+      const row = rows.find((r) => Math.abs(r.y - it.y) < 0.5 && it.x - r.end < 40 && it.x >= r.x)
+      if (row) (row.str += ` ${it.str}`), (row.end = it.x + it.str.length * 6)
+      else rows.push({ ...it, end: it.x + it.str.length * 6 })
+    }
+    pages.push(rows.map(({ str, x, y }) => ({ str, x, y })))
+  }
+  await pdf.destroy()
+  return pages
+}
+
+/** A .docx built with the docx library, its document.xml then changed by `edit` (for what the library can't write). */
+export async function editedDocx(doc: Document, edit: (xml: string) => string = (x) => x): Promise<Uint8Array> {
+  const JSZip = (await import('jszip')).default
+  const zip = await JSZip.loadAsync(await Packer.toBuffer(doc))
+  zip.file('word/document.xml', edit(await zip.file('word/document.xml')!.async('string')))
+  return new Uint8Array(await zip.generateAsync({ type: 'uint8array' }))
+}
