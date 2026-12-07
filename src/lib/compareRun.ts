@@ -1,15 +1,17 @@
 // Runs a comparison of two PDFs: reads every page's text with the same engine the rest of the app uses, lines the
-// pages up, compares changed pages word by word, and compares pages with no text (scans) by how they look.
+// pages up, compares changed pages word by word, and compares pages whose words are the same (scans included) by
+// how they look, so a swapped picture, a new colour or a moved block is found too.
 import { alignPages, diffWords, pixelsDiffer, wordsOf, type PageResult } from './compare'
 import { pageText, renderPageImage } from './pdf'
 import type { Source } from './store'
 
 export class CompareCancelled extends Error {}
 
-const SIDE = 96 // pages with no text are compared as 96 x 96 pictures: enough to see a changed scan, cheap to draw
+// Pages are compared as 128 x 128 pictures: enough to see a changed scan, picture or colour, cheap to draw.
+const SIDE = 128
 
 async function smallPicture(source: Source, index: number) {
-  const png = await renderPageImage(source, index, 0, 24, 'image/png')
+  const png = await renderPageImage(source, index, 0, 32, 'image/png')
   const bitmap = await createImageBitmap(new Blob([png as BlobPart], { type: 'image/png' }))
   const canvas = document.createElement('canvas')
   canvas.width = SIDE
@@ -39,8 +41,10 @@ export async function comparePdfs(a: Source, b: Source, progress: (done: number,
   for (const pair of alignPages(ta, tb)) {
     if (cancelled()) throw new CompareCancelled()
     if (pair.kind === 'changed') results.push({ pair, ops: diffWords(wordsOf(ta[pair.a]), wordsOf(tb[pair.b])) })
-    else if (pair.kind === 'same' && !wordsOf(ta[pair.a]).length) {
-      results.push({ pair, noText: true, looksDifferent: pixelsDiffer(await smallPicture(a, pair.a), await smallPicture(b, pair.b)) })
+    else if (pair.kind === 'same') {
+      const noText = !wordsOf(ta[pair.a]).length
+      const looksDifferent = pixelsDiffer(await smallPicture(a, pair.a), await smallPicture(b, pair.b))
+      results.push({ pair, ...(noText ? { noText } : {}), looksDifferent })
     } else results.push({ pair })
   }
   return results

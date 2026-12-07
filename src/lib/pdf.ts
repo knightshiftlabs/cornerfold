@@ -30,12 +30,18 @@ export function loadPdfEngine() {
   return engine
 }
 
+/**
+ * Where pdf.js finds its character maps (Chinese, Japanese and Korean text in the standard encodings) and standard
+ * fonts, on this site (see vite.config.ts). Without the maps, such text is neither drawn nor read.
+ */
+export const PDFJS_DATA = { cMapUrl: `${__PDFJS_DIR__}/cmaps/`, cMapPacked: true, standardFontDataUrl: `${__PDFJS_DIR__}/standard_fonts/` }
+
 const docs = new Map<string, Promise<PDFDocumentProxy>>()
 
 export function openPdf(id: string, bytes: Uint8Array) {
   // pdf.js transfers the buffer to its worker, so hand it a copy and keep ours for export.
   const p = loadPdfEngine().then((m) =>
-    Promise.race([m.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise, engineFailed]),
+    Promise.race([m.getDocument({ data: bytes.slice(), isEvalSupported: false, ...PDFJS_DATA }).promise, engineFailed]),
   )
   docs.set(id, p)
   p.catch(() => docs.delete(id))

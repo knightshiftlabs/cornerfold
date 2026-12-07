@@ -112,7 +112,7 @@ export interface PageResult {
   ops?: Op[] | null
   /** Neither page has any text (scans or pictures): they were compared by how they look instead. */
   noText?: boolean
-  /** For pages with no text: whether they look different. */
+  /** For pages whose words are the same (or that have none): whether they look different. */
   looksDifferent?: boolean
 }
 
@@ -181,6 +181,7 @@ export function reportText(nameA: string, nameB: string, results: readonly PageR
     lines.push(`--- ${pairLabel(r.pair)} ---`, '')
     if (r.pair.kind === 'added' || r.pair.kind === 'removed') lines.push(r.pair.kind === 'added' ? '(This page is new.)' : '(This page is no longer there.)')
     else if (r.noText) lines.push(r.looksDifferent ? '(No text on these pages, and they look different.)' : '(No text on these pages.)')
+    else if (r.looksDifferent) lines.push('(The words are the same, but the page looks different: a picture, colour or layout changed.)')
     else if (r.ops === null) lines.push('(This page is too long to compare word by word: its text changed.)')
     else
       lines.push(

@@ -13,6 +13,7 @@ import { writeDetails } from './detailsWrite'
 import { Compressor, PRESETS, budgetsFor, type Codec } from './compress'
 import { plain } from './bytes'
 import { loadPdf } from './loadPdf'
+import { carryStructure, dropUnreachable, pruneFields, type Placed } from './structure'
 import { layOut } from './wordLayout'
 import { addTextLayer, type PlacedWord } from './ocrLayer'
 import type { Block, Setup } from './wordRead'
@@ -27,6 +28,8 @@ interface WorkerSource {
   height?: number
   /** A redacted page's picture: the page is exactly this size, whatever the paper setting. */
   pointSize?: [number, number]
+  /** The file's name, for the bookmark grouping its pages when several files are merged. */
+  name?: string
 }
 interface JobPage {
   sourceId: string
@@ -118,8 +121,11 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
     wanted.get(p.sourceId)!.push(p.index)
   }
   const copies = new Map<string, PDFPage[]>()
+  const docsUsed = new Map<string, PDFDocument>()
   for (const [sid, indices] of wanted) {
-    const copied = await out.copyPages(await sourceFor(sid, recipe), indices)
+    const src = await sourceFor(sid, recipe)
+    docsUsed.set(sid, src)
+    const copied = await out.copyPages(src, indices)
     indices.forEach((ix, i) => {
       const k = `${sid}:${ix}`
       if (!copies.has(k)) copies.set(k, [])
@@ -134,11 +140,13 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
     await marking.ready
     return marking
   }
+  const placed: Placed[] = []
   for (const p of pages) {
     const s = sources.get(p.sourceId)!
     let page: PDFPage
     if (s.kind === 'pdf') {
       page = out.addPage(copies.get(`${p.sourceId}:${p.index}`)!.shift()!)
+      placed.push({ page, from: { id: s.id, doc: docsUsed.get(s.id)!, index: p.index, name: s.name ?? 'Document' } })
     } else {
       let img = images.get(s.id)
       if (!img) {
@@ -149,13 +157,20 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
       const { page: size, box } = s.pointSize ? { page: s.pointSize, box: { x: 0, y: 0, width: s.pointSize[0], height: s.pointSize[1] } } : placeImage(s.width! * 0.75, s.height! * 0.75, recipe.paper)
       page = out.addPage(size)
       page.drawImage(img, box)
+      placed.push({ page })
     }
     // Marks go on before Cornerfold's own turn, so they turn with the page's content.
     if (p.marks?.length) await drawMarks(page, p.marks, await ctx())
     if (normalize(p.rotation)) page.setRotation(degrees(normalize(page.getRotation().angle + p.rotation)))
   }
+  // Links, bookmarks, page labels and attached files, rebuilt for the pages that are here. A redacted page arrives
+  // as a picture (lib/redact.ts); bookmark titles and attachments could hold what it covered, so then neither is kept.
+  carryStructure(out, placed, { redacted: pages.some((p) => p.sourceId.startsWith('redacted-')) })
   await rebuildForm(out, [...wanted.keys()])
+  pruneFields(out)
   if (recipe.flatten) out.getForm().flatten()
+  // Nothing from a page that isn't in this file stays in it, even where nothing points to it any more.
+  dropUnreachable(out)
   return out
 }
 

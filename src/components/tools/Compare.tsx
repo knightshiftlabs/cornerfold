@@ -180,6 +180,7 @@ function Change({ r }: { r: PageResult }) {
   if (r.pair.kind === 'added') return <p className={note}>This page is new.</p>
   if (r.pair.kind === 'removed') return <p className={note}>This page is no longer there.</p>
   if (r.noText) return <p className={note}>No text on these pages (scans or pictures), and they look different.</p>
+  if (r.pair.kind === 'same' && r.looksDifferent) return <p className={note}>The words are the same, but the page looks different: a picture, colour or layout changed.</p>
   if (!r.ops) return <p className={note}>This page is too long to compare word by word, but its text changed.</p>
   return (
     <p className="mt-1.5 text-[0.95rem] leading-relaxed [overflow-wrap:anywhere]">

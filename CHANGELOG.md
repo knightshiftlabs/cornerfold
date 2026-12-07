@@ -8,6 +8,15 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Added
+- Chinese, Japanese and Korean PDFs now work properly. Most of them use standard character encodings and fonts the file doesn't carry, and Cornerfold could neither draw nor read their text: pages looked blank, Extract text came back empty, and Find and redact found nothing. It now ships pdf.js's character maps (about 1 MB, part of the offline copy, so such files work offline too).
+- Bookmarks, page labels ("iii", "A-4") and attached files are kept when you merge, split, rearrange or export pages. Bookmarks for pages you left out are dropped, the rest point at their pages' new places, and labels are rebuilt to match. When several files are merged, each file's bookmarks sit under an entry with its name, and attachments that share a name are numbered. A redacted export keeps neither bookmarks nor attachments, since either could hold what you covered.
+- Compare now also finds changes you can only see: a swapped picture, a new colour or a moved block on a page whose words are the same.
+
+### Fixed
+- A page exported on its own no longer carries hidden copies of other pages. A link on it to another page (a table of contents, "see page 7") used to bring that page's content into the file, unseen but readable by anyone who looked inside. Links now point at the pages that are in the new file, links to pages that aren't are removed, and nothing unused is written. Form fields spread over several pages had the same problem and are fixed the same way.
+- Compress now also shrinks photos that some PDF makers wrap in a text-safe encoding (ASCII85 or hex), which it used to skip.
+
 ## [1.21.0] - 2026-12-06
 
 ### Added
