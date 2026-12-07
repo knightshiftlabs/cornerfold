@@ -1,6 +1,7 @@
 // Word files for tests, written with the docx library, so each test knows exactly what the file holds.
 import {
-  AlignmentType, Document, HeadingLevel, ImageRun, LevelFormat, Packer, PageBreak, Paragraph, Table, TableCell, TableRow, TextRun, WidthType,
+  AlignmentType, Document, Footer, Header, HeadingLevel, ImageRun, LevelFormat, PageNumber, PageOrientation, Packer, PageBreak, Paragraph, SectionType, Tab,
+  Table, TableCell, TableRow, TabStopType, TextRun, WidthType,
 } from 'docx'
 import { PDFDocument } from '@cantoo/pdf-lib'
 
@@ -18,6 +19,8 @@ export interface WordOptions {
   font?: string
   /** Paragraphs of filler, to make the document run over several pages. */
   filler?: number
+  /** Extra paragraphs, added after the Greek. */
+  extra?: string[]
 }
 
 /** A small report: a title, headings, styled text, lists, a table, a picture, a page break and some Greek. */
@@ -49,6 +52,7 @@ export async function sampleDocx(o: WordOptions = {}): Promise<Uint8Array> {
           }),
           new Paragraph({ children: [new ImageRun({ type: 'png', data: RED_PNG, transformation: { width: 120, height: 120 } })] }),
           new Paragraph({ children: [new TextRun('Greek: αβγ end.')] }),
+          ...(o.extra ?? []).map((t) => new Paragraph(t)),
           ...Array.from({ length: o.filler ?? 0 }, () => new Paragraph(LONG.repeat(4))),
           new Paragraph({ children: [new PageBreak()] }),
           new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun('Appendix')] }),
@@ -74,3 +78,39 @@ export async function pdfText(bytes: Uint8Array): Promise<string[]> {
 }
 
 export const pageSize = async (bytes: Uint8Array) => (await PDFDocument.load(bytes)).getPage(0).getSize()
+
+/**
+ * Three sections: a portrait A4 cover with no header, a landscape section whose page numbers start again at 1, and
+ * a portrait one that carries on. Headers name the report; footers number the pages "Page n of N".
+ */
+export async function sectionedDocx(): Promise<Uint8Array> {
+  const header = new Header({
+    children: [new Paragraph({ tabStops: [{ type: TabStopType.CENTER, position: 4500 }, { type: TabStopType.RIGHT, position: 9000 }], children: [new TextRun('Acme Ltd'), new TextRun({ children: [new Tab(), 'Annual report', new Tab(), 'गोपनीय'] })] })],
+  })
+  const footer = new Footer({
+    children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: ['Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES] })] })],
+  })
+  const doc = new Document({
+    sections: [
+      {
+        properties: { titlePage: true, page: { size: { width: 11906, height: 16838 } } },
+        headers: { default: header, first: new Header({ children: [] }) },
+        footers: { default: footer, first: new Footer({ children: [] }) },
+        children: [new Paragraph('Cover page.')],
+      },
+      {
+        properties: { type: SectionType.NEXT_PAGE, page: { size: { width: 11906, height: 16838, orientation: PageOrientation.LANDSCAPE }, pageNumbers: { start: 1 } } },
+        headers: { default: header },
+        footers: { default: footer },
+        children: [new Paragraph('A wide table page.'), new Paragraph({ children: [new PageBreak()] }), new Paragraph('Still wide.')],
+      },
+      {
+        properties: { type: SectionType.NEXT_PAGE, page: { size: { width: 11906, height: 16838 } } },
+        headers: { default: header },
+        footers: { default: footer },
+        children: [new Paragraph('Back to portrait.')],
+      },
+    ],
+  })
+  return new Uint8Array(await Packer.toBuffer(doc))
+}

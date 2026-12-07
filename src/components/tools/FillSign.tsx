@@ -3,7 +3,6 @@ import { Check, ChevronLeft, ChevronRight, Copy, LoaderCircle, Minus, PenLine, P
 import { clamp01, type Mark, type MarkImage } from '../../lib/marks'
 import { placeImage } from '../../lib/paper'
 import { pageFields, pdfPageSize, renderLarge, type FormField } from '../../lib/pdf'
-import { unsupportedCharacters } from '../../lib/stampText'
 import { newId, useStore, type Page } from '../../lib/store'
 import { Button } from '../ui'
 import { SignatureMaker } from './SignatureMaker'
@@ -348,9 +347,7 @@ export default function FillSign() {
                   onKeyDown={(e) => nudge(e, m)}
                   onFocus={() => setSelected(m.id)}
                   onEdit={() => setEditing(m.id)}
-                  onText={(text) => {
-                    const bad = unsupportedCharacters(text.replace(/\n/g, ''))
-                    if (bad.length) return setProblem(`Cornerfold can’t write ${bad.slice(0, 6).join(' ')} on pages yet. Text can use Latin letters, numbers and common symbols for now.`), false
+                  onText={() => {
                     setProblem(null)
                     return true
                   }}
@@ -461,8 +458,6 @@ function FieldInput({ field: f, sourceId, heightPx, onProblem }: { field: FormFi
       value={String(value)}
       onChange={(e: { currentTarget: { value: string } }) => {
         const text = e.currentTarget.value
-        const bad = unsupportedCharacters(text.replace(/\n/g, ''))
-        if (bad.length) return onProblem(`Cornerfold can’t write ${bad.slice(0, 6).join(' ')} in forms yet. Answers can use Latin letters, numbers and common symbols for now.`)
         onProblem(null)
         setField(sourceId, f.name, text)
       }}

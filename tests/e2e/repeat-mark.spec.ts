@@ -33,10 +33,12 @@ test('a box put on every other page covers the same place on each, and what it c
 
   const out = (await app.exportPdf()).bytes
   const text = await seenText(out)
-  // Pages 1 and 3 had text; both are pictures now, with nothing left to select.
-  expect(text[0].items).toHaveLength(0)
-  expect(text[2].items).toHaveLength(0)
-  expect(text.flatMap((p) => p.items.map((i) => i.str)).join(' ')).not.toContain('Page 3, line 1')
+  // Pages 1 and 3 had text; both are pictures now. The covered lines are gone; lines well below the box stay searchable.
+  for (const n of [0, 2]) {
+    const seen = text[n].items.map((i) => i.str).join(' ')
+    expect(seen).not.toMatch(/line [12]:/)
+    expect(seen).toContain('line 10:')
+  }
   for (const n of [1, 2, 3, 4]) {
     const [covered, below] = await inkAt(out, [[0.3, 0.08], [0.3, 0.2]], n)
     expect(covered, `box on page ${n}`).toBe(true)
@@ -62,8 +64,7 @@ test('typed pages get the box, and adding it again to the same pages adds nothin
   await editor(page).getByRole('button', { name: 'Done' }).click()
 
   const text = await seenText((await app.exportPdf()).bytes)
-  expect(text[2].items).toHaveLength(0)
-  expect(text[0].items).toHaveLength(0)
+  for (const n of [0, 2]) expect(text[n].items.map((i) => i.str).join(' ')).not.toMatch(/line [12]:/)
   expect(text[1].items).toHaveLength(0) // blank to begin with
 })
 

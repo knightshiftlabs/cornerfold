@@ -4,6 +4,7 @@ import type { DocDetails } from './details'
 import { arrayMove } from '@dnd-kit/sortable'
 import { DEFAULT_PAPER, type Paper } from './paper'
 import type { FieldValue, Mark, MarkImage } from './marks'
+import type { PlacedWord } from './ocrLayer'
 
 /** One page on the desk. `rotation` is cumulative degrees so animations never spin backwards. */
 export interface Page {
@@ -15,8 +16,7 @@ export interface Page {
   marks?: Mark[]
 }
 
-/** A file the user added. Bytes live only in memory, in this tab. */
-export interface Source {
+/** A file the user added. Bytes live only in memory, in this tab. */export interface Source {
   id: string
   name: string
   kind: 'pdf' | 'image'
@@ -27,6 +27,8 @@ export interface Source {
   height?: number
   /** A picture that stands for a whole page (a redacted page): the page is exactly this size in points, whatever the paper setting. */
   pointSize?: [number, number]
+  /** Words written over such a picture as invisible text, so a redacted page stays searchable where nothing was covered. */
+  words?: PlacedWord[]
 }
 
 /** The tools that open a panel of their own. */

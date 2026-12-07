@@ -13,6 +13,7 @@ class FakeWorker {
 vi.mock('../src/lib/pdf', () => ({
   pdfPageSize: async () => [595, 842],
   renderRedacted: async () => ({ bytes: new Uint8Array([9]), width: 100, height: 100 }),
+  clearWords: async () => [],
 }))
 
 let runJob: typeof import('../src/lib/engine').runJob

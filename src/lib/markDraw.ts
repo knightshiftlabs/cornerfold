@@ -3,10 +3,12 @@
 import { StandardFonts, degrees, rgb, type PDFDocument, type PDFFont, type PDFImage, type PDFPage } from '@cantoo/pdf-lib'
 import { ASCENT, LINE_HEIGHT, type Mark, type MarkImage } from './marks'
 import { seenSize, toPageSpace, turnOf } from './stampText'
+import { drawDeviceText, needsDevice } from './scriptText'
 
 const INK = rgb(0.05, 0.1, 0.25) // a dark blue-black, like a pen
 
 export interface MarkContext {
+  doc: PDFDocument
   font: PDFFont
   image: (id: string) => Promise<PDFImage>
 }
@@ -16,6 +18,7 @@ export function markContext(doc: PDFDocument, images: Map<string, MarkImage>): M
   let font!: PDFFont
   const embedded = new Map<string, Promise<PDFImage>>()
   return {
+    doc,
     ready: doc.embedFont(StandardFonts.Helvetica).then((f) => void (font = f)),
     get font() {
       return font
@@ -43,11 +46,13 @@ export async function drawMarks(page: PDFPage, marks: Mark[], ctx: MarkContext) 
     // means that step was skipped, and drawing a black box over text that is still in the file would hide nothing.
     if (m.kind === 'redact') throw new Error('A redaction was not applied, so nothing was exported. Please try again.')
     if (m.kind === 'text') {
-      m.text.split('\n').forEach((line, i) => {
-        if (!line) return
+      for (const [i, line] of m.text.split('\n').entries()) {
+        if (!line) continue
         const p = at(m.x, m.y + ((ASCENT + i * LINE_HEIGHT) * m.size) / h)
-        page.drawText(line, { x: p.x, y: p.y, size: m.size, font: ctx.font, color: INK, rotate: degrees(turn) })
-      })
+        // Letters the standard font lacks (Hindi, Chinese, Arabic…) are drawn with the device's own fonts.
+        if (needsDevice(line, ctx.font)) await drawDeviceText(ctx.doc, page, line, { size: m.size, color: [INK.red, INK.green, INK.blue] }, { ...p, rotate: turn })
+        else page.drawText(line, { x: p.x, y: p.y, size: m.size, font: ctx.font, color: INK, rotate: degrees(turn) })
+      }
     } else if (m.kind === 'image') {
       const p = at(m.x, m.y + m.h) // the picture's bottom left corner, as seen
       page.drawImage(await ctx.image(m.imageId), { x: p.x, y: p.y, width: m.w * w, height: m.h * h, rotate: degrees(turn) })

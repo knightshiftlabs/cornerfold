@@ -131,11 +131,19 @@ test('a tick and a cross go where the page is clicked', async ({ page, app }) =>
   expect(await inkAt((await app.exportPdf()).bytes, [[0.3, 0.6], [0.7, 0.6], [0.5, 0.6]])).toEqual([true, true, false])
 })
 
-test('characters the PDF font can’t draw are refused with a clear message, in text and in fields', async ({ page, app }) => {
+test('answers and text in any script: kept as text, drawn with the device’s fonts', async ({ page, app }) => {
   await openOn(app, 'form.pdf')
-  await editor(page).getByLabel('name', { exact: true }).fill('गोपनीय')
-  await expect(editor(page).getByRole('alert')).toContainText('can’t write')
-  await expect(editor(page).getByLabel('name', { exact: true })).toHaveValue('')
+  await editor(page).getByLabel('name', { exact: true }).fill('प्रिया 张伟')
+  await expect(editor(page).getByRole('alert')).toHaveCount(0)
+  await editor(page).getByRole('button', { name: 'Text' }).click()
+  await clickPage(page, 0.3, 0.8)
+  await expect(editor(page).getByLabel('Text to add')).toBeFocused()
+  await page.keyboard.type('مرحبا')
+  await page.keyboard.press('Escape')
+  await done(page)
+  const out = (await app.exportPdf()).bytes
+  expect((await load(out)).getForm().getTextField('applicant.name').getText()).toBe('प्रिया 张伟')
+  expect((await seenText(out))[0].items.map((i) => i.str)).toContain('مرحبا')
 })
 
 test('Undo takes back a placed mark', async ({ page, app }) => {
