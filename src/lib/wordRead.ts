@@ -4,6 +4,7 @@
 // when a Word file is added, so the start of the app does not carry it.
 
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
+import { LABEL_MARK, readLists, readStyleNumbering, writeLabels } from './wordNumbering'
 import JSZip from 'jszip'
 import mammoth from 'mammoth'
 
@@ -25,6 +26,14 @@ export type Block =
   | { kind: 'break' }
   /** Where a new section of the document starts: its page size, margins, headers and footers (Setup.sections). */
   | { kind: 'section'; index: number }
+  /** Where the document breaks to the next column. */
+  | { kind: 'column' }
+  /** A text box's contents, drawn in a frame `width` points wide (0: as wide as the text). */
+  | { kind: 'box'; width: number; blocks: Block[] }
+
+/** Where a text box starts and ends, while reading; folded into a 'box' block (see fold). */
+type BoxEdge = { kind: 'boxStart'; width: number } | { kind: 'boxEnd' }
+type Read = Block | BoxEdge
 
 const SKIP_TAGS = new Set(['script', 'style'])
 const INLINE: Record<string, Partial<Span>> = {
@@ -52,7 +61,27 @@ export function htmlToBlocks(html: string, sizes: readonly ([number, number] | n
   } finally {
     shownSizes = []
   }
-  return out
+  return fold(out)
+}
+
+/** Gathers what sits between a text box's start and end into one 'box' block (boxes can hold boxes). */
+function fold(blocks: Read[]): Block[] {
+  const stack: { width: number; blocks: Block[] }[] = [{ width: 0, blocks: [] }]
+  for (const b of blocks) {
+    if (b.kind === 'boxStart') stack.push({ width: b.width, blocks: [] })
+    else if (b.kind === 'boxEnd') {
+      if (stack.length > 1) {
+        const box = stack.pop()!
+        if (box.blocks.length) stack[stack.length - 1].blocks.push({ kind: 'box', width: box.width, blocks: box.blocks })
+      }
+    } else stack[stack.length - 1].blocks.push(b)
+  }
+  // A box left open (its end lost) keeps its text.
+  while (stack.length > 1) {
+    const box = stack.pop()!
+    if (box.blocks.length) stack[stack.length - 1].blocks.push({ kind: 'box', width: box.width, blocks: box.blocks })
+  }
+  return stack[0].blocks
 }
 
 function walkBlocks(parent: El, level: number, out: Block[]) {
@@ -98,11 +127,48 @@ function walkBlocks(parent: El, level: number, out: Block[]) {
 /** A paragraph's text, with any pictures or page breaks in it after it. */
 function paragraph(node: El, level: number, out: Block[], heading?: number, marker?: string) {
   const pictures: Block[] = []
-  const spans = inline(node, {}, pictures)
-  const section = SECTION_MARK.exec(spans.map((s) => s.text).join(''))
+  let spans = inline(node, {}, pictures)
+  const all = spans.map((s) => s.text).join('')
+  const section = SECTION_MARK.exec(all)
   if (section) return void out.push({ kind: 'section', index: Number(section[1]) })
-  if (spans.some((s) => s.text.trim()) || marker) out.push({ kind: 'para', spans, level, heading, marker })
+  const box = BOX_START.exec(all)
+  if (box) return void (out as Read[]).push({ kind: 'boxStart', width: Number(box[1]) })
+  if (all === BOX_END) return void (out as Read[]).push({ kind: 'boxEnd' })
+  // The label Word shows for a numbered paragraph (see prepare): the list's marker, or, for a paragraph numbered
+  // outside a list (often a heading, "2.1 Scope"), the start of its text.
+  const label = new RegExp(`^${LABEL_MARK}([^${LABEL_MARK}]*)${LABEL_MARK}`).exec(all)
+  if (label) {
+    spans = cut(spans, label[0].length)
+    if (marker !== undefined) marker = label[1]
+    else if (label[1].trim()) spans = [{ ...spans[0], text: `${label[1]} ` }, ...spans]
+  }
+  // Column breaks split the paragraph where they are.
+  const parts: Span[][] = [[]]
+  for (const sp of spans)
+    sp.text.split(COLUMN_MARK).forEach((text, i) => {
+      if (i > 0) parts.push([])
+      if (text) parts[parts.length - 1].push({ ...sp, text })
+    })
+  parts.forEach((part, i) => {
+    if (i > 0) out.push({ kind: 'column' })
+    const m = i === 0 ? marker : undefined
+    if (part.some((x) => x.text.trim()) || m !== undefined) out.push({ kind: 'para', spans: part, level, heading, marker: m })
+  })
   out.push(...pictures)
+}
+
+/** The spans without their first `n` characters. */
+function cut(spans: Span[], n: number): Span[] {
+  const out: Span[] = []
+  for (const s of spans) {
+    if (n >= s.text.length) {
+      n -= s.text.length
+      continue
+    }
+    out.push(n ? { ...s, text: s.text.slice(n) } : s)
+    n = 0
+  }
+  return out
 }
 
 function inline(node: El, style: Partial<Span>, pictures: Block[]): Span[] {
@@ -149,6 +215,7 @@ function table(node: El, out: Block[]) {
           if (cell.nodeType !== 1 || !['td', 'th'].includes(tag(cell))) continue
           const blocks: Block[] = []
           walkBlocks(cell, 0, blocks)
+          blocks.splice(0, blocks.length, ...fold(blocks))
           if (tag(cell) === 'th') for (const b of blocks) if (b.kind === 'para') b.spans = b.spans.map((s) => ({ ...s, bold: true }))
           row.push({ span: Math.max(1, Number(cell.getAttribute('colspan')) || 1), blocks })
         }
@@ -191,6 +258,7 @@ export async function readPictureSizes(zip: JSZip): Promise<([number, number] | 
       sizes.push(w > 0 && h > 0 ? [w, h] : null)
       return
     }
+    if (name === 'mc:Choice') return // mammoth reads the fallback of such alternatives, so only it counts
     if (name === 'v:shape' && e.getElementsByTagName('v:imagedata').length) {
       const style = e.getAttribute('style') ?? ''
       const get = (k: string) => {
@@ -241,6 +309,8 @@ export interface Section {
   restart?: number
   /** The first page has its own header and footer (often none). */
   titlePage: boolean
+  /** Columns of text: each one's width and the gap after it, in points. One column fills the page between margins. */
+  columns: { width: number; gap: number }[]
   headers: Edges
   footers: Edges
 }
@@ -265,6 +335,70 @@ const attr = (e: Element | null | undefined, name: string) => e?.getAttribute(`w
 /** The first child element with this name (not any deeper one, as getElementsByTagName finds). */
 const child = (e: Element | null | undefined, name: string) => (e ? (Array.from(e.childNodes).find((c) => c.nodeName === name) as Element | undefined) : undefined)
 const xml = (text: string) => new DOMParser({ errorHandler: () => {} }).parseFromString(text, 'text/xml') as unknown as Document
+
+/** Brackets the text of a text box, moved into the document's text: \uE003box:width\uE003 … \uE003/box\uE003. */
+const BOX_MARK = '\uE003'
+const BOX_START = /^\uE003box:([\d.]+)\uE003$/
+const BOX_END = '\uE003/box\uE003'
+
+/**
+ * Text boxes float over the page in Word, placed by rules this layout doesn't follow. Their text is moved into the
+ * document's own text just after the paragraph they are attached to, between marker paragraphs giving the box's
+ * width, so it comes out once, in a frame, near where it was. (mammoth on its own reads some text boxes as plain
+ * paragraphs and drops those saved without an older-style copy.)
+ */
+function moveTextBoxes(doc: Document, lastAfter: Map<Node, Node>) {
+  const done = new Set<Node>()
+  let moved = 0
+  for (const content of Array.from(doc.getElementsByTagName('w:txbxContent'))) {
+    // A box inside another box moves with it.
+    let up: Node | null = content.parentNode
+    let nested = false
+    let shape: Element | null = null
+    let anchor: Element | null = null
+    for (; up; up = up.parentNode) {
+      const n = up.nodeName
+      if (n === 'w:txbxContent') nested = true
+      if (!anchor && (n === 'mc:AlternateContent' || n === 'w:drawing' || n === 'w:pict')) shape = up as Element
+      if (n === 'mc:AlternateContent') shape = up as Element
+      if (n === 'w:p' && shape) {
+        anchor = up as Element
+        break
+      }
+    }
+    if (nested || !shape || !anchor || done.has(shape)) continue
+    done.add(shape)
+    const extent = shape.getElementsByTagName('wp:extent')[0]
+    let width = Number(extent?.getAttribute('cx')) / EMU_PER_POINT
+    if (!(width > 0)) {
+      const style = (shape.getElementsByTagName('v:shape')[0] ?? shape.getElementsByTagName('v:rect')[0])?.getAttribute('style') ?? ''
+      const m = /(?:^|;)\s*width\s*:\s*([\d.]+)(pt|in|px|cm|mm)?/.exec(style)
+      width = m ? Number(m[1]) * ({ pt: 1, in: 72, px: 0.75, cm: 72 / 2.54, mm: 72 / 25.4 }[m[2] ?? 'pt'] ?? 1) : 0
+    }
+    const marker = (text: string) => {
+      const p = doc.createElementNS(W, 'w:p')
+      const r = doc.createElementNS(W, 'w:r')
+      const t = doc.createElementNS(W, 'w:t')
+      t.appendChild(doc.createTextNode(text))
+      r.appendChild(t)
+      p.appendChild(r)
+      return p
+    }
+    const nodes = [marker(`${BOX_MARK}box:${width > 0 ? width.toFixed(1) : '0'}${BOX_MARK}`), ...(Array.from(content.childNodes).filter((c) => c.nodeName === 'w:p' || c.nodeName === 'w:tbl') as Element[]), marker(BOX_END)]
+    let after: Node = lastAfter.get(anchor) ?? anchor
+    for (const node of nodes) {
+      anchor.parentNode!.insertBefore(node, after.nextSibling)
+      after = node
+    }
+    lastAfter.set(anchor, after)
+    shape.parentNode!.removeChild(shape)
+    moved++
+  }
+  return moved
+}
+
+/** Written where a column break was: the layout moves to the next column there. */
+const COLUMN_MARK = '\uE002'
 
 /** A paragraph written where each new section starts, which mammoth passes through as text (see readWord). */
 const SECTION_MARK = /^cornerfold-section-(\d+)$/
@@ -347,14 +481,28 @@ async function readSections(zip: JSZip, doc: Document): Promise<Section[]> {
       }
     }
     const titlePg = child(sp, 'w:titlePg')
+    const margins = { top: m('top', 72), right: m('right', 72), bottom: m('bottom', 72), left: m('left', 72) }
+    const body = size[0] - margins.left - margins.right
+    const cols = child(sp, 'w:cols')
+    const count = Math.min(Math.max(Math.round(Number(attr(cols, 'num') ?? 1)) || 1, 1), 6)
+    const gap = Math.min(twips(attr(cols, 'space'), 36), body / 4)
+    let columns = Array.from({ length: count }, (_, i) => ({ width: (body - gap * (count - 1)) / count, gap: i < count - 1 ? gap : 0 }))
+    const own = Array.from(cols?.childNodes ?? []).filter((c) => c.nodeName === 'w:col') as Element[]
+    if (count > 1 && attr(cols, 'equalWidth') === '0' && own.length === count) {
+      const given = own.map((c, i) => ({ width: twips(attr(c, 'w'), 0), gap: i < count - 1 ? twips(attr(c, 'space'), gap) : 0 }))
+      const total = given.reduce((t, c) => t + c.width + c.gap, 0)
+      // As given, scaled to the page if they don't quite fit it.
+      if (given.every((c) => c.width > 18) && total > 0) columns = given.map((c) => ({ width: (c.width * body) / total, gap: (c.gap * body) / total }))
+    }
     const section: Section = {
       size,
-      margins: { top: m('top', 72), right: m('right', 72), bottom: m('bottom', 72), left: m('left', 72) },
+      margins,
       header: m('header', 36),
       footer: m('footer', 36),
       start: type === 'continuous' ? 'continuous' : type === 'evenPage' ? 'even' : type === 'oddPage' ? 'odd' : 'page',
       restart: Number.isInteger(restart) && restart >= 0 ? restart : undefined,
       titlePage: !!titlePg && attr(titlePg, 'val') !== '0' && attr(titlePg, 'val') !== 'false',
+      columns: columns.length > 1 ? columns : [],
       headers,
       footers,
     }
@@ -402,24 +550,41 @@ export async function readSetup(zip: JSZip): Promise<Setup> {
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 
 /**
- * The document with a marker paragraph after each paragraph that ends a section, so the layout knows where the
- * page size, margins, headers and footers change. Unchanged (and not rewritten) when there is only one section.
+ * The document made ready for mammoth, with what it would otherwise lose written in as text between private marks:
+ * each numbered paragraph's label as Word shows it (wordNumbering.ts), a mark for each column break, and a marker
+ * paragraph after each paragraph that ends a section, so the layout knows where the page size, margins, columns,
+ * headers and footers change. Returned unchanged (and not rewritten) when there is nothing to add.
  */
-async function markSections(zip: JSZip, bytes: ArrayBuffer): Promise<ArrayBuffer> {
+async function prepare(zip: JSZip, bytes: ArrayBuffer): Promise<ArrayBuffer> {
   const text = await zip.file('word/document.xml')!.async('string')
   const doc = xml(text)
+  // What was moved after each paragraph, so a section's end goes after its text boxes too.
+  const after = new Map<Node, Node>()
+  let changed = moveTextBoxes(doc, after)
+  const numbering = await zip.file('word/numbering.xml')?.async('string')
+  if (numbering) {
+    const styles = await zip.file('word/styles.xml')?.async('string')
+    changed += writeLabels(doc, readLists(xml(numbering)), readStyleNumbering(styles ? xml(styles) : null))
+  }
+  for (const br of Array.from(doc.getElementsByTagName('w:br')).filter((b) => attr(b, 'type') === 'column')) {
+    const t = doc.createElementNS(W, 'w:t')
+    t.appendChild(doc.createTextNode(COLUMN_MARK))
+    br.parentNode!.replaceChild(t, br)
+    changed++
+  }
   const ends = Array.from(doc.getElementsByTagName('w:sectPr')).filter((s) => s.parentNode?.nodeName === 'w:pPr')
-  if (!ends.length) return bytes
   ends.forEach((sp, i) => {
     const p = sp.parentNode!.parentNode as Element
     const mark = doc.createElementNS(W, 'w:p')
     const r = doc.createElementNS(W, 'w:r')
     const t = doc.createElementNS(W, 'w:t')
-    t.appendChild(doc.createTextNode(`cornerfold-section-${i + 1}`))
+    t.appendChild(doc.createTextNode(`\uE000cornerfold-section-${i + 1}\uE000`))
     r.appendChild(t)
     mark.appendChild(r)
-    p.parentNode!.insertBefore(mark, p.nextSibling)
+    p.parentNode!.insertBefore(mark, (after.get(p) ?? p).nextSibling)
+    changed++
   })
+  if (!changed) return bytes
   zip.file('word/document.xml', new XMLSerializer().serializeToString(doc as never))
   return zip.generateAsync({ type: 'arraybuffer' })
 }
@@ -444,8 +609,10 @@ export async function readWord(bytes: Uint8Array): Promise<{ blocks: Block[]; se
     throw new NotWordError()
   }
   if (!zip.file('word/document.xml')) throw new NotWordError()
-  const [setup, sizes] = await Promise.all([readSetup(zip), readPictureSizes(zip)])
-  const copy = await markSections(zip, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
+  const setup = await readSetup(zip)
+  const copy = await prepare(zip, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
+  // From the document as mammoth will read it, with text boxes moved into the text.
+  const sizes = await readPictureSizes(zip)
   // Each picture is numbered in its alt text as mammoth meets it, in document order, to match it to its size.
   let seen = 0
   const convertImage = mammoth.images.imgElement(async (image) => ({ src: `data:${image.contentType};base64,${await image.read('base64')}`, alt: String(seen++) }))
