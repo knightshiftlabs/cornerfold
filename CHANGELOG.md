@@ -8,6 +8,13 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.23.0] - 2026-12-07
+
+### Added
+- Word lists come out numbered the way Word numbers them: outline numbers such as "1.2.3", letters ("(a)"), Roman numerals ("iv)"), lists that start at a given number or carry on after other text, and headings numbered through their style ("2.1 Scope"). Bullets keep their own shapes (▪, ➢, ✓, ◦) instead of all becoming dots and dashes. Before, every numbered item read "1.", "2.", "3." whatever the document said.
+- Word documents in columns keep them: text fills the first column, then the next, then a new page, at the widths and gaps the document gives, and column breaks are followed. A one-column title above a two-column body stays that way on the same page. Before, columns came out as one wide column.
+- Word text boxes come out once, as a framed block of their width just after the paragraph they belong to, including boxes saved only the newer way, which used to be lost. They are not placed at their exact spot on the page, and text doesn't flow around them.
+
 ## [1.22.0] - 2026-12-07
 
 ### Added
