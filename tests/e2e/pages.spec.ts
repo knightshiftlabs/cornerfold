@@ -3,6 +3,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { test, expect } from './fixtures'
 import { CHOICES } from '../../src/lib/prefs'
+import { visit } from './visit'
 
 const PAGES = [
   ['About', '/about.html'],
@@ -18,7 +19,7 @@ const html = (page: import('@playwright/test').Page) => page.locator('html')
 test.describe('the site pages', () => {
   for (const [name, path] of PAGES) {
     test(`${name}: the bar, the current page marked, and the way back to the tools`, async ({ page }) => {
-      await page.goto(path)
+      await visit(page, path)
       const bar = page.getByRole('banner')
       await expect(bar.getByRole('link', { name: 'Cornerfold', exact: true })).toBeVisible()
       await expect(bar.getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
@@ -27,15 +28,15 @@ test.describe('the site pages', () => {
     })
 
     test(`${name}: sets its text in the same font as the app`, async ({ page }) => {
-      await page.goto('/')
+      await visit(page, '/')
       const app = await page.evaluate(() => getComputedStyle(document.body).fontFamily)
-      await page.goto(path)
+      await visit(page, path)
       expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toBe(app)
     })
 
     test(`${name}: fits a phone without sideways scrolling`, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 700 })
-      await page.goto(path)
+      await visit(page, path)
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
     })
   }
@@ -43,7 +44,7 @@ test.describe('the site pages', () => {
   test('the look chosen in the app is the look of the other pages, at once', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
     await look(page, { theme: 'midnight', accent: 'coral', desk: 'slate' })
-    await page.goto('/privacy.html')
+    await visit(page, '/privacy.html')
     await expect(html(page)).toHaveAttribute('data-theme', 'midnight')
     await expect(html(page)).toHaveAttribute('data-accent', 'coral')
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
@@ -57,19 +58,19 @@ test.describe('the site pages', () => {
 
   test('with nothing chosen, the pages are Night, whatever the device says', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
-    await page.goto('/about.html')
+    await visit(page, '/about.html')
     await expect(html(page)).toHaveAttribute('data-theme', 'dark')
   })
 
   test('with Auto chosen, the pages follow the device, dark or light', async ({ page }) => {
     await look(page, { theme: 'auto' })
     await page.emulateMedia({ colorScheme: 'dark' })
-    await page.goto('/about.html')
+    await visit(page, '/about.html')
     // If this browser's own emulation does not report dark, there is nothing for the page to follow: skip, do not fail.
     test.skip(!(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)), 'this browser did not apply the dark colour scheme that was asked for')
     await expect(html(page)).toHaveAttribute('data-theme', 'dark')
     await page.emulateMedia({ colorScheme: 'light' })
-    await page.goto('/about.html')
+    await visit(page, '/about.html')
     await expect(html(page)).toHaveAttribute('data-theme', 'light')
   })
 
@@ -79,12 +80,12 @@ test.describe('the site pages', () => {
       expect(res.status(), f).toBe(200)
       expect(res.headers()['content-type'], f).toContain('font/woff2')
     }
-    await page.goto('/about.html')
+    await visit(page, '/about.html')
     expect(await page.evaluate(() => [...document.fonts].map((f) => f.family.replace(/"/g, '')))).toEqual(['Funnel Sans', 'Funnel Sans', 'Hubot Sans', 'Hubot Sans'])
   })
 
   test('the bar leads to the other pages', async ({ page }) => {
-    await page.goto('/about.html')
+    await visit(page, '/about.html')
     await page.getByRole('banner').getByRole('link', { name: 'Privacy' }).click()
     await expect(page).toHaveURL(/\/privacy$|\/privacy\.html$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible()
@@ -106,7 +107,7 @@ test.describe('contrast on the site pages', () => {
   for (const [path, saved] of matrix) {
     test(`${path} is readable with ${JSON.stringify(saved)}`, async ({ page }) => {
       await look(page, saved)
-      await page.goto(path)
+      await visit(page, path)
       const result = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze()
       expect(result.violations.map((v) => v.nodes.map((n) => `${n.target} ${n.failureSummary?.split('\n')[1] ?? ''}`)).flat()).toEqual([])
     })
@@ -115,7 +116,7 @@ test.describe('contrast on the site pages', () => {
 
 test.describe('the Support page', () => {
   test('says Cornerfold is free, links to both support pages as plain links, and is reached from every footer', async ({ page }) => {
-    await page.goto('/')
+    await visit(page, '/')
     await page.locator('footer').getByRole('link', { name: 'Support', exact: true }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Support Cornerfold' })).toBeVisible()
     await expect(page.getByText('Every feature works without payment, a trial, an account, usage limits or watermarks.')).toBeVisible()
@@ -125,14 +126,14 @@ test.describe('the Support page', () => {
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
     }
     for (const path of ['/about.html', '/privacy.html', '/terms.html', '/verify.html', '/built.html', '/changes.html']) {
-      await page.goto(path)
+      await visit(page, path)
       await expect(page.locator('main footer').getByRole('link', { name: 'Support', exact: true }), path).toHaveAttribute('href', '/support.html')
     }
   })
 
   test('fits a phone, and passes the accessibility checks', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 })
-    await page.goto('/support.html')
+    await visit(page, '/support.html')
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
     const { violations } = await new AxeBuilder({ page }).analyze()
     expect(violations.map((v) => v.id)).toEqual([])

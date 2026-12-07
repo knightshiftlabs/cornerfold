@@ -77,8 +77,8 @@ detection, size parsing, editing and undo, and the interface in a simulated brow
 
 **Release criteria:** no release unless `npm test` passes and the production build succeeds. This is
 enforced: `npm version patch`, `minor` or `major` runs both first and stops, with no version bump and
-no tag, if either fails. Every bug fix gets a regression test. Releases that touch
-file handling also get a run through the torture-test pack's manual checklist.
+no tag, if either fails. Every bug fix gets a regression test. Every run also opens, edits and checks
+22 real-world PDFs from qpdf's test suite (`tests/realFiles.test.ts`, see `tests/fixtures/real/README.md`).
 
 ## Versioning and releases
 
@@ -105,13 +105,13 @@ Any change to the privacy policy or terms gets its own changelog line. The "Last
 
 ## Roadmap
 
-See `CHANGELOG.md` for everything that has shipped (merge, split, reorder, rotate, images to PDF, Word files to PDF, reading text in scans (OCR), compression with size targets, installable offline app, opening and adding passwords, find and redact, putting one mark or redaction on many pages, page tools, page numbers (including Bates numbers) and watermarks, document details, trimming and resizing pages, saving the pictures stored in pages, saving as images or text, comparing two PDFs).
+See `CHANGELOG.md` for everything that has shipped.
 
-Next: running the real-browser tests automatically, then fill and sign.
+Next: a few small tools that need no server, such as a command search (⌘K), repairing damaged PDFs, saving as Markdown, shapes in Fill and sign, and turning phone photos of pages into a PDF.
 
-Later: reading text from scans (OCR) and watermarks in more scripts such as Hindi (needs embedded fonts).
+Later, if they can be done well on the device: creating form fields, Excel and HTML files to PDF, and balancing the last column of Word sections.
 
-Not planned: anything that needs a server to process files, such as converting Word documents. It would break the core promise that files never leave the device.
+Not planned: anything that needs a server to process files, such as AI summaries or translation. It would break the core promise that files never leave the device.
 
 ## Known limits
 

@@ -18,7 +18,11 @@ async function openSite(page: import('@playwright/test').Page) {
   await page.evaluate(() => ((window as unknown as { __old: boolean }).__old = true))
   const deploy = async () => {
     appendFileSync(join(dir, 'sw.js'), `\n// deployed ${Date.now()}\n`)
-    await page.evaluate(async () => void (await (await navigator.serviceWorker.getRegistration())!.update()))
+    // The new version can take over and reload the page before this call returns (Firefox is that quick), which
+    // takes this call's page away with it: that is the outcome the tests then look for, not a failure.
+    await page.evaluate(async () => void (await (await navigator.serviceWorker.getRegistration())!.update())).catch((e) => {
+      if (!/Execution context was destroyed|navigation/i.test(String(e))) throw e
+    })
   }
   // A page that is in the middle of reloading cannot be asked anything, which also means it is no longer the old one.
   const stillOld = () => page.evaluate(() => (window as unknown as { __old?: boolean }).__old === true).catch(() => false)
