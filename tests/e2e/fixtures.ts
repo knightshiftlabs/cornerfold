@@ -4,6 +4,7 @@ import { badRequest, isBrowserNoise, isTesseractNote } from './guard'
 import { test as base, expect, type Page } from '@playwright/test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { visit } from './visit'
 
 /** Every address the built site can answer: its files, and its pages with or without the .html. */
 const builtPaths = (() => {
@@ -31,7 +32,7 @@ export class App {
 
   async open() {
     // Not waiting for the "load" event, which WebKit on Linux sometimes never fires; the button below is what counts.
-    await this.page.goto('/', { waitUntil: 'domcontentloaded' })
+    await visit(this.page, '/')
     await expect(this.page.getByRole('button', { name: 'Choose files' }).first()).toBeVisible()
   }
 

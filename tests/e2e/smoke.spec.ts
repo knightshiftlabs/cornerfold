@@ -1,8 +1,9 @@
 // The site as served: the security headers really arrive, and every page loads under them.
 import { test, expect } from './fixtures'
+import { visit } from './visit'
 
 test('the app opens under the real security headers', async ({ page, app }) => {
-  const response = await page.goto('/')
+  const response = await visit(page, '/')
   const headers = response!.headers()
   expect(headers['content-security-policy']).toContain("default-src 'none'")
   expect(headers['content-security-policy']).toContain("connect-src 'self'")
@@ -15,7 +16,7 @@ test('the app opens under the real security headers', async ({ page, app }) => {
 
 for (const path of ['/privacy', '/terms', '/about', '/changes', '/verify', '/built', '/support', '/licenses.txt', '/.well-known/security.txt']) {
   test(`${path} loads`, async ({ page }) => {
-    const response = await page.goto(path)
+    const response = await visit(page, path)
     expect(response!.status()).toBe(200)
     await expect(page.locator('body')).not.toBeEmpty()
   })

@@ -4,6 +4,7 @@
 import { test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { visit } from './visit'
 
 const FILES = join(process.cwd(), 'test-results', 'files')
 const CASES = [
@@ -17,7 +18,7 @@ const CASES = [
 test('probe: browser decoding and Cornerfold, one format at a time', async ({ page, browserName }) => {
   test.skip(!process.env.PROBE, 'a one-off probe; set PROBE=1 to run it')
   const lines: string[] = [`browser: ${browserName}`]
-  await page.goto('/')
+  await visit(page, '/')
   for (const [name, type] of CASES) {
     const base64 = readFileSync(join(FILES, name)).toString('base64')
     const direct = await page.evaluate(
@@ -34,7 +35,7 @@ test('probe: browser decoding and Cornerfold, one format at a time', async ({ pa
     )
     // Then through the app itself, in a fresh page so one file cannot affect the next.
     const fresh = await page.context().newPage()
-    await fresh.goto('/')
+    await visit(fresh, '/')
     const [chooser] = await Promise.all([fresh.waitForEvent('filechooser'), fresh.getByRole('button', { name: /^(Choose files|Add files)$/ }).first().click()])
     await chooser.setFiles(join(FILES, name))
     let app = 'nothing happened within 8s'
