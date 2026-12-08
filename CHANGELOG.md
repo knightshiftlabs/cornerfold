@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.23.1] - 2026-12-08
+
 ### Fixed
 - The preview picture didn't appear when a Cornerfold link was shared on some sites, such as Reddit: the site's rule that nothing of it is loaded from elsewhere covered the picture too. It now makes an exception for that one public picture.
 
