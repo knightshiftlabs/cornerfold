@@ -8,6 +8,9 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Fixed
+- The preview picture didn't appear when a Cornerfold link was shared on some sites, such as Reddit: the site's rule that nothing of it is loaded from elsewhere covered the picture too. It now makes an exception for that one public picture.
+
 ### Changed
 - Every page of the site now has its own description and link preview when shared, and search engines get a sitemap. Without JavaScript, the app's page says what Cornerfold does and links to the rest of the site.
 

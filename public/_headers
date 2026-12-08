@@ -17,6 +17,13 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
+# The picture shown when a link to Cornerfold is shared (WhatsApp, Reddit and the like). Those sites show it on their
+# own pages, which the rule above for every file forbids, so here it is allowed. It is a public picture with nothing
+# private in it.
+/og.png
+  ! Cross-Origin-Resource-Policy
+  Cross-Origin-Resource-Policy: cross-origin
+
 # Pages, not files: "no-transform" stops Cloudflare (or anything else in between) from rewriting them, such as
 # adding its own scripts, which Cloudflare's Web Analytics does when switched on. It also turns off compression,
 # which is why it is only on the pages, small as they are, and not on the scripts and styles. Every page must be

@@ -41,6 +41,14 @@ describe('every page can be found and previewed', () => {
     expect(read('public/robots.txt')).toContain('Sitemap: https://cornerfold.org/sitemap.xml')
   })
 
+  it('the share picture can be shown by the sites a link is shared on; nothing else can be loaded from elsewhere', async () => {
+    const { parseHeaders, headersFor } = await import('./e2e/server.mjs')
+    const rules = parseHeaders(read('public/_headers'))
+    const policy = (p: string) => headersFor(rules, p)['cross-origin-resource-policy']
+    expect(policy('/og.png')).toBe('cross-origin')
+    for (const p of ['/', '/privacy.html', '/icon.svg', '/icon-512.png', '/assets/index.js', '/ocr/x/eng.traineddata.gz']) expect(policy(p), p).toBe('same-origin')
+  })
+
   it('without JavaScript, the app page still says what Cornerfold is and links to the other pages', () => {
     const fallback = /<noscript>([\s\S]*)<\/noscript>/.exec(read('index.html'))![1]
     expect(fallback).toContain('<h1>')

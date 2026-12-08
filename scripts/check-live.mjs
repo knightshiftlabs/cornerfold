@@ -81,7 +81,7 @@ async function check() {
   // 3. The headers we set, exactly. 4. None that send reports elsewhere.
   const rules = parseHeaders(readFileSync(headersFile, 'utf8'))
   const asset = built.find((f) => /assets\/.*\.js$/.test(f))
-  for (const path of ['/', '/privacy', asset && addressOf(asset)].filter(Boolean)) {
+  for (const path of ['/', '/privacy', '/og.png', asset && addressOf(asset)].filter(Boolean)) {
     const live = (await get(path)).headers
     const wrong = Object.entries(headersFor(rules, path)).filter(([name, value]) => live[name] !== value).map(([name]) => `${name}: expected "${headersFor(rules, path)[name]}", got "${live[name] ?? 'nothing'}"`)
     for (const name of removedFor(rules, path)) if (name in live) wrong.push(`${name} should not be sent, got "${live[name]}"`)
