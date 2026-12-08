@@ -8,6 +8,9 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Changed
+- Every page of the site now has its own description and link preview when shared, and search engines get a sitemap. Without JavaScript, the app's page says what Cornerfold does and links to the rest of the site.
+
 ## [1.23.0] - 2026-12-07
 
 ### Added

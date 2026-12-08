@@ -65,6 +65,15 @@ const html = `<!doctype html>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>What’s new: Cornerfold</title>
+<meta name="description" content="Every Cornerfold release, newest first: what changed in each version, and when." />
+<link rel="canonical" href="https://cornerfold.org/changes.html" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Cornerfold" />
+<meta property="og:title" content="What’s new: Cornerfold" />
+<meta property="og:description" content="Every Cornerfold release, newest first: what changed in each version, and when." />
+<meta property="og:url" content="https://cornerfold.org/changes.html" />
+<meta property="og:image" content="https://cornerfold.org/og.png" />
+<meta name="twitter:card" content="summary_large_image" />
 <link rel="icon" href="/icon.svg" type="image/svg+xml" />
 <link rel="stylesheet" href="/look.css" />
 <link rel="stylesheet" href="/pages.css" />

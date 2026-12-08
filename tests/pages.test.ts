@@ -47,7 +47,8 @@ describe('the site pages', () => {
     const html = read('public/support.html')
     expect(html).toContain('<link rel="stylesheet" href="/look.css" />')
     expect(html).not.toMatch(/<style|style=|<script(?![^>]*src="\/theme\.js")/i)
-    const outside = [...html.matchAll(/href="(https?:[^"]+)"/g)].map((m) => m[1])
+    // Its own address (the canonical link) isn't an outside link.
+    const outside = [...html.matchAll(/href="(https?:[^"]+)"/g)].map((m) => m[1]).filter((u) => !u.startsWith('https://cornerfold.org/'))
     expect([...new Set(outside)].sort()).toEqual(['https://buymeacoffee.com/knightshiftlabs', 'https://github.com/knightshiftlabs/cornerfold', 'https://ko-fi.com/knightshiftlabs'])
     // Each outside link opens without telling the other site where it came from.
     for (const m of html.matchAll(/<a href="https?:[^"]+"([^>]*)>/g)) expect(m[1]).toContain('rel="noopener noreferrer"')
