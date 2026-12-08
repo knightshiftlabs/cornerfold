@@ -22,3 +22,12 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # The tests draw with the same canvas package pdf.js uses in Node (pdfjs-dist asks for 0.1.x). A different major
+      # version gives two copies whose drawing objects don't mix, and rendering fails. Move it with pdf.js, not alone.
+      - dependency-name: '@napi-rs/canvas'
+        update-types: ['version-update:semver-major']
+      # jsdom 31 wants that canvas package at 1.x, which clashes with pdf.js the same way. Both can move together
+      # once pdf.js itself moves to it.
+      - dependency-name: 'jsdom'
+        update-types: ['version-update:semver-major']
