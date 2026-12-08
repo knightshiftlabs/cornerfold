@@ -26,3 +26,7 @@ test-results/
 playwright-report/
 coverage/
 .stryker-tmp/
+
+# Saved test output (for example a browser test run redirected to a file on Windows)
+browsers.txt
+*.log
