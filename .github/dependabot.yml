@@ -22,3 +22,8 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # The tests draw with the same canvas package pdf.js uses in Node (pdfjs-dist asks for 0.1.x). A different major
+      # version gives two copies whose drawing objects don't mix, and rendering fails. Move it with pdf.js, not alone.
+      - dependency-name: '@napi-rs/canvas'
+        update-types: ['version-update:semver-major']
