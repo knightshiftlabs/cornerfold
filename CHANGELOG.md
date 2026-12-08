@@ -11,6 +11,7 @@ This file is the source for the public page at /changes.html, which is generated
 ## [1.23.1] - 2026-12-08
 
 ### Fixed
+- The privacy policy no longer gives converting Word documents as an example of something that might one day need a server: Word files are already converted on your device. Nothing it promises has changed.
 - The preview picture didn't appear when a Cornerfold link was shared on some sites, such as Reddit: the site's rule that nothing of it is loaded from elsewhere covered the picture too. It now makes an exception for that one public picture.
 
 ### Changed
