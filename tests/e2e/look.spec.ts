@@ -2,6 +2,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { test, expect } from './fixtures'
 import { CHOICES } from '../../src/lib/prefs'
+import { visit } from './visit'
 
 const KEY = 'cornerfold.look'
 const look = (page: import('@playwright/test').Page, saved: Record<string, unknown>) => page.addInitScript(([k, v]) => localStorage.setItem(k as string, JSON.stringify(v)), [KEY, saved])
@@ -45,7 +46,7 @@ test.describe('theme', () => {
     await look(page, { theme: 'light', accent: 'coral' })
     // Hold the app's own script back: whatever look the page has now comes from public/theme.js alone.
     await page.route(/\/assets\/index-[^/]+\.js$/, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }))
-    await page.goto('/')
+    await visit(page, '/')
     await expect(html(page)).toHaveAttribute('data-theme', 'light')
     await expect(html(page)).toHaveAttribute('data-accent', 'coral')
     expect(await page.evaluate(() => document.querySelector('meta[name="theme-color"]')!.getAttribute('content'))).toBe('#efebe3')
