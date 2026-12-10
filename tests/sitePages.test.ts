@@ -7,7 +7,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 const root = new URL('../', import.meta.url)
 // The release history page is made from CHANGELOG.md when the site is built; make it here if it hasn't been yet.
 if (!existsSync(new URL('public/changes.html', root))) execFileSync('node', ['scripts/changelog.mjs'], { cwd: root })
-const pages = ['index.html', ...readdirSync(new URL('public/', root)).filter((f) => f.endsWith('.html')).map((f) => `public/${f}`)]
+const pages = ['index.html', ...readdirSync(new URL('public/', root)).filter((f) => f.endsWith('.html') && f !== '404.html').map((f) => `public/${f}`)]
 const read = (p: string) => readFileSync(new URL(p, root), 'utf8')
 const meta = (html: string, attr: string, key: string) => new RegExp(`<meta ${attr}="${key}" content="([^"]*)"`).exec(html)?.[1]
 const address = (p: string) => `https://cornerfold.org/${p === 'index.html' ? '' : p.replace('public/', '')}`

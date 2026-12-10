@@ -108,6 +108,8 @@ export default defineConfig({
         ],
         // pdf.js worker is ~1 MB; cache it so the app works fully offline.
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+        // Only the start page and the shareable tool links (src/lib/routes.ts) are the app; any other address is a real 404.
+        navigateFallbackAllowlist: [/^\/$/, /^\/(merge|split|compress|sign|redact|ocr|protect)\/?$/],
         navigateFallbackDenylist: [/^\/privacy/, /^\/about/, /^\/changes/, /^\/terms/, /^\/verify/, /^\/built/, /^\/licenses/, /^\/\.well-known/],
       },
     }),

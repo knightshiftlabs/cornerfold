@@ -89,6 +89,13 @@ export function rotateTargets(delta: number) {
 // Safari can throw it away while the picker is still open, so the chosen files never arrive.
 let picker: HTMLInputElement | null = null
 
+/** Opens the bundled 3-page sample, so anyone can try every tool without handing over a real file. */
+export async function openSample() {
+  const { SAMPLE_PDF_BASE64 } = await import('./sampleData')
+  const bytes = Uint8Array.from(atob(SAMPLE_PDF_BASE64), (c) => c.charCodeAt(0))
+  await ingestFiles([new File([bytes], 'Cornerfold sample.pdf', { type: 'application/pdf' })])
+}
+
 export function pickFiles() {
   picker?.remove()
   const input = document.createElement('input')

@@ -20,6 +20,8 @@ const builtPaths = (() => {
     }
   }
   walk('', '/')
+  // The shareable tool links (public/_redirects) are answered with the app.
+  for (const m of readFileSync(join(process.cwd(), 'public', '_redirects'), 'utf8').matchAll(/^(\/\S+) \/index\.html 200$/gm)) found.add(m[1])
   return found
 })()
 const isBuiltPath = (pathname: string) => builtPaths.has(pathname)

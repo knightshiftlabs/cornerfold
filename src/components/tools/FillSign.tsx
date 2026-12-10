@@ -9,6 +9,7 @@ import { SignatureMaker } from './SignatureMaker'
 import { FindRedact } from './FindRedact'
 import { RepeatMark, markName } from './RepeatMark'
 import { SIGNATURE_NOTE } from '../../lib/signature'
+import { takeRedactIntent } from '../../lib/routes'
 import { REDACT_NOTE } from '../../lib/redactNote'
 import { plain } from '../../lib/bytes'
 
@@ -70,7 +71,7 @@ export default function FillSign() {
   const [selected, setSelected] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [making, setMaking] = useState(false)
-  const [finding, setFinding] = useState(false)
+  const [finding, setFinding] = useState(takeRedactIntent)
   const [repeating, setRepeating] = useState(false)
   /** What the last bigger change did, said once in the bar at the bottom. */
   const [notice, setNotice] = useState<string | null>(null)

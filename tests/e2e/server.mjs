@@ -6,7 +6,7 @@
 // served while a page is open (a new deploy, say) start their own copy with startServer().
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -41,6 +41,16 @@ export function parseHeaders(text) {
   return rules
 }
 
+/** Reads the 200 ("rewrite") lines of Cloudflare's _redirects: address, then the file to serve under it. */
+export function parseRewrites(text) {
+  const map = new Map()
+  for (const line of text.split('\n')) {
+    const [from, to, status] = line.trim().split(/\s+/)
+    if (from?.startsWith('/') && to?.startsWith('/') && status === '200') map.set(from, to)
+  }
+  return map
+}
+
 /** Files Cloudflare Pages reads to set up the site and never serves: asking for them gives 404. */
 export const NOT_SERVED = new Set(['/_headers', '/_redirects', '/_routes.json'])
 
@@ -72,9 +82,10 @@ export function headersFor(rules, path) {
  * Starts a server for a built copy of the site. `hidden` holds paths that answer 404 as if they had been
  * removed, which is what happens to old hashed files when a new version is deployed.
  */
-export function startServer({ root = 'dist', port = 0, headersFile = 'public/_headers', hidden = new Set() } = {}) {
+export function startServer({ root = 'dist', port = 0, headersFile = 'public/_headers', redirectsFile = 'public/_redirects', hidden = new Set() } = {}) {
   const base = resolve(root)
   const rules = parseHeaders(readFileSync(headersFile, 'utf8'))
+  const rewrites = parseRewrites(existsSync(redirectsFile) ? readFileSync(redirectsFile, 'utf8') : '')
   const server = createServer(async (req, res) => {
     const requested = decodeURIComponent(new URL(req.url, 'http://local').pathname)
     const headers = headersFor(rules, requested)
@@ -82,7 +93,9 @@ export function startServer({ root = 'dist', port = 0, headersFile = 'public/_he
     // the app never loads. Only when the Firefox and Safari run is asked for is that one directive left out; the live
     // site, and every Chromium run, keep the whole policy.
     if (process.env.CROSS_BROWSER && headers['content-security-policy']) headers['content-security-policy'] = headers['content-security-policy'].replace(/;\s*upgrade-insecure-requests/, '')
-    const path = requested.endsWith('/') ? `${requested}index.html` : requested
+    // _redirects lines such as "/sign /index.html 200" serve another file under the same address.
+    const rewritten = rewrites.get(requested.replace(/\/+$/, '') || '/')
+    const path = rewritten ?? (requested.endsWith('/') ? `${requested}index.html` : requested)
     // Cloudflare Pages serves /privacy from privacy.html ("pretty URLs").
     const candidates = extname(path) ? [path] : [path, `${path}.html`]
     for (const candidate of candidates) {
@@ -96,8 +109,15 @@ export function startServer({ root = 'dist', port = 0, headersFile = 'public/_he
         // try the next candidate
       }
     }
-    res.writeHead(404, { ...headers, 'Content-Type': 'text/plain; charset=utf-8' })
-    res.end('Not found')
+    // Cloudflare Pages answers an unknown address with 404.html and a real 404 status.
+    try {
+      const page = await readFile(join(base, '404.html'))
+      res.writeHead(404, { ...headers, 'Content-Type': TYPES['.html'] })
+      return res.end(page)
+    } catch {
+      res.writeHead(404, { ...headers, 'Content-Type': 'text/plain; charset=utf-8' })
+      res.end('Not found')
+    }
   })
   return new Promise((done) =>
     server.listen(port, '127.0.0.1', () => done({ url: `http://127.0.0.1:${server.address().port}`, hidden, close: () => new Promise((r) => server.close(r)) })),
