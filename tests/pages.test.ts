@@ -59,7 +59,7 @@ describe('the site pages', () => {
   it('every page, and the home screen, links to Support in its footer', () => {
     for (const n of [...pages, 'support']) expect(read(`public/${n}.html`).match(/<footer>[\s\S]*<\/footer>/)?.[0], n).toContain('<a href="/support.html">Support</a>')
     expect(read('scripts/changelog.mjs')).toContain('<a href="/support.html">Support</a>')
-    expect(read('src/components/EmptyState.tsx')).toContain('href="/support.html"')
+    expect(read('src/components/EmptyState.tsx')).toContain("site('/support.html')")
   })
 
   it('the terms state the price: free today, support payments are gifts, and the code is AGPL', () => {

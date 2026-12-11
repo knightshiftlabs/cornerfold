@@ -8,6 +8,9 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Added
+- Cornerfold as one file. Each release now includes `cornerfold-X.Y.Z.html` (about 95 MB): the whole app in a single page you can save, copy to a USB stick and open without a network. Reading text in scans is inside it too, with all 28 languages and script detection, so nothing is ever downloaded. It checks itself the same way as the website: nothing leaves your device, and its checksum is listed with the release.
+
 ## [1.24.0] - 2026-12-11
 
 ### Added

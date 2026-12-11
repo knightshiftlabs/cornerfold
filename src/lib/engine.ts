@@ -1,3 +1,4 @@
+import { engineWorker } from './platform'
 import { TOO_SLOW, jobLimitMs, onStop, throwIfCancelled } from './cancel'
 import { useStore, type Page, type Source } from './store'
 import type { UnlockResult } from './unlock'
@@ -44,7 +45,7 @@ const arm = (id: number, bytes: number) => {
 
 export function getWorker() {
   if (worker) return worker
-  worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+  worker = engineWorker()
   worker.onmessage = (e) => {
     const { id, ok, files, stats, info, unlock, word, layered, error } = e.data
     const w = waiting.get(id)

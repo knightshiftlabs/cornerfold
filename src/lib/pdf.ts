@@ -1,6 +1,6 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 // Bundled and served from our own origin: no CDN, no third-party request.
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { PDFJS_DATA, pdfjsWorker } from './platform'
 import type { Source } from './store'
 import { pixelBoxes, type Box } from './redactGeometry'
 import { findInPieces, snapToInk, wordsClear, type FindOptions, type Hit, type Piece, type Raster } from './findText'
@@ -17,7 +17,7 @@ let engineFailed: Promise<never> = new Promise(() => {})
 export function loadPdfEngine() {
   engine ??= import('pdfjs-dist').then(
     (m) => {
-      const worker = new Worker(workerUrl, { type: 'module' })
+      const worker = pdfjsWorker()
       engineFailed = new Promise((_, reject) => worker.addEventListener('error', () => reject(new EngineError()), { once: true }))
       engineFailed.catch(() => {}) // handled where documents are opened
       m.GlobalWorkerOptions.workerPort = worker
@@ -31,11 +31,7 @@ export function loadPdfEngine() {
   return engine
 }
 
-/**
- * Where pdf.js finds its character maps (Chinese, Japanese and Korean text in the standard encodings) and standard
- * fonts, on this site (see vite.config.ts). Without the maps, such text is neither drawn nor read.
- */
-export const PDFJS_DATA = { cMapUrl: `${__PDFJS_DIR__}/cmaps/`, cMapPacked: true, standardFontDataUrl: `${__PDFJS_DIR__}/standard_fonts/` }
+export { PDFJS_DATA }
 
 const docs = new Map<string, Promise<PDFDocumentProxy>>()
 

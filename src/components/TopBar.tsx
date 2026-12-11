@@ -1,4 +1,5 @@
 import { ArrowDownToLine, LoaderCircle, Plus, Redo2, RotateCw, Scissors, Shrink, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react'
+import { site } from '../lib/platform'
 import { usePrefs } from '../lib/prefs'
 import { useStore } from '../lib/store'
 import { deleteSelected, exportPdf, pickFiles, rotateTargets, splitPages } from '../lib/actions'
@@ -98,10 +99,10 @@ export function TopBar() {
           </>
         ) : (
           <nav className="flex items-center gap-1 text-sm font-medium text-muted">
-            <a href="/changes.html" className="rounded-[var(--r-ctl)] px-3 py-2 hover:text-fg max-sm:hidden">
+            <a href={site('/changes.html')} className="rounded-[var(--r-ctl)] px-3 py-2 hover:text-fg max-sm:hidden">
               What’s new
             </a>
-            <a href="/privacy.html" className="rounded-[var(--r-ctl)] px-3 py-2 hover:text-fg max-sm:hidden">
+            <a href={site('/privacy.html')} className="rounded-[var(--r-ctl)] px-3 py-2 hover:text-fg max-sm:hidden">
               Privacy
             </a>
             <button type="button" onClick={() => usePrefs.getState().setOpen(true)} className="rounded-[var(--r-ctl)] px-3 py-2 hover:text-fg max-sm:hidden">
