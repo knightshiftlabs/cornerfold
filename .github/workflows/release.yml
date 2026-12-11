@@ -72,7 +72,7 @@ jobs:
         run: |
           VERSION="${TAG#v}"
           for i in $(seq 1 50); do
-            if curl -fsS "https://cornerfold.org/changes.html?v=$GITHUB_SHA-$i" | grep -q "Version $VERSION<"; then
+            if curl -fsSL "https://cornerfold.org/changes?v=$GITHUB_SHA-$i" | grep -q "Version $VERSION<"; then
               echo "cornerfold.org serves $VERSION."; exit 0
             fi
             echo "Waiting for cornerfold.org to serve $VERSION ($i/50)..."; sleep 30

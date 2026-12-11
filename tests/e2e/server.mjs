@@ -63,7 +63,9 @@ const matches = (pattern, path) => (pattern.endsWith('*') ? path.startsWith(patt
  */
 /** Header names that a "! Name" line removes for this path: the host must not send them either. */
 export function removedFor(rules, path) {
-  return rules.filter((r) => matches(r.pattern, path)).flatMap((r) => r.headers.filter(([n]) => n.startsWith('!')).map(([n]) => n.slice(1).trim().toLowerCase()))
+  // A header removed and then set again by a later rule (as /og.png does with Cross-Origin-Resource-Policy) is sent.
+  const sent = headersFor(rules, path)
+  return rules.filter((r) => matches(r.pattern, path)).flatMap((r) => r.headers.filter(([n]) => n.startsWith('!')).map(([n]) => n.slice(1).trim().toLowerCase())).filter((n) => !(n in sent))
 }
 
 export function headersFor(rules, path) {

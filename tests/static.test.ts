@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error: plain JavaScript, shared with the browser tests
-import { NOT_SERVED, headersFor, parseHeaders, startServer } from './e2e/server.mjs'
+import { NOT_SERVED, headersFor, parseHeaders, removedFor, startServer } from './e2e/server.mjs'
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -66,6 +66,15 @@ describe('how the test server reads _headers, which must match Cloudflare', () =
     expect(headersFor(rules, '/a/c')).toEqual({ 'x-a': 'one, two', 'x-b': 'kept' })
     expect(headersFor(rules, '/a/b')).toEqual({ 'x-b': 'kept' })
     expect(headersFor(rules, '/')).toEqual({ 'x-a': 'one', 'x-b': 'kept' })
+  })
+})
+
+describe('which headers the live site must not send', () => {
+  it('lists a removed header, but not one that a later rule sets again (as /og.png does)', () => {
+    const rules = parseHeaders('/*\n  X-A: one\n  ! X-Gone\n/pic\n  ! X-A\n  X-A: again\n')
+    expect(removedFor(rules, '/other')).toEqual(['x-gone'])
+    expect(removedFor(rules, '/pic')).toEqual(['x-gone'])
+    expect(headersFor(rules, '/pic')).toEqual({ 'x-a': 'again' })
   })
 })
 
