@@ -1,0 +1,9 @@
+# Cloudflare Pages: the shareable tool links open the app (src/lib/routes.ts lists them; tests/routes.test.ts keeps the
+# two in step). Any other address that is not a file gets 404.html, with a real 404 status.
+/merge /index.html 200
+/split /index.html 200
+/compress /index.html 200
+/sign /index.html 200
+/redact /index.html 200
+/ocr /index.html 200
+/protect /index.html 200

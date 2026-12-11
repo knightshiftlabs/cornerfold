@@ -46,7 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       TAG: ${{ needs.decide.outputs.tag }}
-    timeout-minutes: 75 # up to 45 of these are spent waiting for CI to finish
+    timeout-minutes: 100 # up to 45 of these are spent waiting for CI to finish, and up to 25 for the site to serve the version
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,7 +55,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # The gate. Nothing is built or published until all three checks pass.
+      # The gate. Nothing is built or published until all these checks pass.
       - name: The tag, package.json and the changelog agree
         run: node scripts/check-release.mjs "$TAG"
       - name: The commit is on main
@@ -66,6 +66,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/await-ci.mjs "$GITHUB_SHA" 45
+      # Nothing is tagged or announced until cornerfold.org is actually serving this version. A release whose
+      # deploy failed would otherwise be published for a site that never got it.
+      - name: The live site serves this version
+        run: |
+          VERSION="${TAG#v}"
+          for i in $(seq 1 50); do
+            if curl -fsS "https://cornerfold.org/changes.html?v=$GITHUB_SHA-$i" | grep -q "Version $VERSION<"; then
+              echo "cornerfold.org serves $VERSION."; exit 0
+            fi
+            echo "Waiting for cornerfold.org to serve $VERSION ($i/50)..."; sleep 30
+          done
+          echo "::error::cornerfold.org is not serving $VERSION after 25 minutes (the deploy probably failed), so $TAG is not tagged or published. Fix the deploy, then re-run this workflow."
+          exit 1
       - run: npm ci
       - run: npm test
       - run: npm run build

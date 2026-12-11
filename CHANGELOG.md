@@ -8,6 +8,17 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.24.0] - 2026-12-11
+
+### Added
+- "Try with a sample PDF" on the start screen opens a made-up three-page document, so you can try every tool without using a file of your own. It works offline too.
+- Links to single tools: cornerfold.org/merge, /split, /compress, /sign, /redact, /ocr and /protect open Cornerfold with a line saying what to pick, and open that tool as soon as you add a file.
+- An address that isn't a page now gives a proper "page not found" screen (with the real 404 status) instead of the start screen.
+
+### Changed
+- The start screen names the tools it has (merge, split, compress, sign, redact, and reading text in scans), and "Nothing uploaded" now leads to the page that shows how to check it.
+- On phones and tablets the start screen asks you to pick PDFs, photos or Word files from your device, instead of mentioning dropping files and keyboard shortcuts.
+
 ## [1.23.1] - 2026-12-08
 
 ### Fixed

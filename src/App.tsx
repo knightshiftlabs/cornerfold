@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { useStore } from './lib/store'
 import { useFileDrop, usePaste, useShortcuts } from './lib/hooks'
 import { TopBar } from './components/TopBar'
@@ -11,6 +11,7 @@ import { CompressDialog } from './components/CompressDialog'
 import { PasswordDialog } from './components/PasswordDialog'
 import { DropOverlay, Dock } from './components/Overlays'
 import { usePrefs } from './lib/prefs'
+import { openPendingRoute } from './lib/routes'
 
 // The tool panels are fetched the first time one is opened, to keep the first screen small.
 const Tools = lazy(() => import('./components/tools'))
@@ -22,6 +23,10 @@ export default function App() {
   const appearance = usePrefs((s) => s.open)
   const dragging = useFileDrop()
   useShortcuts()
+  // A shareable link such as /sign waits for the first file, then opens its tool.
+  useEffect(() => {
+    if (hasPages) openPendingRoute()
+  }, [hasPages])
   usePaste()
 
   return (

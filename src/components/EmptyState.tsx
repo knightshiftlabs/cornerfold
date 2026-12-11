@@ -1,19 +1,28 @@
 import type { CSSProperties } from 'react'
 import { CloudOff, EyeOff, Plus, UserX, WifiOff } from 'lucide-react'
-import { MOD, pickFiles } from '../lib/actions'
+import { MOD, openSample, pickFiles } from '../lib/actions'
 import { reportHref } from '../lib/report'
+import { pendingRoute } from '../lib/routes'
 import { Button } from './ui'
 
 export function EmptyState() {
+  const route = pendingRoute()
   return (
     <section className="flex min-h-[calc(100dvh-4rem)] flex-col px-6 sm:px-12">
       <div className="mx-auto grid w-full max-w-6xl flex-1 content-center items-center gap-5 py-5 [@media(max-height:700px)]:gap-3 [@media(max-height:700px)]:py-3 sm:gap-8 sm:py-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-16 lg:py-16">
         <div>
           <h1 className="headline max-w-[13ch]">PDF tools that never see your files.</h1>
           <p className="mt-4 max-w-[46ch] text-base leading-relaxed text-muted sm:mt-7 sm:text-xl">
-            Merge, split, compress, reorder and rotate pages, and turn Word files into PDFs. Everything runs right here on your device, so your documents are never
-            uploaded, stored or seen by anyone else.
+            Merge, split, compress, sign, redact and read text in scans, and turn Word files into PDFs. Everything runs right here on your device, so your documents are
+            never uploaded, stored or seen by anyone else.
           </p>
+          <ul className="mt-4 flex max-w-[34rem] flex-wrap gap-x-2 gap-y-1.5 text-[0.85rem] font-medium sm:text-sm" aria-label="Tools">
+            {['Merge', 'Split', 'Compress', 'Sign', 'Redact', 'Read text in scans'].map((t) => (
+              <li key={t} className="rounded-full border border-line px-2.5 py-0.5 text-muted">
+                {t}
+              </li>
+            ))}
+          </ul>
           <ul className="mt-5 grid max-w-md grid-cols-[auto_auto] justify-start gap-x-6 gap-y-2 text-[0.9rem] font-medium max-[380px]:gap-x-4 max-[380px]:text-[0.84rem] sm:mt-7 sm:gap-y-2.5 sm:text-[0.95rem]" aria-label="Privacy">
             {[
               [CloudOff, 'Nothing uploaded'],
@@ -25,11 +34,18 @@ export function EmptyState() {
               return (
                 <li key={label as string} className="inline-flex items-center gap-2">
                   <I className="size-[18px] text-link" aria-hidden="true" />
-                  {label as string}
+                  {label === 'Nothing uploaded' ? (
+                    <a href="/verify.html" className="underline decoration-line underline-offset-4 hover:decoration-current" title="Check our claims">
+                      {label as string}
+                    </a>
+                  ) : (
+                    (label as string)
+                  )}
                 </li>
               )
             })}
           </ul>
+          {route && <p className="mt-5 max-w-[46ch] rounded-xl border border-line px-3.5 py-2.5 text-[0.95rem] font-medium">{route.hint}</p>}
           <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 sm:mt-10">
             <Button variant="primary" size="lg" onClick={pickFiles}>
               <Plus />
@@ -38,6 +54,10 @@ export function EmptyState() {
             <span className="text-muted [@media(pointer:coarse)]:hidden">
               or drop them anywhere, press <kbd>{MOD}</kbd> <kbd>O</kbd>, or paste a screenshot
             </span>
+            <button type="button" onClick={openSample} className="font-semibold text-link underline-offset-4 hover:underline">
+              Try with a sample PDF
+            </button>
+            <span className="hidden text-muted [@media(pointer:coarse)]:inline">Pick PDFs, photos or Word files from your phone. They stay on it.</span>
           </div>
         </div>
         <PaperStack />
