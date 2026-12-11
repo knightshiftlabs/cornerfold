@@ -9,7 +9,7 @@ test('a tool link shows what to do, then opens that tool once a file is added', 
   await expect(page).toHaveTitle(/Sign a PDF/)
   await expect(page.getByText('Sign a PDF: choose a file')).toBeVisible()
   await app.add('report.pdf')
-  await app.thumbnails(await app.cards().count())
+  await app.thumbnails(4)
   await expect(page.getByRole('button', { name: /Find and redact/ })).toBeVisible()
   await expect(page).toHaveURL(/\/$/)
 })
