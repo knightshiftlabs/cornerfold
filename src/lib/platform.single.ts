@@ -61,15 +61,14 @@ const once = (key: string, make: () => Promise<string>) => {
 export async function ocrOptions(legacy: boolean) {
   const [fast, faster] = [await simd(), await relaxedSimd()]
   const file = `tesseract-core${faster ? '-relaxedsimd' : fast ? '-simd' : ''}${legacy ? '' : '-lstm'}.wasm.js`
-  return {
-    workerPath: await once('worker', async () => blobUrl(await embedded('ocr/worker.min.js'), 'text/javascript')),
-    // Tesseract treats a path ending in "js" as the engine file itself (not a folder to look in); the part after
-    // "#" is not part of the address, only there to say so.
-    corePath: `${await once(file, async () => blobUrl(await embedded(`ocr/${file}`), 'text/javascript'))}#core.js`,
-    workerBlobURL: false,
-    cacheMethod: 'none' as const,
-    gzip: true,
-  }
+  // A blob address cannot be handed to Tesseract as the engine's location (it only takes a folder, or a file whose
+  // name ends in ".js"), so the engine and Tesseract's worker are joined into one worker script. The worker sees the
+  // engine is already there and does not look for it.
+  const workerPath = await once(file, async () => {
+    const [core, worker] = await Promise.all([embedded(`ocr/${file}`), embedded('ocr/worker.min.js')])
+    return blobUrl(new Uint8Array([...core, ...new TextEncoder().encode('\n;\n'), ...worker]), 'text/javascript')
+  })
+  return { workerPath, workerBlobURL: false, cacheMethod: 'none' as const, gzip: true }
 }
 
 /** Language data, as Tesseract takes it directly (so it never looks for a file). */

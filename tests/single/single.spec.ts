@@ -73,10 +73,13 @@ test('protect with a password works (qpdf runs from the file)', async ({ app: pa
   await add(page, 'report.pdf')
   await thumbnails(page, 4)
   await tool(page, /Protect with password/)
-  await page.getByLabel(/^Password/).first().fill('correct horse battery')
-  await page.getByLabel(/Confirm|Repeat/i).first().fill('correct horse battery').catch(() => {})
-  await page.getByRole('dialog').getByRole('button', { name: /Protect|Lock|Add password/ }).first().click()
-  await expect(notice(page)).toContainText(/protected|locked|password/i, { timeout: 60_000 })
+  const dialog = page.getByRole('dialog', { name: 'Protect with password' })
+  await dialog.getByLabel('Password to open the file').fill('open sesame')
+  await dialog.getByLabel('Type it again').fill('open sesame')
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), dialog.getByRole('button', { name: 'Lock and export' }).click()])
+  expect(download.suggestedFilename()).toBe('report-protected.pdf')
+  const bytes = await (await import('node:fs/promises')).readFile((await download.path())!)
+  expect(bytes.toString('latin1')).toContain('/Encrypt')
 })
 
 test('reads text in a scan (OCR engine and English data come from the file)', async ({ app: page }) => {

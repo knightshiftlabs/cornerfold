@@ -12,7 +12,7 @@ export default defineConfig({
   globalSetup: './tests/e2e/global-setup.ts',
   retries: 0,
   workers: 2,
-  timeout: 240_000,
+  timeout: 150_000,
   expect: { timeout: 20_000 },
   reporter: process.env.CI ? [['github'], ['list']] : [['list']],
   use: { acceptDownloads: true, trace: 'retain-on-failure', screenshot: 'only-on-failure', launchOptions: chromium },
