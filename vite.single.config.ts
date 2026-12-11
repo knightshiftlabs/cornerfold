@@ -25,7 +25,8 @@ export default defineConfig({
       { find: /^(\.\.?\/)+(lib\/)?platform$/, replacement: here('src/lib/platform.single.ts') },
     ],
   },
-  worker: { format: 'es', rollupOptions: { output: { inlineDynamicImports: true } } },
+  // Classic workers: a module worker cannot start from a blob in a page opened from disk.
+  worker: { format: 'iife', rollupOptions: { output: { inlineDynamicImports: true } } },
   build: {
     outDir: 'dist-single',
     emptyOutDir: true,

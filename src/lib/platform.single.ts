@@ -26,10 +26,12 @@ export async function embedded(name: string): Promise<Uint8Array> {
 
 const blobUrl = (bytes: Uint8Array, type: string) => URL.createObjectURL(new Blob([bytes as BlobPart], { type }))
 
+// pdf.js's worker is a module that ends by exporting its handler. As a classic script (the only kind a blob can start
+// as a worker in a page opened from disk) that last statement is dropped; the worker sets itself up without it.
 let pdfWorkerBlob: string | null = null
 export const pdfjsWorker = () => {
-  pdfWorkerBlob ??= URL.createObjectURL(new Blob([pdfWorkerSource], { type: 'text/javascript' }))
-  return new Worker(pdfWorkerBlob, { type: 'module' })
+  pdfWorkerBlob ??= URL.createObjectURL(new Blob([pdfWorkerSource.replace(/export\s*\{[^}]*\};?\s*$/, '')], { type: 'text/javascript' }))
+  return new Worker(pdfWorkerBlob)
 }
 
 /** pdf.js asks for a character map or a standard font by name; these answer from the page. */
