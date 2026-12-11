@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.24.0] - 2026-12-11
+
 ### Added
 - "Try with a sample PDF" on the start screen opens a made-up three-page document, so you can try every tool without using a file of your own. It works offline too.
 - Links to single tools: cornerfold.org/merge, /split, /compress, /sign, /redact, /ocr and /protect open Cornerfold with a line saying what to pick, and open that tool as soon as you add a file.
