@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { isCancelled } from '../../lib/cancel'
+import { SINGLE } from '../../lib/platform'
 import { MAX_LANGUAGES, OCR_LANGUAGES, DETECTION_MB, downloadMb, loadChoice, saveChoice, type OcrChoice } from '../../lib/ocrLanguages'
 import { useStore } from '../../lib/store'
 import { Button, Sheet } from '../ui'
@@ -35,7 +36,7 @@ export default function OcrPanel() {
       useStore.getState().notify(describeOcr(result))
     } catch (e) {
       if (!isCancelled(e))
-        useStore.getState().notify(`Couldn’t read the text: ${e instanceof Error ? e.message : String(e)}. If this is the first time with these languages, Cornerfold needs to be online once to fetch them.`, { tone: 'error' })
+        useStore.getState().notify(`Couldn’t read the text: ${e instanceof Error ? e.message : String(e)}. ${SINGLE ? '' : 'If this is the first time with these languages, Cornerfold needs to be online once to fetch them.'}`, { tone: 'error' })
     } finally {
       useStore.getState().setBusy(null)
     }
@@ -108,7 +109,9 @@ export default function OcrPanel() {
           <li>Clean, straight scans read best; handwriting and photos taken at an angle read poorly. Arabic, Urdu and Hebrew may not search perfectly.</li>
           <li>Pages that already have text are left as they are. It takes a few seconds a page on a computer, longer on a phone.</li>
           <li>
-            {choice.auto
+            {SINGLE
+              ? 'The text reader and every language are already inside this file, so nothing is downloaded.'
+              : choice.auto
               ? `The first time, Cornerfold downloads its text reader and detection from this site (about ${size} MB), then each language (1 to 3 MB) the first time a page needs it, and keeps them so they work offline after that.`
               : `The first time, Cornerfold downloads its text reader and these languages from this site (about ${size} MB), and keeps them so they work offline after that.`}{' '}
             Your files never leave your device.

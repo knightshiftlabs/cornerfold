@@ -35,7 +35,15 @@ const add = (name, path, compress = false) => {
 
 const version = (pkg) => JSON.parse(text(`node_modules/${pkg}/package.json`)).version
 void version
-add('ocr/worker.min.js', 'node_modules/tesseract.js/dist/worker.min.js')
+// Tesseract 7.0.0 loads a language given as {code, data} correctly, but then names it by its data when it starts
+// the engine (`t.data` where it means `t.code`). Fixed here, and only if the line is exactly as expected, so a
+// newer Tesseract that has already fixed it is never silently changed.
+{
+  const bug = '"string"==typeof t?t:t.data})).join("+")'
+  const worker = text('node_modules/tesseract.js/dist/worker.min.js')
+  if (worker.split(bug).length !== 2) throw new Error('Tesseract’s worker no longer has the language-name bug in the expected form; check whether the patch is still needed.')
+  files.push(['ocr/worker.min.js', Buffer.from(worker.replace(bug, () => '"string"==typeof t?t:t.code})).join("+")')), ''])
+}
 for (const core of ['tesseract-core', 'tesseract-core-simd', 'tesseract-core-relaxedsimd', 'tesseract-core-lstm', 'tesseract-core-simd-lstm', 'tesseract-core-relaxedsimd-lstm'])
   add(`ocr/${core}.wasm.js`, `node_modules/tesseract.js-core/${core}.wasm.js`, true)
 add('ocr/osd.traineddata.gz', 'node_modules/@tesseract.js-data/osd/4.0.0/osd.traineddata.gz')

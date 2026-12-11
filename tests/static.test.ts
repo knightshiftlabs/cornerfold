@@ -20,7 +20,8 @@ describe('the app’s own code', () => {
     const found = sourceFiles('src').flatMap((file) =>
       readFileSync(file, 'utf8')
         .split('\n')
-        .flatMap((line, i) => (/\bfetch\(|XMLHttpRequest|sendBeacon|new WebSocket|EventSource/.test(line.replace(/\/\/.*$/, '')) ? [`${file}:${i + 1}: ${line.trim()}`] : [])),
+        // pdf.js asks its data factories for an async fetch() method; defining one that answers from the page is not a network call.
+        .flatMap((line, i) => (/^\s*async fetch\(/.test(line) && file.endsWith('platform.single.ts') ? [] : /\bfetch\(|XMLHttpRequest|sendBeacon|new WebSocket|EventSource/.test(line.replace(/\/\/.*$/, '')) ? [`${file}:${i + 1}: ${line.trim()}`] : [])),
     )
     expect(found).toEqual([])
   })

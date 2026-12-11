@@ -4,6 +4,7 @@ import { test as base, expect, type Page } from '@playwright/test'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { FILES } from '../e2e/global-setup'
+import { isTesseractNote } from '../e2e/guard'
 import { seenText } from '../e2e/pdf'
 
 const PAGE = pathToFileURL(join(process.cwd(), 'dist-single', 'cornerfold.html')).href
@@ -16,7 +17,7 @@ const test = base.extend<{ app: Page }>({
       return route.abort()
     })
     page.on('pageerror', (e) => problems.push(`script error: ${e.message}`))
-    page.on('console', (m) => m.type() === 'error' && !/Failed to load resource: net::ERR_FAILED/.test(m.text()) && problems.push(`console error: ${m.text()}`))
+    page.on('console', (m) => m.type() === 'error' && !/Failed to load resource: net::ERR_FAILED/.test(m.text()) && !isTesseractNote(m.text()) && problems.push(`console error: ${m.text()}`))
     await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
     await expect(page.getByRole('button', { name: 'Choose files' }).first()).toBeVisible()
     await use(page)

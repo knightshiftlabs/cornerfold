@@ -40,7 +40,7 @@ describe('the How it’s built page', () => {
   })
 
   it('states 256-bit AES because that is what password protection asks qpdf for', () => {
-    expect(read('src/lib/protect.ts')).toContain("'--bits=256'")
+    expect(read('src/lib/protectCore.ts')).toContain("'--bits=256'")
     expect(text).toContain('256-bit AES')
   })
 
