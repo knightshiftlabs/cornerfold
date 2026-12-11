@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { site } from '../lib/platform'
 import { CloudOff, EyeOff, Plus, UserX, WifiOff } from 'lucide-react'
 import { MOD, openSample, pickFiles } from '../lib/actions'
 import { reportHref } from '../lib/report'
@@ -35,7 +36,7 @@ export function EmptyState() {
                 <li key={label as string} className="inline-flex items-center gap-2">
                   <I className="size-[18px] text-link" aria-hidden="true" />
                   {label === 'Nothing uploaded' ? (
-                    <a href="/verify.html" className="underline decoration-line underline-offset-4 hover:decoration-current" title="Check our claims">
+                    <a href={site('/verify.html')} className="underline decoration-line underline-offset-4 hover:decoration-current" title="Check our claims">
                       {label as string}
                     </a>
                   ) : (
@@ -63,28 +64,28 @@ export function EmptyState() {
         <PaperStack />
       </div>
       <footer className="mx-auto flex w-full max-w-6xl flex-wrap gap-x-6 gap-y-1 pb-6 text-sm text-muted">
-        <a href="/changes.html" className="hover:text-fg">
+        <a href={site('/changes.html')} className="hover:text-fg">
           Cornerfold {__APP_VERSION__}
         </a>
-        <a href="/about.html" className="hover:text-fg">
+        <a href={site('/about.html')} className="hover:text-fg">
           About
         </a>
-        <a href="/verify.html" className="hover:text-fg">
+        <a href={site('/verify.html')} className="hover:text-fg">
           Check our claims
         </a>
-        <a href="/built.html" className="hover:text-fg">
+        <a href={site('/built.html')} className="hover:text-fg">
           How it’s built
         </a>
-        <a href="/privacy.html" className="hover:text-fg">
+        <a href={site('/privacy.html')} className="hover:text-fg">
           Privacy
         </a>
-        <a href="/terms.html" className="hover:text-fg">
+        <a href={site('/terms.html')} className="hover:text-fg">
           Terms
         </a>
-        <a href="/support.html" className="hover:text-fg">
+        <a href={site('/support.html')} className="hover:text-fg">
           Support
         </a>
-        <a href="/licenses.txt" className="hover:text-fg">
+        <a href={site('/licenses.txt')} className="hover:text-fg">
           Open-source licenses
         </a>
         <a href="https://github.com/knightshiftlabs/cornerfold" className="hover:text-fg" rel="noopener">

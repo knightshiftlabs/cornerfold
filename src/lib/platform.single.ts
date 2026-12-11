@@ -1,0 +1,76 @@
+// The one-file build's version of platform.ts: everything the app needs is inside the page. Workers start from
+// blobs made from code in the page, pdf.js's character maps and fonts and Tesseract's engine and language data are
+// read from <script type="application/octet-stream"> elements the build put there (see scripts/build-single.mjs),
+// and nothing is fetched, so the file works opened straight from disk, offline, with no server.
+import pdfWorkerSource from 'pdfjs-dist/build/pdf.worker.min.mjs?raw'
+import EngineWorker from './worker.ts?worker&inline'
+import ProtectWorker from './protect.worker.ts?worker&inline'
+import fontDataUrl from '@fontsource/caveat/files/caveat-latin-400-normal.woff2?inline'
+import { relaxedSimd, simd } from 'wasm-feature-detect'
+
+export const SINGLE = true
+
+/** Pages of the website, which this file does not carry: links to them go to the site. */
+export const site = (path: string) => `https://cornerfold.org${path}`
+
+/** The bytes of a file the build put in the page (gunzipped first when it was stored compressed). */
+export async function embedded(name: string): Promise<Uint8Array> {
+  const el = document.getElementById(`cf:${name}`)
+  if (!el) throw new Error(`${name} is missing from this file`)
+  const text = el.textContent ?? ''
+  const raw = Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
+  if (el.getAttribute('data-encoding') !== 'gzip') return raw
+  const stream = new Blob([raw as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))
+  return new Uint8Array(await new Response(stream).arrayBuffer())
+}
+
+const blobUrl = (bytes: Uint8Array, type: string) => URL.createObjectURL(new Blob([bytes as BlobPart], { type }))
+
+let pdfWorkerBlob: string | null = null
+export const pdfjsWorker = () => {
+  pdfWorkerBlob ??= URL.createObjectURL(new Blob([pdfWorkerSource], { type: 'text/javascript' }))
+  return new Worker(pdfWorkerBlob, { type: 'module' })
+}
+
+/** pdf.js asks for a character map or a standard font by name; these answer from the page. */
+class CMaps {
+  async fetch({ name }: { name: string }) {
+    return { cMapData: await embedded(`pdfjs/cmaps/${name}.bcmap`), isCompressed: true }
+  }
+}
+class StandardFonts {
+  async fetch({ filename }: { filename: string }) {
+    return embedded(`pdfjs/standard_fonts/${filename}`)
+  }
+}
+export const PDFJS_DATA = { CMapReaderFactory: CMaps, StandardFontDataFactory: StandardFonts, cMapPacked: true } as unknown as Record<string, unknown>
+
+export const engineWorker = () => new EngineWorker()
+export const protectWorker = () => new ProtectWorker()
+
+export const signatureFontUrl = async () => fontDataUrl
+
+const made = new Map<string, Promise<string>>()
+const once = (key: string, make: () => Promise<string>) => {
+  if (!made.has(key)) made.set(key, make())
+  return made.get(key)!
+}
+
+export async function ocrOptions(legacy: boolean) {
+  const [fast, faster] = [await simd(), await relaxedSimd()]
+  const file = `tesseract-core${faster ? '-relaxedsimd' : fast ? '-simd' : ''}${legacy ? '' : '-lstm'}.wasm.js`
+  return {
+    workerPath: await once('worker', async () => blobUrl(await embedded('ocr/worker.min.js'), 'text/javascript')),
+    // Tesseract treats a path ending in "js" as the engine file itself (not a folder to look in); the part after
+    // "#" is not part of the address, only there to say so.
+    corePath: `${await once(file, async () => blobUrl(await embedded(`ocr/${file}`), 'text/javascript'))}#core.js`,
+    workerBlobURL: false,
+    cacheMethod: 'none' as const,
+    gzip: true,
+  }
+}
+
+/** Language data, as Tesseract takes it directly (so it never looks for a file). */
+export async function ocrLanguages(codes: readonly string[]) {
+  return Promise.all(codes.map(async (code) => ({ code, data: await embedded(`ocr/${code}.traineddata.gz`) })))
+}

@@ -1,0 +1,103 @@
+// The one-file build, opened from disk. Everything it needs is inside the file, so these run with the network
+// switched off and fail on any request that is not the file itself, a blob made from it, or inline data.
+import { test as base, expect, type Page } from '@playwright/test'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { FILES } from '../e2e/global-setup'
+import { seenText } from '../e2e/pdf'
+
+const PAGE = pathToFileURL(join(process.cwd(), 'dist-single', 'cornerfold.html')).href
+
+const test = base.extend<{ app: Page }>({
+  app: async ({ page, context }, use) => {
+    const problems: string[] = []
+    await context.route(/^(?!file:|blob:|data:)/, (route) => {
+      problems.push(`request to ${route.request().url()}`)
+      return route.abort()
+    })
+    page.on('pageerror', (e) => problems.push(`script error: ${e.message}`))
+    page.on('console', (m) => m.type() === 'error' && !/Failed to load resource: net::ERR_FAILED/.test(m.text()) && problems.push(`console error: ${m.text()}`))
+    await page.goto(PAGE, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByRole('button', { name: 'Choose files' }).first()).toBeVisible()
+    await use(page)
+    expect(problems, 'nothing may leave the file').toEqual([])
+  },
+})
+
+const add = async (page: Page, ...names: string[]) => {
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /^(Choose files|Add files)$/ }).first().click()])
+  await chooser.setFiles(names.map((n) => join(FILES, n)))
+}
+const thumbnails = async (page: Page, count: number) => {
+  const cards = page.locator('li[aria-label^="Page "]')
+  await expect(cards).toHaveCount(count)
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('li[aria-label^="Page "] img')].filter((i) => i.complete && i.naturalWidth > 0).length), { timeout: 30_000 }).toBe(count)
+}
+const exportPdf = async (page: Page) => {
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: /^Export/ }).first().click()])
+  return new Uint8Array(await (await import('node:fs/promises')).readFile((await download.path())!))
+}
+const notice = (page: Page) => page.locator('[role="status"][aria-live="polite"]').first()
+const tool = async (page: Page, name: RegExp) => {
+  await page.getByRole('button', { name: 'Tools' }).click()
+  await page.getByRole('menuitem', { name }).click()
+}
+
+test('opens from disk, and merging a PDF and a photo exports a PDF', async ({ app: page }) => {
+  await add(page, 'report.pdf', 'photo.jpg')
+  await thumbnails(page, 5)
+  const bytes = await exportPdf(page)
+  expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-')
+})
+
+test('the sample PDF opens as three pages', async ({ app: page }) => {
+  await page.getByRole('button', { name: 'Try with a sample PDF' }).click()
+  await thumbnails(page, 3)
+})
+
+test('a Chinese PDF is drawn (pdf.js character maps come from the file)', async ({ app: page }) => {
+  await add(page, 'cjk.pdf')
+  await thumbnails(page, 1)
+})
+
+test('links to the site pages go to the site', async ({ app: page }) => {
+  await expect(page.locator('footer').getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', 'https://cornerfold.org/privacy.html')
+})
+
+test('Word files are converted', async ({ app: page }) => {
+  await add(page, 'report.docx')
+  await expect(page.locator('li[aria-label^="Page "]').first()).toBeVisible({ timeout: 60_000 })
+})
+
+test('protect with a password works (qpdf runs from the file)', async ({ app: page }) => {
+  await add(page, 'report.pdf')
+  await thumbnails(page, 4)
+  await tool(page, /Protect with password/)
+  await page.getByLabel(/^Password/).first().fill('correct horse battery')
+  await page.getByLabel(/Confirm|Repeat/i).first().fill('correct horse battery').catch(() => {})
+  await page.getByRole('dialog').getByRole('button', { name: /Protect|Lock|Add password/ }).first().click()
+  await expect(notice(page)).toContainText(/protected|locked|password/i, { timeout: 60_000 })
+})
+
+test('reads text in a scan (OCR engine and English data come from the file)', async ({ app: page }) => {
+  await add(page, 'scanned-letter.pdf')
+  await thumbnails(page, 1)
+  await tool(page, /Read text in scans/)
+  await page.getByRole('dialog').getByRole('button', { name: 'Read text' }).click()
+  await expect(notice(page)).toContainText('Read the text on 1 page', { timeout: 200_000 })
+  const words = (await seenText(await exportPdf(page)))[0].items.map((i) => i.str).join(' ')
+  for (const w of ['INVOICE', '48213', '99887766']) expect(words).toContain(w)
+})
+
+test('a Hindi scan, read in Hindi, gives Hindi text (Hindi data comes from the file)', async ({ app: page }) => {
+  await add(page, 'scan-hindi.png')
+  await thumbnails(page, 1)
+  await tool(page, /Read text in scans/)
+  const panel = page.getByRole('dialog')
+  await panel.getByRole('checkbox', { name: /English/ }).uncheck()
+  await panel.getByRole('checkbox', { name: /Hindi/ }).check()
+  await panel.getByRole('button', { name: 'Read text' }).click()
+  await expect(notice(page)).toContainText('Read the text on 1 page.', { timeout: 200_000 })
+  const text = (await seenText(await exportPdf(page)))[0].items.map((i) => i.str).join('').replace(/\s+/g, '')
+  for (const w of ['भारत', 'सरकार', '556677']) expect(text).toContain(w)
+})

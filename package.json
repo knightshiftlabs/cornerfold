@@ -18,7 +18,9 @@
     "version": "node scripts/stamp-date.mjs",
     "check:live": "node scripts/check-live.mjs",
     "bench": "npm run build && playwright test --config playwright.bench.config.ts",
-    "mutate": "stryker run"
+    "mutate": "stryker run",
+    "build:single": "node scripts/build-single.mjs",
+    "test:single": "npm run build:single && playwright test --config playwright.single.config.ts"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "^2.11.1",
