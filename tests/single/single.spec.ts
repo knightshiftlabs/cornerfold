@@ -105,3 +105,18 @@ test('a Hindi scan, read in Hindi, gives Hindi text (Hindi data comes from the f
   const text = (await seenText(await exportPdf(page)))[0].items.map((i) => i.str).join('').replace(/\s+/g, '')
   for (const w of ['भारत', 'सरकार', '556677']) expect(text).toContain(w)
 })
+
+test('a damaged copy says so instead of failing in the dark', async ({ app: page }) => {
+  // Change one character in the English language data, as a cut-off download or a bad copy might.
+  await page.evaluate(() => {
+    const el = document.getElementById('cf:ocr/eng.traineddata.gz')!
+    const t = el.textContent!
+    el.textContent = t.slice(0, 5000) + (t[5000] === 'A' ? 'B' : 'A') + t.slice(5001)
+  })
+  await add(page, 'scanned-letter.pdf')
+  await thumbnails(page, 1)
+  await tool(page, /Read text in scans/)
+  await page.getByRole('dialog').getByRole('button', { name: 'Read text' }).click()
+  await expect(notice(page)).toContainText('is damaged', { timeout: 60_000 })
+  await expect(notice(page)).toContainText('fresh copy')
+})
