@@ -1,0 +1,53 @@
+# Every Monday (and on demand): downloads the newest published release the way anyone would, and checks it. The
+# checksums must match, GitHub's signed statement of where each file was built must verify, and the one-file copy
+# must open from disk with no network and run. A release that was altered, or one that no longer works, fails here
+# even though nothing in the repository changed.
+name: Verify the latest release
+on:
+  schedule:
+    - cron: '43 4 * * 1' # Mondays, 10:13 India time
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Download the latest release
+        run: |
+          mkdir -p dl && cd dl
+          TAG=$(gh api repos/${{ github.repository }}/releases/latest --jq .tag_name)
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          gh release download "$TAG" --repo ${{ github.repository }}
+          ls -l
+      - name: Checksums match
+        run: |
+          cd dl
+          grep -E "cornerfold-.*\.(tar\.gz|html)$" SHA256SUMS.txt | sha256sum -c -
+      - name: Signed statement of origin verifies
+        run: |
+          cd dl
+          # Releases up to 1.25.0 were published before signed statements were added, and have none.
+          if [ "$(printf '%s\n' "$TAG" v1.25.0 | sort -V | tail -1)" = "v1.25.0" ]; then
+            echo "$TAG predates signed statements; skipping."; exit 0
+          fi
+          for f in cornerfold-*.tar.gz cornerfold-*.html; do
+            gh attestation verify "$f" --repo ${{ github.repository }}
+          done
+      - run: npm ci
+      - name: Install Chrome
+        run: npx playwright install --with-deps chromium
+      - name: The one-file copy opens from disk and works with the network off
+        run: |
+          HTML=$(ls dl/cornerfold-*.html 2>/dev/null | head -1)
+          if [ -z "$HTML" ]; then echo "This release has no one-file copy (it predates 1.25.0)."; exit 0; fi
+          mkdir -p dist-single && cp "$HTML" dist-single/cornerfold.html
+          npx playwright test --config playwright.single.config.ts
