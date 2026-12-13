@@ -100,7 +100,9 @@ jobs:
           # The same app as one offline file with the text reader and every language inside it.
           npm run build:single
           cp dist-single/cornerfold.html "release/cornerfold-$VERSION.html"
-          (cd release && sha256sum "cornerfold-$VERSION.tar.gz" "cornerfold-$VERSION.html" >> SHA256SUMS.txt)
+          # The list of every package the build used, with versions, hashes and licences (CycloneDX, which security tools read).
+          node scripts/make-sbom.mjs "release/cornerfold-$VERSION.cdx.json"
+          (cd release && sha256sum "cornerfold-$VERSION.tar.gz" "cornerfold-$VERSION.html" "cornerfold-$VERSION.cdx.json" >> SHA256SUMS.txt)
       # A signed statement, made by GitHub, that these exact files were built from this commit by this workflow. Anyone
       # can check a download with `gh attestation verify <file> --repo knightshiftlabs/cornerfold`.
       - name: Sign where the files came from
@@ -109,10 +111,11 @@ jobs:
           subject-path: |
             release/cornerfold-*.tar.gz
             release/cornerfold-*.html
+            release/cornerfold-*.cdx.json
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${TAG#v}"
-          gh release create "$TAG" "release/cornerfold-$VERSION.tar.gz" "release/cornerfold-$VERSION.html" release/SHA256SUMS.txt \
+          gh release create "$TAG" "release/cornerfold-$VERSION.tar.gz" "release/cornerfold-$VERSION.html" "release/cornerfold-$VERSION.cdx.json" release/SHA256SUMS.txt \
             --title "Cornerfold $VERSION" --notes-file release/notes.md --verify-tag
