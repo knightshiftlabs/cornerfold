@@ -20,11 +20,12 @@ test('every stored picture comes out once, at its own size, as PNG, keeping its 
   await app.tool(/Pictures in the pages/)
   const out = await app.download(() => app.dialog().getByRole('button', { name: 'Save pictures' }).click())
   expect(out.name).toBe('scan-pictures.zip')
+  // The notice is up for a few seconds only, so it is read first, before the slow checks of the file's contents.
+  await expect(app.notice()).toContainText('Saved 4 pictures')
   const files = unzip(out.bytes)
   expect(Object.keys(files).sort()).toEqual(['scan-page-01-picture-1.png', 'scan-page-03-picture-1.png', 'scan-page-04-picture-1.png', 'scan-page-05-picture-1.png'])
   expect(Object.values(files).map((b) => imageSize(b).join('x'))).toEqual(['2400x3400', '2400x3400', '2400x3400', '1400x1000'])
   expect(files['scan-page-05-picture-1.png'][25]).toBe(6) // PNG colour type 6: with an alpha channel
-  await expect(app.notice()).toContainText('Saved 4 pictures')
 })
 
 test('a page with a redaction box gives no pictures, and the notice says it was skipped', async ({ page, app }) => {
