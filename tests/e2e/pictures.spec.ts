@@ -16,8 +16,12 @@ test('every stored picture comes out once, at its own size, as PNG, keeping its 
   await app.card(1).click()
   await app.tool(/^Duplicate/)
   await app.thumbnails(5)
-  await page.keyboard.press('Escape')
+  // Page 1 is still selected, and a tool works on the selected pages. Clearing the selection with its button, not with
+  // the Escape key, which is ignored while the menu is still closing (slower browsers pressed it too early).
+  await page.getByRole('button', { name: 'Clear selection' }).click()
+  await expect(page.getByRole('button', { name: 'Clear selection' })).toHaveCount(0)
   await app.tool(/Pictures in the pages/)
+  await expect(app.dialog()).toContainText('all 5 pages')
   const out = await app.download(() => app.dialog().getByRole('button', { name: 'Save pictures' }).click())
   expect(out.name).toBe('scan-pictures.zip')
   // The notice is up for a few seconds only, so it is read first, before the slow checks of the file's contents.
