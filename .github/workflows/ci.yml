@@ -25,6 +25,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: No known vulnerabilities in what ships
+        run: npm audit --omit=dev --audit-level=moderate
       - run: npm run test:coverage
       - run: npm run build
       - name: Starting JavaScript under 100 KB compressed
@@ -55,6 +57,34 @@ jobs:
           path: tests/fuzz/failures/
           retention-days: 14
           if-no-files-found: ignore
+
+  # The one-file copy that every release carries (about 95 MB, the whole app with OCR inside). It is built and tested
+  # here on every change, so a break shows up in a pull request and not in the middle of a release, and it is built
+  # twice, in different folders, to check the two files are identical.
+  one-file:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Chrome for the browser tests
+        run: npx playwright install --with-deps chromium
+      - run: npm run test:single
+      - name: The same file when built in another folder
+        run: node scripts/check-reproducible-single.mjs
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: one-file-report
+          path: |
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
 
   # The browser tests: the built site, served with its real security headers, driven in Chrome on a desktop
   # and a phone. A separate job, so a browser failure and a unit-test failure each show on their own.

@@ -8,6 +8,12 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Added
+- Each release's files (the site archive and the one-file copy) now come with a signed statement from GitHub that they were built from that exact commit. The "How it's built" page says how to check a download.
+
+### Changed
+- The one-file copy is built and tested on every change, and built a second time in another folder to check the two are identical, so a problem shows up before a release. Dependencies that ship are also checked for known vulnerabilities on every change.
+
 ## [1.25.0] - 2026-12-13
 
 ### Added
