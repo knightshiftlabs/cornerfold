@@ -8,16 +8,14 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
-### Changed
-- The one-file copy now checks each part of itself before using it. If the file was cut short or damaged when it was copied or downloaded, it says so and suggests getting a fresh copy, instead of failing with a blank page or an engine that won't start. Starting the text reader also uses far less memory.
+## [1.26.0] - 2026-12-14
 
 ### Added
 - Each release now includes a list of every software package it was built from (`cornerfold-X.Y.Z.cdx.json`, in the CycloneDX format that security tools read), with exact versions, checksums and licences. It is signed in the same way as the other release files.
-
-### Added
 - Each release's files (the site archive and the one-file copy) now come with a signed statement from GitHub that they were built from that exact commit. The "How it's built" page says how to check a download.
 
 ### Changed
+- The one-file copy now checks each part of itself before using it. If the file was cut short or damaged when it was copied or downloaded, it says so and suggests getting a fresh copy, instead of failing with a blank page or an engine that won't start. Starting the text reader also uses far less memory.
 - The one-file copy is built and tested on every change, and built a second time in another folder to check the two are identical, so a problem shows up before a release. Dependencies that ship are also checked for known vulnerabilities on every change.
 
 ## [1.25.0] - 2026-12-13
