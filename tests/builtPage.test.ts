@@ -77,6 +77,9 @@ describe('the How it’s built page', () => {
   it('checks on every change that a second build in another folder gives the same files', () => {
     expect(read('.github/workflows/ci.yml')).toContain('node scripts/check-reproducible.mjs')
     expect(text).toContain('every change is built a second time in another folder and the two must match')
+    expect(text).toContain('gh attestation verify')
+    expect(read('.github/workflows/release.yml')).toContain('actions/attest-build-provenance@')
+    expect(read('scripts/check-reproducible-single.mjs')).toContain('build:single')
   })
 
   it('runs the redaction test on every way out it names, and the weekly mutation testing it describes', () => {
