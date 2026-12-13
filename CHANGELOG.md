@@ -9,6 +9,9 @@ This file is the source for the public page at /changes.html, which is generated
 ## [Unreleased]
 
 ### Added
+- Each release now includes a list of every software package it was built from (`cornerfold-X.Y.Z.cdx.json`, in the CycloneDX format that security tools read), with exact versions, checksums and licences. It is signed in the same way as the other release files.
+
+### Added
 - Each release's files (the site archive and the one-file copy) now come with a signed statement from GitHub that they were built from that exact commit. The "How it's built" page says how to check a download.
 
 ### Changed
