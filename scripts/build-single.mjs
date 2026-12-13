@@ -73,7 +73,11 @@ html = html
 if (/(src|href)="\/(src|theme|look)/.test(html)) throw new Error('index.html still points at files outside the page')
 // The app's styles and code.
 html = html.replace('</head>', () => `<style>${text(`dist-single/assets/${css[0]}`)}</style>\n  </head>`)
-const data = files.map(([name, bytes, enc]) => `<script type="application/octet-stream" id="cf:${name}"${enc ? ` data-encoding="${enc}"` : ''}>${bytes.toString('base64')}</script>`).join('\n')
+// Each block carries the SHA-256 of the bytes it holds, so a copy of the file damaged on the way (a cut-off download, a
+// bad USB stick) is reported as damaged when a block is used, not as a blank page or an engine that will not start.
+const data = files
+  .map(([name, bytes, enc]) => `<script type="application/octet-stream" id="cf:${name}" data-sha256="${createHash('sha256').update(bytes).digest('hex')}"${enc ? ` data-encoding="${enc}"` : ''}>${bytes.toString('base64')}</script>`)
+  .join('\n')
 html = html.replace('</body>', () => `<script type="module">${safeScript(text(`dist-single/assets/${js[0]}`))}</script>\n${data}\n  </body>`)
 
 const out = at('dist-single/cornerfold.html')

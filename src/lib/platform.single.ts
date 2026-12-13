@@ -13,15 +13,31 @@ export const SINGLE = true
 /** Pages of the website, which this file does not carry: links to them go to the site. */
 export const site = (path: string) => `https://cornerfold.org${path}`
 
-/** The bytes of a file the build put in the page (gunzipped first when it was stored compressed). */
+const DAMAGED = (name: string) =>
+  `${name} in this file is damaged, so part of it cannot run. The file was probably cut short or changed when it was copied or downloaded. Get a fresh copy of the file (compare its checksum with the one on the release page).`
+
+const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
+
+/** The bytes of a file the build put in the page (checked against the checksum the build wrote beside it, then gunzipped when it was stored compressed). */
 export async function embedded(name: string): Promise<Uint8Array> {
   const el = document.getElementById(`cf:${name}`)
-  if (!el) throw new Error(`${name} is missing from this file`)
-  const text = el.textContent ?? ''
-  const raw = Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
+  if (!el) throw new Error(`${name} is missing from this file. ${DAMAGED(name)}`)
+  let raw: Uint8Array
+  try {
+    raw = Uint8Array.from(atob(el.textContent ?? ''), (c) => c.charCodeAt(0))
+  } catch {
+    throw new Error(DAMAGED(name))
+  }
+  const want = el.getAttribute('data-sha256')
+  // Browsers offer the checksum function on pages opened from disk too; where one does not, the data is used as it is.
+  if (want && globalThis.crypto?.subtle && hex(await crypto.subtle.digest('SHA-256', raw as BufferSource)) !== want) throw new Error(DAMAGED(name))
   if (el.getAttribute('data-encoding') !== 'gzip') return raw
-  const stream = new Blob([raw as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))
-  return new Uint8Array(await new Response(stream).arrayBuffer())
+  try {
+    const stream = new Blob([raw as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))
+    return new Uint8Array(await new Response(stream).arrayBuffer())
+  } catch {
+    throw new Error(DAMAGED(name))
+  }
 }
 
 const blobUrl = (bytes: Uint8Array, type: string) => URL.createObjectURL(new Blob([bytes as BlobPart], { type }))
@@ -66,7 +82,13 @@ export async function ocrOptions(legacy: boolean) {
   // engine is already there and does not look for it.
   const workerPath = await once(file, async () => {
     const [core, worker] = await Promise.all([embedded(`ocr/${file}`), embedded('ocr/worker.min.js')])
-    return blobUrl(new Uint8Array([...core, ...new TextEncoder().encode('\n;\n'), ...worker]), 'text/javascript')
+    // Joined byte by byte into one buffer (spreading several megabytes into a list first would need many times the memory).
+    const gap = new TextEncoder().encode('\n;\n')
+    const joined = new Uint8Array(core.length + gap.length + worker.length)
+    joined.set(core, 0)
+    joined.set(gap, core.length)
+    joined.set(worker, core.length + gap.length)
+    return blobUrl(joined, 'text/javascript')
   })
   return { workerPath, workerBlobURL: false, cacheMethod: 'none' as const, gzip: true }
 }

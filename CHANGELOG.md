@@ -8,6 +8,9 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Changed
+- The one-file copy now checks each part of itself before using it. If the file was cut short or damaged when it was copied or downloaded, it says so and suggests getting a fresh copy, instead of failing with a blank page or an engine that won't start. Starting the text reader also uses far less memory.
+
 ### Added
 - Each release's files (the site archive and the one-file copy) now come with a signed statement from GitHub that they were built from that exact commit. The "How it's built" page says how to check a download.
 
