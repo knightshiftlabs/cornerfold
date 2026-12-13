@@ -1,0 +1,29 @@
+# GitHub's CodeQL scanner reads the source for known kinds of bug (injection, unsafe patterns, prototype pollution and
+# similar) on every pull request into dev or main, and once a week, so a new rule is applied to old code too. Findings
+# show under the repository's Security tab. It reads the code and sends nothing anywhere.
+name: CodeQL
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 3 * * 1' # Mondays, 08:47 India time
+permissions:
+  contents: read
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # to report findings
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: /language:javascript-typescript
