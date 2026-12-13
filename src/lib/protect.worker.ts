@@ -1,7 +1,7 @@
 // Runs qpdf to lock a PDF. Loaded only when someone protects a file, and the 1.3 MB engine only then.
 import createQpdf from '@neslinesli93/qpdf-wasm'
 import wasmUrl from '@neslinesli93/qpdf-wasm/dist/qpdf.wasm?url'
-import { encryptWith, type ProtectOptions, type Qpdf } from './protect'
+import { encryptWith, type ProtectOptions, type Qpdf } from './protectCore'
 
 self.onmessage = async (e: MessageEvent<{ bytes: Uint8Array; options: ProtectOptions; owner: string }>) => {
   try {

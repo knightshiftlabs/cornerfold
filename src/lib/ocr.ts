@@ -8,6 +8,7 @@ import { targets } from './actions'
 import { onStop, throwIfCancelled } from './cancel'
 import { runJob, textLayerInWorker } from './engine'
 import { placeWords, type PlacedWord, type SeenWord } from './ocrLayer'
+import { ocrLanguages, ocrOptions } from './platform'
 import { languageByCode, languagesForScript, type OcrChoice } from './ocrLanguages'
 import { openPdf, pageText, releaseSource, renderForOcr } from './pdf'
 import { newId, useStore, type Page } from './store'
@@ -19,17 +20,6 @@ const maxSide = () => ((navigator as Navigator & { deviceMemory?: number }).devi
 const PROBE_PX = 1400
 /** Words Tesseract is less sure of than this (out of 100) are left out: they are almost always specks, not words. */
 const MIN_CONFIDENCE = 30
-
-const files = {
-  workerPath: `${__OCR_DIR__}/worker.min.js`,
-  corePath: __OCR_DIR__,
-  langPath: __OCR_DIR__,
-  // A worker started from this site's own file, not from a blob: address, which the security policy forbids.
-  workerBlobURL: false,
-  // The service worker keeps these files; Tesseract keeping a second copy in IndexedDB would only take space.
-  cacheMethod: 'none',
-  gzip: true,
-}
 
 /**
  * Tesseract writes its notes (settings a model doesn't use, a page with too little text to judge) to the browser
@@ -46,19 +36,19 @@ let detector: Promise<Recognizer> | null = null
 async function recognizer(languages: readonly string[]) {
   const langs = languages.join('+')
   if (!engine) {
-    const worker = createWorker(langs, OEM.LSTM_ONLY, files, QUIET)
+    const worker = ocrOptions(false).then(async (o) => createWorker(await ocrLanguages(languages), OEM.LSTM_ONLY, o, QUIET))
     engine = { worker, langs }
     worker.catch(() => (engine = null))
   } else if (engine.langs !== langs) {
     const r = await engine.worker
     engine.langs = langs
-    await r.reinitialize(langs, OEM.LSTM_ONLY, QUIET)
+    await r.reinitialize(await ocrLanguages(languages), OEM.LSTM_ONLY, QUIET)
   }
   return engine.worker
 }
 
 function scriptDetector() {
-  detector ??= createWorker('osd', OEM.TESSERACT_ONLY, { ...files, legacyCore: true, legacyLang: true }, QUIET)
+  detector ??= ocrOptions(true).then(async (o) => createWorker(await ocrLanguages(['osd']), OEM.TESSERACT_ONLY, { ...o, legacyCore: true, legacyLang: true }, QUIET))
   detector.catch(() => (detector = null))
   return detector
 }

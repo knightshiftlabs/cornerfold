@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { site } from '../lib/platform'
 import { ShieldCheck, WifiOff } from 'lucide-react'
 import { reportHref } from '../lib/report'
 
@@ -62,7 +63,7 @@ export function PrivacyBadge() {
             {!online && ' Right now you’re offline, and everything still works.'}
           </p>
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
-            <a href="/privacy.html#check" className="font-semibold text-link hover:underline">
+            <a href={site('/privacy.html#check')} className="font-semibold text-link hover:underline">
               Check it yourself
             </a>
             <a href={reportHref(__APP_VERSION__, navigator.userAgent)} className="font-semibold text-link hover:underline">

@@ -7,10 +7,12 @@ import { forgetSources, getWorker } from './lib/engine'
 import { onRelease, useStore } from './lib/store'
 import { startPrefs } from './lib/prefs'
 import { startUpdates } from './lib/updates'
+import { SINGLE } from './lib/platform'
 import { warmUpSoon } from './lib/warm'
 
 startPrefs()
-startUpdates()
+// The one-file build has no server and no newer version to ask about.
+if (!SINGLE) startUpdates()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

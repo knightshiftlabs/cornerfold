@@ -3,6 +3,7 @@
 import type { MarkImage } from './marks'
 import { ImageTooLargeError, MAX_SIGNATURE_PHOTO_BYTES, MAX_SIGNATURE_PHOTO_PIXELS, UNKNOWN_PICTURE_PIXELS, admit, decodeBudget } from './imageLimits'
 import { newId } from './store'
+import { signatureFontUrl } from './platform'
 
 /** Shown wherever a signature is made or placed. */
 export const SIGNATURE_NOTE =
@@ -40,7 +41,7 @@ export async function inkToImage(canvas: HTMLCanvasElement): Promise<MarkImage |
 let fontReady: Promise<void> | null = null
 /** The handwriting font for typed signatures, loaded the first time it is needed. */
 export function loadSignatureFont() {
-  fontReady ??= import('@fontsource/caveat/files/caveat-latin-400-normal.woff2?url').then(async ({ default: url }) => {
+  fontReady ??= signatureFontUrl().then(async (url) => {
     const face = new FontFace('Cornerfold Signature', `url(${url})`)
     document.fonts.add(await face.load())
   })

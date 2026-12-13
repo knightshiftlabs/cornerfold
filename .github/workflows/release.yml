@@ -95,11 +95,14 @@ jobs:
           node scripts/release-assets.mjs "$VERSION" release
           # A fixed order, owner and time, so building the same commit twice gives the same archive.
           tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='2026-01-01 00:00Z' -C dist -cf - . | gzip -n > "release/cornerfold-$VERSION.tar.gz"
-          (cd release && sha256sum "cornerfold-$VERSION.tar.gz" >> SHA256SUMS.txt)
+          # The same app as one offline file with the text reader and every language inside it.
+          npm run build:single
+          cp dist-single/cornerfold.html "release/cornerfold-$VERSION.html"
+          (cd release && sha256sum "cornerfold-$VERSION.tar.gz" "cornerfold-$VERSION.html" >> SHA256SUMS.txt)
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${TAG#v}"
-          gh release create "$TAG" "release/cornerfold-$VERSION.tar.gz" release/SHA256SUMS.txt \
+          gh release create "$TAG" "release/cornerfold-$VERSION.tar.gz" "release/cornerfold-$VERSION.html" release/SHA256SUMS.txt \
             --title "Cornerfold $VERSION" --notes-file release/notes.md --verify-tag

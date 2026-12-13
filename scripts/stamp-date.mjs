@@ -88,7 +88,9 @@ function main() {
   console.log(`CHANGELOG.md: version ${version} dated ${date}`)
 
   let lastTag = null
-  try { lastTag = git(['describe', '--tags', '--abbrev=0']).trim() } catch { /* no earlier release */ }
+  // The highest version tag, not the nearest one: release tags sit on main's merge commits, which dev's history doesn't contain,
+  // so `git describe` finds a much older tag and would re-date the policy pages at every release.
+  try { lastTag = git(['tag', '--list', 'v*', '--sort=-v:refname']).split('\n')[0].trim() || null } catch { /* no earlier release */ }
   for (const rel of ['public/privacy.html', 'public/terms.html']) {
     const file = join(root, rel)
     if (!existsSync(file)) continue

@@ -1,0 +1,42 @@
+// Where the app gets its workers, engine data and fonts from. This is the website's version: files served from
+// cornerfold.org itself (see vite.config.ts). The one-file build (npm run build:single) swaps this module for
+// platform.single.ts, which carries all of it inside the page instead, so the page also works opened from disk.
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+
+/** True only in the one-file build. */
+export const SINGLE = false
+
+/** Where a link to one of the site's pages points. On the website that is the page itself. */
+export const site = (path: string) => path
+
+export const pdfjsWorker = () => new Worker(pdfWorkerUrl, { type: 'module' })
+
+/**
+ * Where pdf.js finds its character maps (Chinese, Japanese and Korean text in the standard encodings) and standard
+ * fonts, on this site (see vite.config.ts). Without the maps, such text is neither drawn nor read.
+ */
+export const PDFJS_DATA = { cMapUrl: `${__PDFJS_DIR__}/cmaps/`, cMapPacked: true, standardFontDataUrl: `${__PDFJS_DIR__}/standard_fonts/` }
+
+export const engineWorker = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+export const protectWorker = () => new Worker(new URL('./protect.worker.ts', import.meta.url), { type: 'module' })
+
+export const signatureFontUrl = () => import('@fontsource/caveat/files/caveat-latin-400-normal.woff2?url').then((m) => m.default)
+
+/** How text recognition's worker finds its engine and language data. `legacy` is the older half used to detect scripts. */
+export async function ocrOptions(_legacy: boolean) {
+  return {
+    workerPath: `${__OCR_DIR__}/worker.min.js`,
+    corePath: __OCR_DIR__,
+    langPath: __OCR_DIR__,
+    // A worker started from this site's own file, not from a blob: address, which the security policy forbids.
+    workerBlobURL: false,
+    // The service worker keeps these files; Tesseract keeping a second copy in IndexedDB would only take space.
+    cacheMethod: 'none' as const,
+    gzip: true,
+  }
+}
+
+/** The languages to hand Tesseract: on the website, just their codes, and it fetches the data from /ocr/. */
+export async function ocrLanguages(codes: readonly string[]): Promise<string | { code: string; data: Uint8Array }[]> {
+  return codes.join('+')
+}
