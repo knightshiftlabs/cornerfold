@@ -8,6 +8,11 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.26.1] - 2026-12-14
+
+### Fixed
+- In the dark look, the text in Extract text was pale grey on a cream box and almost impossible to read. Text in every field and list that sits on a light surface is now dark ink in all looks, and a browser test checks it.
+
 ## [1.26.0] - 2026-12-14
 
 ### Added

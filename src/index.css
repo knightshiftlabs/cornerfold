@@ -1,6 +1,13 @@
 @import "tailwindcss" source("../src");
 
 /* The look itself (colours, themes, accents, desks) is in public/look.css, which every page of the site shares. */
+
+/* Paper is the light surface fields and result lists sit on, in every theme (cream in the dark one). Whatever sits on it
+   is dark ink, so text, muted text and the caret stay readable; a field that forgot to say so showed pale text on cream.
+   In the components layer, so a class that really wants another colour on the same element still wins. */
+@layer components {
+  .bg-paper { color: var(--on-paper); --text: var(--on-paper); --muted: var(--on-paper-muted); caret-color: var(--on-paper); }
+}
 @theme inline {
   --color-desk: var(--desk);
   --color-desk-2: var(--desk-2);
