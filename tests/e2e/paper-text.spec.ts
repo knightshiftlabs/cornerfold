@@ -8,8 +8,9 @@ const TOOLS = [/^Text/, /Protect with password/, /Watermark/, /Page numbers/, /F
 
 for (const theme of ['dark', 'light', 'midnight'] as const) {
   test(`text on paper is readable in the ${theme} theme`, async ({ page, app, browserName }) => {
-    // The rule is plain CSS that every browser applies the same way, and the whole suite runs it in all three; this check
-    // reads colours through a canvas, which WebKit's test build does not allow under the page's strict security policy.
+    // The rule is plain CSS that every browser applies the same way, and the rest of the suite runs it in all three. This
+    // check failed in WebKit only, with an inline-stylesheet security-policy error whose cause was not found (WebKit cannot
+    // be run where this was written), so it runs in Chromium, where it was proven to fail without the fix.
     test.skip(browserName !== 'chromium', 'colour check runs in Chromium only')
     await look(page, { theme })
     await app.open()
