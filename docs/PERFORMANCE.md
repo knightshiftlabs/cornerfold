@@ -58,6 +58,21 @@ Two runs on the same machine agreed to within about 0.3 s per step.
 **Not measured yet:** fitting a file under a size limit (it compresses several times to find the right level, and is
 the slowest job: over a minute for two photo pages on a slow machine), phones, Firefox and Safari.
 
+## Reading text in scans
+
+Ten pages of dense scanned text (45 lines each, 200 dots to the inch, `Detect automatically`), from clicking
+`Read text` to the result, in Chrome 158 on a 2-core machine, 17 December 2026:
+
+| | Time |
+|---|---|
+| One page at a time (1.26.1) | 56 s |
+| One page per core (2 here) | 32 s |
+
+Each page is drawn at 300 dots to the inch and read by Tesseract, which keeps one processor core fully busy. Pages
+are now read one per core, up to four at once. Each extra reader holds about 150 MB, so a device that reports 4 GB
+of memory or less uses at most two, and one with 2 GB or less reads one page at a time. Not measured yet: phones,
+and machines with more cores.
+
 **In CI:** the `benchmarks` job runs this on every change and attaches `results.json`. It is a report, not a gate:
 its limits (15 s for every step, 45 s for the 60-photo file) are about five times the numbers above, so it fails only
 when something becomes many times slower, not because a shared CI machine had a slow minute.
