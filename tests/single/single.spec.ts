@@ -61,6 +61,25 @@ test('a Chinese PDF is drawn (pdf.js character maps come from the file)', async 
   await thumbnails(page, 1)
 })
 
+test('a JPEG 2000 picture is drawn (the pdf.js decoder comes from the file)', async ({ app: page }) => {
+  await add(page, 'jpx.pdf')
+  await thumbnails(page, 1)
+  // Blue on the left, yellow on the right: the picture was decoded, not left blank.
+  const [left, right] = await page.locator('li[aria-label^="Page "] img').first().evaluate(async (img: HTMLImageElement) => {
+    await img.decode().catch(() => {})
+    const c = document.createElement('canvas')
+    c.width = img.naturalWidth
+    c.height = img.naturalHeight
+    const x = c.getContext('2d')!
+    x.drawImage(img, 0, 0)
+    const at = (fx: number) => [...x.getImageData(Math.round(fx * c.width), Math.round(c.height / 2), 1, 1).data]
+    return [at(0.25), at(0.75)]
+  })
+  expect(left[2]).toBeGreaterThan(150)
+  expect(right[0]).toBeGreaterThan(200)
+  expect(right[2]).toBeLessThan(80)
+})
+
 test('links to the site pages go to the site', async ({ app: page }) => {
   await expect(page.locator('footer').getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', 'https://cornerfold.org/privacy.html')
 })

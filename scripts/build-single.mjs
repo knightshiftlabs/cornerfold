@@ -50,6 +50,8 @@ add('ocr/osd.traineddata.gz', 'node_modules/@tesseract.js-data/osd/4.0.0/osd.tra
 for (const l of OCR_LANGUAGES) add(`ocr/${l.code}.traineddata.gz`, `node_modules/@tesseract.js-data/${l.code}/4.0.0_best_int/${l.code}.traineddata.gz`)
 for (const dir of ['cmaps', 'standard_fonts'])
   for (const f of readdirSync(at(`node_modules/pdfjs-dist/${dir}`))) if (!f.startsWith('LICENSE')) add(`pdfjs/${dir}/${f}`, `node_modules/pdfjs-dist/${dir}/${f}`)
+// pdf.js's decoders for JPEG 2000 and JBIG2 pictures.
+for (const f of ['openjpeg.wasm', 'jbig2.wasm']) add(`pdfjs/wasm/${f}`, `node_modules/pdfjs-dist/wasm/${f}`)
 
 const { version: appVersion } = JSON.parse(text('package.json'))
 const icon = `data:image/svg+xml;base64,${readFileSync(at('public/icon.svg')).toString('base64')}`

@@ -73,7 +73,7 @@ export async function pdfText(bytes: Uint8Array): Promise<string[]> {
     const content = await (await pdf.getPage(i)).getTextContent()
     pages.push(content.items.map((it) => ('str' in it ? it.str + (it.hasEOL ? '\n' : '') : '')).join(''))
   }
-  await pdf.destroy()
+  await pdf.loadingTask.destroy()
   return pages
 }
 
@@ -132,7 +132,7 @@ export async function pdfPlaces(bytes: Uint8Array): Promise<{ str: string; x: nu
     }
     pages.push(rows.map(({ str, x, y }) => ({ str, x, y })))
   }
-  await pdf.destroy()
+  await pdf.loadingTask.destroy()
   return pages
 }
 

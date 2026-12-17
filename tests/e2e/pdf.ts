@@ -37,7 +37,7 @@ export async function seenText(bytes: Uint8Array) {
     })
     pages.push({ w: vp.width, h: vp.height, items })
   }
-  await doc.destroy()
+  await doc.loadingTask.destroy()
   return pages
 }
 
@@ -65,7 +65,7 @@ export async function inkAt(bytes: Uint8Array, points: [number, number][], pageN
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   await page.render({ canvasContext: ctx as never, viewport: vp }).promise
-  await doc.destroy()
+  await doc.loadingTask.destroy()
   return points.map(([fx, fy]) => {
     // A small patch around the point, so a thin stroke near it counts.
     const d = ctx.getImageData(Math.floor(fx * canvas.width) - 3, Math.floor(fy * canvas.height) - 3, 7, 7).data
@@ -80,7 +80,7 @@ export async function openWith(bytes: Uint8Array, password?: string) {
   try {
     const doc = await pdfjs.getDocument({ data: bytes.slice(), password, isEvalSupported: false, verbosity: 0 }).promise
     const text = (await (await doc.getPage(1)).getTextContent()).items.map((i) => ('str' in i ? i.str : '')).join(' ')
-    await doc.destroy()
+    await doc.loadingTask.destroy()
     return text
   } catch (e) {
     return (e as Error).name

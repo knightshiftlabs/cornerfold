@@ -12,7 +12,7 @@ async function inspect(bytes: Uint8Array) {
   const text = (await (await doc.getPage(1)).getTextContent()).items.map((i) => ('str' in i ? i.str : '')).join(' ')
   const permissions = await doc.getPermissions()
   const pages = doc.numPages
-  await doc.destroy()
+  await doc.loadingTask.destroy()
   return { pages, text, permissions }
 }
 

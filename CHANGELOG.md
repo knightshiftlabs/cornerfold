@@ -8,7 +8,11 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Fixed
+- With the older pdf.js, Firefox could show a photo that its camera had marked as turned (common with phone pictures) turned on the page, although PDF readers show it as stored. pdf.js 6.5 shows it as stored, and a browser test now checks this in Chrome, along with CMYK photos and JPEG 2000 pictures.
+
 ### Changed
+- Scanned and photographed pages draw about three times faster: 21 full-page photos showed every page in about 12 seconds on a 2-core computer and now take under 4, and compressing them is about 30% quicker. Cornerfold now uses pdf.js 6.5, which reads photos with the browser's own decoder instead of a slower one written in JavaScript. Pages with many photos use somewhat more memory while they are drawn (about 300 MB more at the peak for 20 to 60 photos).
 - Reading text in scans works on several pages at once, one per processor core, up to four at a time (fewer on a device with little memory). Ten scanned pages took 56 seconds on a 2-core computer and now take 32; a computer with more cores gains more.
 
 ## [1.26.1] - 2026-12-14

@@ -58,6 +58,22 @@ Two runs on the same machine agreed to within about 0.3 s per step.
 **Not measured yet:** fitting a file under a size limit (it compresses several times to find the right level, and is
 the slowest job: over a minute for two photo pages on a slow machine), phones, Firefox and Safari.
 
+## Photo pages: pdf.js 4.10 and 6.5
+
+The same 20-photo file as above, in Chrome 158 on a 2-core machine, 17 December 2026, measured on the release before
+the upgrade and after it, on the same machine:
+
+| | pdf.js 4.10 | pdf.js 6.5 |
+|---|---|---|
+| Every page card drawn (21 pages, all in view) | 11.3–12.0 s | 3.7–3.9 s |
+| Processor time in pdf.js's worker, for that | 13.6 s | 1.7 s |
+| Compress, Balanced: 20 photos | 4.0 s | 3.0 s |
+| Compress, Balanced: 60 photos | 11.3 s | 7.8 s |
+| Most memory, 20 / 60 photos | 1,503 / 1,760 MB | 1,823 / 2,054 MB |
+
+pdf.js 4.10 decoded every JPEG in JavaScript in Chrome; 6.5 uses the browser's built-in decoder. Text pages are
+unchanged (within a few tenths of a second, run to run). The cost is memory while photos are drawn.
+
 ## Reading text in scans
 
 Ten pages of dense scanned text (45 lines each, 200 dots to the inch, `Detect automatically`), from clicking

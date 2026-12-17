@@ -371,7 +371,7 @@ describe('page numbers and watermarks', () => {
       })
       out.push({ w: vp.width, h: vp.height, items })
     }
-    await doc.destroy()
+    await doc.loadingTask.destroy()
     return out
   }
   const label = (page: Awaited<ReturnType<typeof seen>>[number], text: string) => page.items.find((i) => i.str === text)
@@ -496,7 +496,7 @@ describe('Fill and sign: marks on pages', () => {
       })
       out.push({ w: vp.width, h: vp.height, items })
     }
-    await doc.destroy()
+    await doc.loadingTask.destroy()
     return out
   }
   /** The first page drawn to pixels, as it appears. `dark(fx, fy)` says whether there is ink at that point. */
@@ -511,7 +511,7 @@ describe('Fill and sign: marks on pages', () => {
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     await page.render({ canvasContext: ctx as never, viewport: vp }).promise
     const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data
-    await doc.destroy()
+    await doc.loadingTask.destroy()
     return {
       w: canvas.width,
       h: canvas.height,
@@ -640,7 +640,7 @@ describe('Fill and sign: form answers', () => {
     const lib = await import('pdfjs-dist/legacy/build/pdf.mjs')
     const doc = await lib.getDocument({ data: m.files![0].bytes.slice(), isEvalSupported: false, verbosity: 0 }).promise
     const text = (await (await doc.getPage(1)).getTextContent()).items.map((i) => ('str' in i ? i.str : '')).join(' ')
-    await doc.destroy()
+    await doc.loadingTask.destroy()
     expect(text).toContain('Asha Rao')
     expect(text).toContain('Delhi')
   })
