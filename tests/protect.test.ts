@@ -18,7 +18,7 @@ const open = async (bytes: Uint8Array, password?: string) => {
   const { getDocument } = await pdfjs()
   const doc = await getDocument({ data: bytes.slice(), password, isEvalSupported: false, verbosity: 0 }).promise
   const text = (await (await doc.getPage(1)).getTextContent()).items.map((i) => ('str' in i ? i.str : '')).join('')
-  await doc.destroy()
+  await doc.loadingTask.destroy()
   return text
 }
 

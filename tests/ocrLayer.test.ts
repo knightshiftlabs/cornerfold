@@ -24,7 +24,7 @@ async function seen(bytes: Uint8Array, scale: number) {
   // pdf.js adds a space between words it sees on one line; those are not words of their own.
   const items = (await page.getTextContent()).items.filter((i) => 'str' in i && i.str.trim()) as { str: string; transform: number[] }[]
   const out = items.map((i) => ({ str: i.str, at: viewport.convertToViewportPoint(i.transform[4], i.transform[5]) as [number, number] }))
-  await pdf.destroy()
+  await pdf.loadingTask.destroy()
   return out
 }
 
@@ -33,7 +33,7 @@ async function picture(bytes: Uint8Array, scale: number) {
   const pdf = await open(bytes)
   const viewport = (await pdf.getPage(1)).getViewport({ scale })
   const toPdf = (x: number, y: number) => viewport.convertToPdfPoint(x, y) as [number, number]
-  return { width: viewport.width, height: viewport.height, toPdf, done: () => pdf.destroy() }
+  return { width: viewport.width, height: viewport.height, toPdf, done: () => pdf.loadingTask.destroy() }
 }
 
 const words: SeenWord[] = [

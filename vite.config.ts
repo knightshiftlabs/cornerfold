@@ -36,9 +36,10 @@ const OCR_FILES: Record<string, string> = {
  */
 const PDFJS_DIR = `pdfjs/${version('pdfjs-dist')}`
 const PDFJS_FILES: Record<string, string> = Object.fromEntries(
-  ['cmaps', 'standard_fonts'].flatMap((dir) =>
+  ['cmaps', 'standard_fonts', 'wasm', 'iccs'].flatMap((dir) =>
     readdirSync(`node_modules/pdfjs-dist/${dir}`)
-      .filter((f) => !f.startsWith('LICENSE'))
+      // QuickJS runs scripts inside PDFs, which Cornerfold never does.
+      .filter((f) => !f.startsWith('LICENSE') && !f.startsWith('quickjs'))
       .map((f) => [`${PDFJS_DIR}/${dir}/${f}`, `node_modules/pdfjs-dist/${dir}/${f}`]),
   ),
 )
@@ -94,7 +95,7 @@ export default defineConfig({
       workbox: {
         clientsClaim: true,
         // The locking engine (.wasm) is cached too, so Protect with password works offline like everything else.
-        globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,txt,wasm,bcmap,pfb,ttf}'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,txt,wasm,bcmap,pfb,ttf,icc}'],
         // The link-preview image is for chat apps and social sites, not for the app itself.
         globIgnores: ['og.png', 'ocr/**'],
         // Text recognition's engine and data: kept the first time they are used, then served from that copy, so OCR

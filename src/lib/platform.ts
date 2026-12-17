@@ -15,7 +15,14 @@ export const pdfjsWorker = () => new Worker(pdfWorkerUrl, { type: 'module' })
  * Where pdf.js finds its character maps (Chinese, Japanese and Korean text in the standard encodings) and standard
  * fonts, on this site (see vite.config.ts). Without the maps, such text is neither drawn nor read.
  */
-export const PDFJS_DATA = { cMapUrl: `${__PDFJS_DIR__}/cmaps/`, cMapPacked: true, standardFontDataUrl: `${__PDFJS_DIR__}/standard_fonts/` }
+export const PDFJS_DATA = {
+  cMapUrl: `${__PDFJS_DIR__}/cmaps/`,
+  cMapPacked: true,
+  standardFontDataUrl: `${__PDFJS_DIR__}/standard_fonts/`,
+  // Decoders for JPEG 2000 and JBIG2 pictures and for ICC colour profiles, and the CMYK profile used to show print colours.
+  wasmUrl: `${__PDFJS_DIR__}/wasm/`,
+  iccUrl: `${__PDFJS_DIR__}/iccs/`,
+}
 
 export const engineWorker = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
 export const protectWorker = () => new Worker(new URL('./protect.worker.ts', import.meta.url), { type: 'module' })

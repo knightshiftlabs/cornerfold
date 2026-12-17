@@ -38,7 +38,7 @@ const docs = new Map<string, Promise<PDFDocumentProxy>>()
 export function openPdf(id: string, bytes: Uint8Array) {
   // pdf.js transfers the buffer to its worker, so hand it a copy and keep ours for export.
   const p = loadPdfEngine().then((m) =>
-    Promise.race([m.getDocument({ data: bytes.slice(), isEvalSupported: false, ...PDFJS_DATA }).promise, engineFailed]),
+    Promise.race([m.getDocument({ data: bytes.slice(), ...PDFJS_DATA }).promise, engineFailed]),
   )
   docs.set(id, p)
   p.catch(() => docs.delete(id))
@@ -47,7 +47,7 @@ export function openPdf(id: string, bytes: Uint8Array) {
 
 /** Free everything held for a file that no page, and no undo step, refers to any more. */
 export function releaseSource(id: string) {
-  docs.get(id)?.then((d) => d.destroy(), () => {})
+  docs.get(id)?.then((d) => d.loadingTask.destroy(), () => {})
   docs.delete(id)
   for (const map of [ready, pending] as Map<string, unknown>[]) {
     for (const k of [...map.keys()]) {
@@ -91,7 +91,7 @@ async function renderPdfPage(id: string, index: number) {
   const canvas = document.createElement('canvas')
   canvas.width = Math.ceil(viewport.width)
   canvas.height = Math.ceil(viewport.height)
-  await page.render({ canvasContext: canvas.getContext('2d')!, viewport }).promise
+  await page.render({ canvas, viewport }).promise
   page.cleanup()
   return toObjectUrl(canvas)
 }
@@ -138,7 +138,7 @@ async function drawPage(source: Source, index: number, rotation: number, longPx:
       const viewport = page.getViewport({ scale: longPx / Math.max(base.width, base.height), rotation: angle })
       canvas.width = Math.ceil(viewport.width)
       canvas.height = Math.ceil(viewport.height)
-      await page.render({ canvasContext: canvas.getContext('2d')!, viewport }).promise
+      await page.render({ canvas, viewport }).promise
       page.cleanup()
     } else {
       const landscape = (source.width ?? 1) >= (source.height ?? 1)
@@ -303,7 +303,7 @@ export async function renderForOcr(sourceId: string, index: number, longPx: numb
     const ctx = canvas.getContext('2d')!
     ctx.fillStyle = '#fff'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
-    await page.render({ canvasContext: ctx, viewport }).promise
+    await page.render({ canvas, canvasContext: ctx, viewport }).promise
     page.cleanup()
     const picture = await toBlob(canvas, 1, 'image/png')
     return { picture, toPdf: (x: number, y: number) => viewport.convertToPdfPoint(x, y) as [number, number] }
@@ -432,7 +432,8 @@ export async function pageFields(source: Source, index: number): Promise<FormFie
   const annotations = await page.getAnnotations({ intent: 'display' })
   const found = annotations.flatMap((a): FormField[] => {
     if (a.subtype !== 'Widget' || !a.fieldName || a.pushButton || a.hidden) return []
-    const [x1, y1, x2, y2] = vp.convertToViewportRectangle(a.rect)
+    const [x1, y1] = vp.convertToViewportPoint(a.rect[0], a.rect[1])
+    const [x2, y2] = vp.convertToViewportPoint(a.rect[2], a.rect[3])
     const tidy = String(a.fieldName).split('.').pop()!.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim()
     const label = String(a.alternativeText || tidy || a.fieldName)
     const box = { name: a.fieldName as string, label, x: Math.min(x1, x2) / vp.width, y: Math.min(y1, y2) / vp.height, w: Math.abs(x2 - x1) / vp.width, h: Math.abs(y2 - y1) / vp.height, readOnly: !!a.readOnly }

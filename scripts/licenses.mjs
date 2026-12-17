@@ -60,6 +60,12 @@ for (const [key, { pkg, dir }] of [...found].sort(([a], [b]) => a.localeCompare(
   parts.push('', rule, `${key}`, `License: ${id}`, homepage(pkg) && `Source: ${homepage(pkg)}`, rule)
   for (const f of files) parts.push('', readFileSync(join(dir, f), 'utf8').trim())
   // The engine inside this package is QPDF, which is Apache-2.0 and needs its own notice as well.
+  // pdf.js ships decoders built from other projects (OpenJPEG, PDFium's JBIG2, qcms) and a CMYK colour profile, each
+  // with its own licence in the folder Cornerfold serves them from.
+  if (pkg.name === 'pdfjs-dist')
+    for (const sub of ['wasm', 'iccs'])
+      for (const f of readdirSync(join(dir, sub)).filter((f) => /^licen[cs]e/i.test(f) && !/QUICKJS/i.test(f)).sort())
+        parts.push('', `--- ${sub}/${f} ---`, readFileSync(join(dir, sub, f), 'utf8').trim())
   if (pkg.name === '@neslinesli93/qpdf-wasm') parts.push('', readFileSync(join(root, 'scripts', 'notices', 'qpdf-apache-2.0.txt'), 'utf8').trim())
   if (!files.length) parts.push('', `(No license file shipped with this package. Declared license: ${id}.)`)
 }

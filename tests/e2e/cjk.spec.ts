@@ -6,7 +6,11 @@ import type { Page } from '@playwright/test'
 const editor = (page: Page) => page.getByRole('dialog', { name: 'Fill and sign' })
 const finder = (page: Page) => page.getByRole('dialog', { name: 'Find and redact' })
 
-/** How much dark ink the first page's card shows: none means the letters were not drawn. */
+/**
+ * How much dark ink the first page's card shows: none means the letters were not drawn. pdf.js 6 draws these
+ * non-embedded CJK fonts in a lighter weight than 4.10 did (about 40 dark pixels on the card instead of about 130),
+ * so the bar is set well above none rather than near the old count.
+ */
 async function inkOnCard(page: Page) {
   const card = page.getByRole('button', { name: 'Page 1' }).locator('img').first()
   await expect(card).toBeVisible({ timeout: 20_000 })
@@ -28,7 +32,7 @@ test('Chinese and Japanese text is read, found and drawn', async ({ page, app })
   await app.open()
   await app.add('cjk.pdf')
   await app.thumbnails(1)
-  expect(await inkOnCard(page)).toBeGreaterThan(50)
+  expect(await inkOnCard(page)).toBeGreaterThan(20)
 
   await app.tool(/^Text/)
   await app.dialog().getByRole('button', { name: 'Extract text' }).click()
@@ -54,7 +58,7 @@ test('with the network off after one visit, a Chinese and Japanese PDF still rea
     await page.reload({ waitUntil: 'domcontentloaded' })
     await app.add('cjk.pdf')
     await app.thumbnails(1)
-    expect(await inkOnCard(page)).toBeGreaterThan(50)
+    expect(await inkOnCard(page)).toBeGreaterThan(20)
     await app.tool(/^Text/)
     await app.dialog().getByRole('button', { name: 'Extract text' }).click()
     await expect(app.dialog().getByLabel('The text')).toHaveValue(/王小明[\s\S]*東京都/, { timeout: 30_000 })

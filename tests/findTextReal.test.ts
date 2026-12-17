@@ -41,7 +41,7 @@ async function inkSpan(fontName: StandardFonts, y: number, before: string, term:
   let hi = -Infinity
   for (let py = 0; py < canvas.height; py++)
     for (let px = 0; px < canvas.width; px++) if (d[(py * canvas.width + px) * 4] < 160) (lo = Math.min(lo, px)), (hi = Math.max(hi, px + 1))
-  await pdf.destroy()
+  await pdf.loadingTask.destroy()
   return [lo / scale, hi / scale]
 }
 
@@ -82,7 +82,7 @@ async function pieces() {
   c2.fillRect(0, 0, canvas.width, canvas.height)
   await p.render({ canvasContext: c2 as never, viewport: rv }).promise
   const raster: Raster = c2.getImageData(0, 0, canvas.width, canvas.height)
-  await pdf.destroy()
+  await pdf.loadingTask.destroy()
   return { items, measure, toFraction, metrics, raster }
 }
 
