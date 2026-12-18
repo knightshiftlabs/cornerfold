@@ -131,7 +131,7 @@ it(`survives ${ITERATIONS} corrupted PDFs (seed ${SEED})`, async () => {
       if ((e as Error).message === 'HANG') fail(i, input, 'pdf.js hung')
       tally.pdfjsRejected++
     } finally {
-      await doc?.destroy().catch(() => {})
+      await doc?.loadingTask.destroy().catch(() => {})
     }
     // 2. The engine that builds exports and compresses.
     let pages = 0

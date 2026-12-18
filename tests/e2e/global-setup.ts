@@ -123,11 +123,14 @@ export default async function globalSetup() {
   write('report.docx', await sampleDocx())
   write('scripts.docx', await sampleDocx({ extra: ['हिन्दी में एक वाक्य, जो खोजा जा सकता है।', '这是一段中文文字，没有空格。', 'مرحبا بالعالم'] }))
   write('scanned-letter.pdf', await scannedLetterPdf())
+  write('jpeg-kinds.pdf', await jpegKindsPdf())
   // Scans in other scripts, drawn once by a browser with the fonts they need (see tests/fixtures/scans).
   for (const name of ['hindi', 'chinese', 'russian']) write(`scan-${name}.png`, readFileSync(join('tests/fixtures/scans', `${name}.png`)))
   // Chinese and Japanese text in fonts the file doesn't carry, in the standard CJK encodings (made with ReportLab's
   // STSong-Light and HeiseiMin-W3): readable only with pdf.js's character maps.
   write('cjk.pdf', readFileSync('tests/fixtures/cjk.pdf'))
+  // A JPEG 2000 picture (blue on the left, yellow on the right), which pdf.js draws with its own decoder.
+  write('jpx.pdf', readFileSync('tests/fixtures/jpx.pdf'))
   write('memo.doc', Buffer.from('old Word file'))
   write('contract-v1.pdf', await contractPdf(1))
   write('contract-v1-resaved.pdf', await PDFDocument.load(await contractPdf(1)).then((d) => d.save({ useObjectStreams: false })))
@@ -149,6 +152,21 @@ export default async function globalSetup() {
 }
 
 /** A scanned letter: one page that is only a picture of printed text, with no text a PDF reader can select. */
+/**
+ * Photos of the kinds JPEG decoders disagree on: one whose camera marked it as turned (EXIF orientation 6), which a
+ * PDF shows as stored, unturned; a CMYK one, as print files have; and a JPEG 2000 one.
+ */
+async function jpegKindsPdf() {
+  const d = await PDFDocument.create()
+  const sideways = await d.embedJpg(readFileSync('tests/fixtures/sideways-exif.jpg'))
+  d.addPage([600, 400]).drawImage(sideways, { x: 0, y: 0, width: 600, height: 400 })
+  const [cmyk] = await d.copyPages(await PDFDocument.load(readFileSync('tests/fixtures/cmyk.pdf')), [0])
+  d.addPage(cmyk)
+  const [jpx] = await d.copyPages(await PDFDocument.load(readFileSync('tests/fixtures/jpx.pdf')), [0])
+  d.addPage(jpx)
+  return d.save()
+}
+
 async function scannedLetterPdf() {
   const c = createCanvas(1700, 2200) // US Letter at 200 dots to the inch
   const x = c.getContext('2d')

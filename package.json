@@ -2,7 +2,7 @@
   "name": "cornerfold",
   "private": true,
   "license": "AGPL-3.0-or-later",
-  "version": "1.26.1",
+  "version": "1.27.0",
   "type": "module",
   "scripts": {
     "changelog": "node scripts/changelog.mjs",
@@ -65,14 +65,14 @@
     "jszip": "3.10.2",
     "lucide-react": "^1.86.0",
     "mammoth": "1.13.0",
-    "pdfjs-dist": "^4.10.38",
+    "pdfjs-dist": "6.5.438",
     "preact": "^11.3.0",
     "tesseract.js": "7.0.0",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@napi-rs/canvas": "^0.1.65",
+    "@napi-rs/canvas": "^1.2.1",
     "@playwright/test": "1.65.2",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",

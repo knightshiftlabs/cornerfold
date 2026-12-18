@@ -83,7 +83,7 @@ async function readBack(bytes: Uint8Array) {
   const doc = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, verbosity: 0 }).promise
   const text = (await (await doc.getPage(1)).getTextContent()).items.map((i) => ('str' in i ? i.str : '')).join(' ')
   const out = { pages: doc.numPages, text, permissions: await doc.getPermissions() }
-  await doc.destroy()
+  await doc.loadingTask.destroy()
   return out
 }
 

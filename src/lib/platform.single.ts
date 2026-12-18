@@ -43,25 +43,25 @@ export async function embedded(name: string): Promise<Uint8Array> {
 const blobUrl = (bytes: Uint8Array, type: string) => URL.createObjectURL(new Blob([bytes as BlobPart], { type }))
 
 // pdf.js's worker is a module that ends by exporting its handler. As a classic script (the only kind a blob can start
-// as a worker in a page opened from disk) that last statement is dropped; the worker sets itself up without it.
+// as a worker in a page opened from disk) that last statement is dropped; the worker sets itself up without it. Its
+// JPEG 2000 and JBIG2 decoders also read `import.meta.url`, which only a module has; the worker's own address does.
 let pdfWorkerBlob: string | null = null
 export const pdfjsWorker = () => {
-  pdfWorkerBlob ??= URL.createObjectURL(new Blob([pdfWorkerSource.replace(/export\s*\{[^}]*\};?\s*$/, '')], { type: 'text/javascript' }))
+  pdfWorkerBlob ??= URL.createObjectURL(new Blob([pdfWorkerSource.replace(/export\s*\{[^}]*\};?\s*$/, '').replaceAll('import.meta.url', 'self.location.href')], { type: 'text/javascript' }))
   return new Worker(pdfWorkerBlob)
 }
 
-/** pdf.js asks for a character map or a standard font by name; these answer from the page. */
-class CMaps {
-  async fetch({ name }: { name: string }) {
-    return { cMapData: await embedded(`pdfjs/cmaps/${name}.bcmap`), isCompressed: true }
+/**
+ * pdf.js asks for a character map, a standard font or a picture decoder by name; this answers from the page. (Colour
+ * profiles can only be fetched from an address, so in this copy CMYK and ICC colours use pdf.js's simpler conversion.)
+ */
+class PageData {
+  async fetch({ kind, filename }: { kind: 'cMapUrl' | 'standardFontDataUrl' | 'wasmUrl'; filename: string }) {
+    const dir = kind === 'cMapUrl' ? 'cmaps' : kind === 'standardFontDataUrl' ? 'standard_fonts' : 'wasm'
+    return embedded(`pdfjs/${dir}/${filename}`)
   }
 }
-class StandardFonts {
-  async fetch({ filename }: { filename: string }) {
-    return embedded(`pdfjs/standard_fonts/${filename}`)
-  }
-}
-export const PDFJS_DATA = { CMapReaderFactory: CMaps, StandardFontDataFactory: StandardFonts, cMapPacked: true } as unknown as Record<string, unknown>
+export const PDFJS_DATA = { BinaryDataFactory: PageData, useWorkerFetch: false, cMapPacked: true } as unknown as Record<string, unknown>
 
 export const engineWorker = () => new EngineWorker()
 export const protectWorker = () => new ProtectWorker()

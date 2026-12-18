@@ -15,6 +15,12 @@ const fake = vi.hoisted(() => ({
   calls: [] as { langs: string; page: number; small: boolean }[],
   detected: [] as number[],
   terminated: 0,
+  workers: 0,
+  /** Readers started and not yet stopped, across tests (the first reader is kept between runs). */
+  live: 0,
+  /** Pages being read at this moment, and the most there were at once. */
+  reading: 0,
+  mostAtOnce: 0,
   layers: null as unknown[][] | null,
   released: [] as string[],
   onRecognize: null as null | ((page: number) => void),
@@ -24,10 +30,15 @@ vi.mock('tesseract.js', () => ({
   OEM: { TESSERACT_ONLY: 0, LSTM_ONLY: 1 },
   createWorker: async (langs: string) => {
     let current = langs
+    fake.workers++
+    fake.live++
     return {
       setParameters: async () => ({}),
       reinitialize: async (l: string) => void (current = l),
-      terminate: async () => void fake.terminated++,
+      terminate: async () => {
+        fake.terminated++
+        fake.live--
+      },
       detect: async (pic: { page: number }) => {
         fake.detected.push(pic.page)
         const script = fake.pages[pic.page].script
@@ -37,6 +48,9 @@ vi.mock('tesseract.js', () => ({
       recognize: async (pic: { page: number; small: boolean }) => {
         fake.calls.push({ langs: current, page: pic.page, small: pic.small })
         fake.onRecognize?.(pic.page)
+        fake.mostAtOnce = Math.max(fake.mostAtOnce, ++fake.reading)
+        await new Promise((r) => setTimeout(r, 5))
+        fake.reading--
         const words = current.split('+').flatMap((c) => fake.pages[pic.page].reads[c] ?? [])
         return {
           data: {
@@ -61,7 +75,7 @@ vi.mock('../src/lib/engine', () => ({
   },
 }))
 
-const { recognizePages, describeOcr } = await import('../src/lib/ocr')
+const { recognizePages, describeOcr, readerCount } = await import('../src/lib/ocr')
 const { useStore } = await import('../src/lib/store')
 const { cancelWork, clearCancel, CancelledError } = await import('../src/lib/cancel')
 
@@ -83,8 +97,13 @@ beforeEach(() => {
   fake.layers = null
   fake.released = []
   fake.onRecognize = null
+  fake.workers = 0
+  fake.mostAtOnce = 0
+  cores(1) // one page at a time, unless a test says otherwise
   clearCancel()
 })
+
+const cores = (n: number) => Object.defineProperty(navigator, 'hardwareConcurrency', { value: n, configurable: true })
 
 describe('reading text in scans', () => {
   it('reads only pages without text, in the chosen languages, and points those pages at the copy with text', async () => {
@@ -183,5 +202,46 @@ describe('stopping', () => {
     expect(fake.calls.map((c) => c.page)).toEqual([0])
     expect(fake.terminated).toBeGreaterThan(0)
     expect(useStore.getState().pages.map((p) => p.sourceId)).toEqual(['s0', 's1', 's2'])
+  })
+})
+
+describe('several pages at once', () => {
+  it('reads pages in parallel on a machine with cores to spare, keeps them in page order, and stops the extra readers', async () => {
+    cores(4)
+    load(['one', 'two', 'three', 'four', 'five'].map((w) => ({ reads: { eng: words(w) } })))
+    const steps: string[] = []
+    const result = await recognizePages({ auto: false, languages: ['eng'] }, (s) => steps.push(s))
+    expect(fake.mostAtOnce).toBeGreaterThan(1)
+    expect(fake.workers).toBe(4)
+    expect(result).toMatchObject({ read: 5, empty: 0 })
+    expect((fake.layers as { text: string }[][]).map((l) => l[0].text)).toEqual(['one', 'two', 'three', 'four', 'five'])
+    expect(steps).toContain('Reading pages: 5 of 5 done')
+    await expect.poll(() => fake.live).toBe(1) // the first reader is kept for next time
+  })
+
+  it('reads two pages one at a time: starting a second reader would cost more than it saves', async () => {
+    cores(4)
+    load([{ reads: { eng: words('one') } }, { reads: { eng: words('two') } }])
+    await recognizePages({ auto: false, languages: ['eng'] }, () => {})
+    expect(fake.mostAtOnce).toBe(1)
+  })
+
+  it('stops every reader when the person cancels', async () => {
+    cores(4)
+    load(Array.from({ length: 8 }, () => ({ reads: { eng: words('x') } })))
+    fake.onRecognize = (page) => page === 0 && cancelWork()
+    await expect(recognizePages({ auto: false, languages: ['eng'] }, () => {})).rejects.toBeInstanceOf(CancelledError)
+    expect(fake.calls.length).toBeLessThan(8)
+    await expect.poll(() => fake.live).toBe(0) // every reader stopped, including the one normally kept
+    expect(useStore.getState().pages.map((p) => p.sourceId)).toEqual(Array.from({ length: 8 }, (_, i) => `s${i}`))
+  })
+
+  it('uses as many readers as the device has cores and memory for, at most four', () => {
+    expect(readerCount(8, 8)).toBe(4)
+    expect(readerCount(2, 8)).toBe(2)
+    expect(readerCount(8, 4)).toBe(2)
+    expect(readerCount(8, 2)).toBe(1)
+    expect(readerCount(1, 16)).toBe(1)
+    expect(readerCount(0, 8)).toBe(1)
   })
 })

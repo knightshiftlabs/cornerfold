@@ -89,7 +89,7 @@ async function read(bytes: Uint8Array, draw = 2) {
     }
     pages.push({ words, rotate: page.rotate })
   }
-  await doc.destroy()
+  await doc.loadingTask.destroy()
   return pages
 }
 
