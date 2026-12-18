@@ -16,13 +16,15 @@ try {
     console.error(`The second one-file build failed:\n${e.stdout}\n${e.stderr}`)
     process.exit(1)
   }
-  const mine = readFileSync(join(here, 'dist-single', 'cornerfold.html'))
-  const theirs = readFileSync(join(other, 'dist-single', 'cornerfold.html'))
-  if (!mine.equals(theirs)) {
-    console.error(`Not reproducible: the one-file copy built in ${other} differs from the one built here.`)
-    process.exit(1)
+  for (const name of ['cornerfold.html', 'cornerfold-lite.html']) {
+    const mine = readFileSync(join(here, 'dist-single', name))
+    const theirs = readFileSync(join(other, 'dist-single', name))
+    if (!mine.equals(theirs)) {
+      console.error(`Not reproducible: ${name} built in ${other} differs from the one built here.`)
+      process.exit(1)
+    }
   }
-  console.log('The one-file copy is identical when built in another folder.')
+  console.log('Both one-file copies are identical when built in another folder.')
 } finally {
   rmSync(join(other, '..', '..', '..'), { recursive: true, force: true })
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { isCancelled } from '../../lib/cancel'
-import { SINGLE } from '../../lib/platform'
-import { MAX_LANGUAGES, OCR_LANGUAGES, DETECTION_MB, downloadMb, loadChoice, saveChoice, type OcrChoice } from '../../lib/ocrLanguages'
+import { SINGLE, builtInLanguages } from '../../lib/platform'
+import { MAX_LANGUAGES, OCR_LANGUAGES, DETECTION_MB, downloadMb, languageByCode, loadChoice, saveChoice, type OcrChoice } from '../../lib/ocrLanguages'
 import { useStore } from '../../lib/store'
 import { Button, Sheet } from '../ui'
 import { Choices } from './parts'
@@ -109,7 +109,9 @@ export default function OcrPanel() {
           <li>Clean, straight scans read best; handwriting and photos taken at an angle read poorly. Arabic, Urdu and Hebrew may not search perfectly.</li>
           <li>Pages that already have text are left as they are. It takes a few seconds a page on a computer, longer on a phone.</li>
           <li>
-            {SINGLE
+            {SINGLE && builtInLanguages()
+              ? `The text reader, ${builtInLanguages()!.map((c) => languageByCode(c)?.name ?? c).join(' and ')} are inside this lite copy. Any other language is downloaded from cornerfold.org the first time you use it (1 to 3 MB), and used only if it matches the fingerprint inside this file. Nothing else is fetched.`
+              : SINGLE
               ? 'The text reader and every language are already inside this file, so nothing is downloaded.'
               : choice.auto
               ? `The first time, Cornerfold downloads its text reader and detection from this site (about ${size} MB), then each language (1 to 3 MB) the first time a page needs it, and keeps them so they work offline after that.`
