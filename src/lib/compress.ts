@@ -80,7 +80,7 @@ const keyOf = (ref: PDFRef) => `${ref.objectNumber} ${ref.generationNumber}`
 const num = (o: PDFObject | undefined) => (o instanceof PDFNumber ? o.asNumber() : undefined)
 
 /** How many pictures are re-encoded at once. Each one being worked on holds its full-size pixels for a moment. */
-const AT_ONCE = 3
+export const AT_ONCE = 3
 
 export class Compressor<B extends { width: number; height: number }> {
   private candidates: Candidate[] = []
