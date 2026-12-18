@@ -1,6 +1,6 @@
 // How much the compressor keeps in memory. A 24-page scan used to climb past 1 GB and was never let go.
 import { describe, expect, it } from 'vitest'
-import { Compressor, DEFAULT_BUDGETS, PRESETS, budgetsFor, type Budgets, type Codec } from '../src/lib/compress'
+import { AT_ONCE, Compressor, DEFAULT_BUDGETS, PRESETS, budgetsFor, type Budgets, type Codec } from '../src/lib/compress'
 import { nodeCodec } from './helpers/canvas'
 import { photosPdf } from './helpers/fixtures'
 
@@ -56,14 +56,14 @@ describe('memory used while compressing', () => {
   it('a large document never holds more pictures than the budget allows (regression: all of them were kept)', async () => {
     const { c, stats, alive } = await compressorFor(10, room(3))
     for (const name of PRESET_NAMES) await c.run(PRESETS[name])
-    expect(stats.peakAlive).toBeLessThanOrEqual(3 + 1) // the ones kept, plus the one being worked on
+    expect(stats.peakAlive).toBeLessThanOrEqual(3 + AT_ONCE) // the ones kept, plus the few being worked on
     expect(alive()).toBeLessThanOrEqual(3)
   })
 
   it('with no room at all, each picture is freed the moment it has been used', async () => {
     const { c, stats, alive } = await compressorFor(10, room(0))
     for (const name of PRESET_NAMES) await c.run(PRESETS[name])
-    expect(stats.peakAlive).toBe(1)
+    expect(stats.peakAlive).toBeLessThanOrEqual(AT_ONCE) // only the few being worked on
     expect(alive()).toBe(0)
     expect(stats.decodes).toBe(10 * 3) // the price: pictures are decoded again for each preset
   })
@@ -84,8 +84,8 @@ describe('memory used while compressing', () => {
   it('jobs started together take turns, so the pictures in use are never doubled (regression: they ran at once)', async () => {
     const { c, stats } = await compressorFor(4, room(2))
     const [a, b, search] = await Promise.all([c.run(PRESETS.balanced), c.run(PRESETS.smallest), c.fitUnder(60_000)])
-    expect(stats.peakEncoding).toBe(1)
-    expect(stats.peakAlive).toBeLessThanOrEqual(2 + 1)
+    expect(stats.peakEncoding).toBeLessThanOrEqual(AT_ONCE) // one job's few pictures, never two jobs' at once
+    expect(stats.peakAlive).toBeLessThanOrEqual(2 + AT_ONCE)
     // and taking turns gives the same answers as running them one after another
     const sequential = await compressorFor(4, room(2))
     expect(same(a, await sequential.c.run(PRESETS.balanced))).toBe(true)

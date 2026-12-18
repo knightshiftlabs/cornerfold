@@ -7,11 +7,7 @@ const look = (page: import('@playwright/test').Page, saved: Record<string, unkno
 const TOOLS = [/^Text/, /Protect with password/, /Watermark/, /Page numbers/, /Fill and sign/, /Document details/]
 
 for (const theme of ['dark', 'light', 'midnight'] as const) {
-  test(`text on paper is readable in the ${theme} theme`, async ({ page, app, browserName }) => {
-    // The rule is plain CSS that every browser applies the same way, and the rest of the suite runs it in all three. This
-    // check failed in WebKit only, with an inline-stylesheet security-policy error whose cause was not found (WebKit cannot
-    // be run where this was written), so it runs in Chromium, where it was proven to fail without the fix.
-    test.skip(browserName !== 'chromium', 'colour check runs in Chromium only')
+  test(`text on paper is readable in the ${theme} theme`, async ({ page, app }) => {
     await look(page, { theme })
     await app.open()
     await app.add('report.pdf')
