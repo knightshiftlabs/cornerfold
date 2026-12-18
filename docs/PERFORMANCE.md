@@ -74,6 +74,19 @@ the upgrade and after it, on the same machine:
 pdf.js 4.10 decoded every JPEG in JavaScript in Chrome; 6.5 uses the browser's built-in decoder. Text pages are
 unchanged (within a few tenths of a second, run to run). The cost is memory while photos are drawn.
 
+## Photo pages: cards read photos at a reduced size
+
+After 1.27.0, page cards read photos at a reduced size (pdf.js's `canvasMaxAreaInBytes`, one million pixels), in
+their own copy of the file; a second copy in a second pdf.js worker keeps every photo at its full size for the large
+preview, saved pictures, redaction, picture extraction and OCR. (pdf.js applies that limit to its whole worker, so
+the two copies need a worker each; a test checks the full copy really is full.) Same machine, 18 December 2026:
+
+| | 1.27.0 | Reduced cards |
+|---|---|---|
+| Every card drawn, 20 photos (21 pages) | 4.1–4.3 s | 2.1–2.7 s |
+| Most memory, 20 / 60 photos | 1,818 / 2,058 MB | 1,445–1,454 / 1,698–1,758 MB |
+| Most memory, 500 pages of text | 1,258 MB | 1,277–1,280 MB |
+
 ## Reading text in scans
 
 Ten pages of dense scanned text (45 lines each, 200 dots to the inch, `Detect automatically`), from clicking

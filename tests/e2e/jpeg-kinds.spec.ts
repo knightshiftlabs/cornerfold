@@ -26,7 +26,7 @@ async function colourAt(page: Page, n: number, [x0, y0, x1, y1]: number[]) {
 test('photo pages are drawn as stored, with their colours', async ({ page, app }) => {
   await app.open()
   await app.add('jpeg-kinds.pdf')
-  await app.thumbnails(3)
+  await app.thumbnails(4)
   const left = await colourAt(page, 1, [0.02, 0.05, 0.12, 0.2])
   const right = await colourAt(page, 1, [0.88, 0.05, 0.98, 0.2])
   const cmyk = await colourAt(page, 2, [0.3, 0.3, 0.7, 0.7])
@@ -43,4 +43,29 @@ test('photo pages are drawn as stored, with their colours', async ({ page, app }
   expect(blue[0]).toBeLessThan(80)
   expect(yellow[0]).toBeGreaterThan(200)
   expect(yellow[2]).toBeLessThan(80)
+})
+
+test('the large preview keeps a photo at its full detail, though page cards may read it smaller', async ({ page, app }) => {
+  await app.open()
+  await app.add('jpeg-kinds.pdf')
+  await app.thumbnails(4)
+  await app.card(4).hover()
+  await app.card(4).getByRole('button', { name: 'Enlarge page' }).click()
+  const image = page.getByRole('dialog', { name: 'Page 4 of 4' }).locator('img')
+  await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 20_000 }).toBeGreaterThan(1000)
+  // Across the middle of the page, a fine checkerboard varies sharply from pixel to pixel; read at a reduced size and
+  // enlarged again, it would be an even grey.
+  const spread = await image.evaluate(async (el: HTMLImageElement) => {
+    await el.decode().catch(() => {})
+    const c = document.createElement('canvas')
+    c.width = el.naturalWidth
+    c.height = el.naturalHeight
+    const x = c.getContext('2d')!
+    x.drawImage(el, 0, 0)
+    const row = x.getImageData(0, Math.round(c.height / 2), c.width, 1).data
+    const v = Array.from({ length: row.length / 4 }, (_, i) => row[i * 4])
+    const mean = v.reduce((a, b) => a + b, 0) / v.length
+    return Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / v.length)
+  })
+  expect(spread).toBeGreaterThan(40)
 })
