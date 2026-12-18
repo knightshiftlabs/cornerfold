@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-18
+
 ### Fixed
 - A photo that its camera had marked as turned (common with phone pictures) was shown turned on the page in Firefox and Safari, although PDF readers show it as stored. The new browser test caught it in both, with the older pdf.js. It is now shown as stored, and the test checks this along with CMYK photos and JPEG 2000 pictures.
 
