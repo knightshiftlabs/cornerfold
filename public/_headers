@@ -24,6 +24,15 @@
   ! Cross-Origin-Resource-Policy
   Cross-Origin-Resource-Policy: cross-origin
 
+# Reading-text data (Tesseract's languages). The lite one-file copy, opened from disk, downloads a language it does not
+# carry from here, so these files may be read from any page. They are public data with nothing private in them, and the
+# lite copy checks each against a fingerprint written into it before use.
+/ocr/*
+  ! Access-Control-Allow-Origin
+  Access-Control-Allow-Origin: *
+  ! Cross-Origin-Resource-Policy
+  Cross-Origin-Resource-Policy: cross-origin
+
 # Pages, not files: "no-transform" stops Cloudflare (or anything else in between) from rewriting them, such as
 # adding its own scripts, which Cloudflare's Web Analytics does when switched on. It also turns off compression,
 # which is why it is only on the pages, small as they are, and not on the scripts and styles. Every page must be

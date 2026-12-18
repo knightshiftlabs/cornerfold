@@ -81,7 +81,7 @@ export async function ocrOptions(legacy: boolean) {
   // name ends in ".js"), so the engine and Tesseract's worker are joined into one worker script. The worker sees the
   // engine is already there and does not look for it.
   const workerPath = await once(file, async () => {
-    const [core, worker] = await Promise.all([embedded(`ocr/${file}`), embedded('ocr/worker.min.js')])
+    const [core, worker] = await Promise.all([ocrFile(file, 'Automatic language detection'), embedded('ocr/worker.min.js')])
     // Joined byte by byte into one buffer (spreading several megabytes into a list first would need many times the memory).
     const gap = new TextEncoder().encode('\n;\n')
     const joined = new Uint8Array(core.length + gap.length + worker.length)
@@ -93,7 +93,62 @@ export async function ocrOptions(legacy: boolean) {
   return { workerPath, workerBlobURL: false, cacheMethod: 'none' as const, gzip: true }
 }
 
+/**
+ * In the lite copy, the languages not built in: where the site serves each, and the SHA-256 fingerprint it must have.
+ * The full copy has none (every language is inside it).
+ */
+type Remote = { base: string; sha256: Record<string, string> }
+let remote: Remote | null | undefined
+function remoteLanguages(): Remote | null {
+  if (remote === undefined) {
+    const el = document.getElementById('cf:ocr/remote.json')
+    remote = el ? (JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(el.textContent ?? ''), (c) => c.charCodeAt(0)))) as Remote) : null
+  }
+  return remote
+}
+
+/** A file the build put in the page, or, in the lite copy, one it left out and downloads instead. */
+const ocrFile = (file: string, name: string) => (document.getElementById(`cf:ocr/${file}`) ? embedded(`ocr/${file}`) : download(file, name))
+
+/** The languages built into this copy, or null when every language is (the full copy). */
+export function builtInLanguages(): string[] | null {
+  if (!remoteLanguages()) return null
+  return [...document.querySelectorAll('script[id^="cf:ocr/"][id$=".traineddata.gz"]')].map((el) => el.id.slice('cf:ocr/'.length, -'.traineddata.gz'.length)).filter((c) => c !== 'osd')
+}
+
+const downloaded = new Map<string, Promise<Uint8Array>>()
+
+/**
+ * A file the lite copy does not carry (a language, or automatic detection's model and engine): downloaded from the
+ * site once per visit, and used only if its fingerprint matches the one written into this file.
+ */
+function download(file: string, name: string) {
+  let p = downloaded.get(file)
+  if (!p) {
+    p = (async () => {
+      const r = remoteLanguages()
+      const want = r?.sha256[file]
+      if (!r || !want) throw new Error(`${name} is missing from this file. ${DAMAGED(name)}`)
+      const res = await fetch(`${r.base}${file}`).catch(() => null)
+      if (!res?.ok) throw new Error(`Couldn’t download ${name} from cornerfold.org. This lite copy has only English and Hindi built in, and downloads other languages the first time they are used. Check the connection and try again, or use the full copy, which has every language inside it`)
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      if (!globalThis.crypto?.subtle || hex(await crypto.subtle.digest('SHA-256', bytes as BufferSource)) !== want)
+        throw new Error(`The ${name} data downloaded from cornerfold.org didn’t match the fingerprint inside this file, so it wasn’t used. A newer Cornerfold may have changed it: get a fresh copy of this file`)
+      return bytes
+    })()
+    downloaded.set(file, p)
+    p.catch(() => downloaded.delete(file))
+  }
+  return p
+}
+
 /** Language data, as Tesseract takes it directly (so it never looks for a file). */
 export async function ocrLanguages(codes: readonly string[]) {
-  return Promise.all(codes.map(async (code) => ({ code, data: await embedded(`ocr/${code}.traineddata.gz`) })))
+  const { languageByCode } = await import('./ocrLanguages')
+  return Promise.all(
+    codes.map(async (code) => ({
+      code,
+      data: await ocrFile(`${code}.traineddata.gz`, code === 'osd' ? 'Automatic language detection' : (languageByCode(code)?.name ?? code)),
+    })),
+  )
 }

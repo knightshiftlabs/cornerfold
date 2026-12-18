@@ -45,9 +45,12 @@ jobs:
       - run: npm ci
       - name: Install Chrome
         run: npx playwright install --with-deps chromium
-      - name: The one-file copy opens from disk and works with the network off
+      - name: The one-file copies open from disk and work with the network off
         run: |
-          HTML=$(ls dl/cornerfold-*.html 2>/dev/null | head -1)
+          HTML=$(ls dl/cornerfold-*.html 2>/dev/null | grep -v -- '-lite\.html$' | head -1)
           if [ -z "$HTML" ]; then echo "This release has no one-file copy (it predates 1.25.0)."; exit 0; fi
           mkdir -p dist-single && cp "$HTML" dist-single/cornerfold.html
+          # The lite copy came with 1.28.0; its tests skip themselves when a release has none.
+          LITE=$(ls dl/cornerfold-*-lite.html 2>/dev/null | head -1)
+          if [ -n "$LITE" ]; then cp "$LITE" dist-single/cornerfold-lite.html; fi
           npx playwright test --config playwright.single.config.ts

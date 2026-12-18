@@ -1,6 +1,10 @@
 // Makes dist-single/cornerfold.html: the whole app, OCR in 28 languages included, in one file that works opened from
 // disk (double-click it), offline, with no server. Run: npm run build:single
 //
+// It also makes dist-single/cornerfold-lite.html, the same app with only English and Hindi built in for reading text in
+// scans (about a quarter of the size). Any other language is downloaded from cornerfold.org the first time it is used,
+// and checked against a SHA-256 fingerprint written into the file before it is used; nothing else is ever fetched.
+//
 // 1. Vite builds the code and styles into single pieces (vite.single.config.ts).
 // 2. This script puts them into one page, with a policy that allows nothing but the page itself, then adds the data the
 //    app reads at run time (pdf.js's character maps and fonts, Tesseract's engine and language data) as
@@ -28,13 +32,14 @@ if (stray.length) throw new Error(`Files left outside the page: ${stray.join(', 
 const safeScript = (code) => code.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--')
 
 const files = [] // [name, bytes, 'gzip' if stored compressed]
+const sourceOf = {} // name -> the file it was made from
 const add = (name, path, compress = false) => {
+  sourceOf[name] = path
   const bytes = readFileSync(at(path))
   files.push(compress ? [name, gzipSync(bytes, { level: 9 }), 'gzip'] : [name, bytes, ''])
 }
 
 const version = (pkg) => JSON.parse(text(`node_modules/${pkg}/package.json`)).version
-void version
 // Tesseract 7.0.0 loads a language given as {code, data} correctly, but then names it by its data when it starts
 // the engine (`t.data` where it means `t.code`). Fixed here, and only if the line is exactly as expected, so a
 // newer Tesseract that has already fixed it is never silently changed.
@@ -75,15 +80,38 @@ html = html
 if (/(src|href)="\/(src|theme|look)/.test(html)) throw new Error('index.html still points at files outside the page')
 // The app's styles and code.
 html = html.replace('</head>', () => `<style>${text(`dist-single/assets/${css[0]}`)}</style>\n  </head>`)
+const page = html
 // Each block carries the SHA-256 of the bytes it holds, so a copy of the file damaged on the way (a cut-off download, a
 // bad USB stick) is reported as damaged when a block is used, not as a blank page or an engine that will not start.
-const data = files
-  .map(([name, bytes, enc]) => `<script type="application/octet-stream" id="cf:${name}" data-sha256="${createHash('sha256').update(bytes).digest('hex')}"${enc ? ` data-encoding="${enc}"` : ''}>${bytes.toString('base64')}</script>`)
-  .join('\n')
-html = html.replace('</body>', () => `<script type="module">${safeScript(text(`dist-single/assets/${js[0]}`))}</script>\n${data}\n  </body>`)
+const blocks = (list) =>
+  list
+    .map(([name, bytes, enc]) => `<script type="application/octet-stream" id="cf:${name}" data-sha256="${createHash('sha256').update(bytes).digest('hex')}"${enc ? ` data-encoding="${enc}"` : ''}>${bytes.toString('base64')}</script>`)
+    .join('\n')
+const finish = (list, csp, name) => {
+  const out = page
+    .replace(policy, () => csp)
+    .replace('</body>', () => `<script type="module">${safeScript(text(`dist-single/assets/${js[0]}`))}</script>\n${blocks(list)}\n  </body>`)
+  writeFileSync(at(`dist-single/${name}`), out)
+  const sha = createHash('sha256').update(out).digest('hex')
+  writeFileSync(at(`dist-single/${name}.sha256`), `${sha}  ${name}\n`)
+  console.log(`${name} (version ${appVersion}): ${(Buffer.byteLength(out) / 1e6).toFixed(1)} MB, ${list.length} embedded files, sha256 ${sha}`)
+}
+finish(files, policy, 'cornerfold.html')
 
-const out = at('dist-single/cornerfold.html')
-writeFileSync(out, html)
-const sha = createHash('sha256').update(html).digest('hex')
-writeFileSync(at('dist-single/cornerfold.html.sha256'), `${sha}  cornerfold.html\n`)
-console.log(`cornerfold.html (version ${appVersion}): ${(Buffer.byteLength(html) / 1e6).toFixed(1)} MB, ${files.length} embedded files, sha256 ${sha}`)
+// The lite copy: the same, with only these languages built in, and without automatic language detection's model and
+// engine builds (Tesseract's older engine, which only detection uses). Those are listed with the address the site
+// serves them at (the same versioned folder the site itself uses, see vite.config.ts) and the SHA-256 fingerprint of
+// each, and the page's policy allows requests to that folder of cornerfold.org and nowhere else.
+const LITE_LANGUAGES = ['eng', 'hin']
+const OCR_DIR = `ocr/${version('tesseract.js')}-${version('tesseract.js-core')}-${version('@tesseract.js-data/eng')}`
+const language = /^ocr\/([a-z_]+)\.traineddata\.gz$/
+const detection = /^ocr\/(osd\.traineddata\.gz|tesseract-core(-simd|-relaxedsimd)?\.wasm\.js)$/
+const remoteName = (name) => (detection.test(name) || (language.test(name) && !LITE_LANGUAGES.includes(name.match(language)[1])) ? name.slice('ocr/'.length) : null)
+const remote = {
+  base: `https://cornerfold.org/${OCR_DIR}/`,
+  // Fingerprints of the files as the site serves them (the builds of the engine are stored compressed here, so theirs
+  // are taken from the originals).
+  sha256: Object.fromEntries(files.flatMap(([n]) => (remoteName(n) ? [[remoteName(n), createHash('sha256').update(readFileSync(at(sourceOf[n]))).digest('hex')]] : []))),
+}
+const liteFiles = [...files.filter(([n]) => !remoteName(n)), ['ocr/remote.json', Buffer.from(JSON.stringify(remote)), '']]
+finish(liteFiles, policy.replace('connect-src data: blob:', `connect-src data: blob: https://cornerfold.org/${OCR_DIR}/`), 'cornerfold-lite.html')
