@@ -51,7 +51,12 @@ for (const theme of ['dark', 'light', 'midnight'] as const) {
       })
       checked.push(`${name}: ${bad.seen}`)
       expect(bad.out, `${name}`).toEqual([])
-      await page.keyboard.press('Escape')
+      // Close the tool before opening the next. One Escape can land while the sheet is still settling (or while a field
+      // holds it), so press until the sheet and its backdrop are gone.
+      await expect(async () => {
+        await page.keyboard.press('Escape')
+        await expect(page.locator('.bg-scrim')).toHaveCount(0, { timeout: 1000 })
+      }).toPass({ timeout: 15_000 })
     }
     expect(checked.length).toBe(TOOLS.length)
   })
