@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-19
+
 ### Added
 - A lite one-file copy, `cornerfold-X.Y.Z-lite.html` (about 21 MB, beside the full 95 MB one). It has English and Hindi built in for reading text in scans. Any other language, and automatic detection, is downloaded from cornerfold.org the first time it is used (1 to 6 MB) and used only if it matches the fingerprint written into the file. Its security policy allows requests to that one folder of the site and nowhere else, and it never sends anything of yours. The site now lets its reading-text files be read from a copy opened from disk. Everything else works offline, as in the full copy.
 
