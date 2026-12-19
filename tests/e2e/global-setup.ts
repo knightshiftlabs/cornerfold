@@ -154,7 +154,7 @@ export default async function globalSetup() {
 /** A scanned letter: one page that is only a picture of printed text, with no text a PDF reader can select. */
 /**
  * Photos of the kinds JPEG decoders disagree on: one whose camera marked it as turned (EXIF orientation 6), which a
- * PDF shows as stored, unturned; a CMYK one, as print files have; and a JPEG 2000 one.
+ * PDF shows as stored, unturned; a CMYK one, as print files have; a JPEG 2000 one; and one of fine detail.
  */
 async function jpegKindsPdf() {
   const d = await PDFDocument.create()
@@ -164,6 +164,18 @@ async function jpegKindsPdf() {
   d.addPage(cmyk)
   const [jpx] = await d.copyPages(await PDFDocument.load(readFileSync('tests/fixtures/jpx.pdf')), [0])
   d.addPage(jpx)
+  // Fine detail: a checkerboard of 2-pixel squares on a 2400-pixel photo. pdf.js may read photos this large at a quarter
+  // of their size for page cards, where it would come out an even grey; the large preview must keep the detail.
+  const c = createCanvas(2400, 2400)
+  const x = c.getContext('2d')
+  const px = x.createImageData(2400, 2400)
+  for (let y = 0; y < 2400; y++)
+    for (let i = 0; i < 2400; i++) {
+      const v = ((i >> 1) + (y >> 1)) % 2 ? 255 : 0
+      px.data.set([v, v, v, 255], (y * 2400 + i) * 4)
+    }
+  x.putImageData(px, 0, 0)
+  d.addPage([600, 600]).drawImage(await d.embedJpg(await c.encode('jpeg', 98)), { x: 0, y: 0, width: 600, height: 600 })
   return d.save()
 }
 

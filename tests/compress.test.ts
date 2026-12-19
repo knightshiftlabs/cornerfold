@@ -138,3 +138,32 @@ describe('image encodings that are not fully understood (regression)', () => {
     expect(c.imageCount).toBe(1)
   })
 })
+
+describe('several pictures at once', () => {
+  it('gives the same file whatever order the pictures finish in, and decodes each picture at most once', async () => {
+    const source = await scanPdf(3)
+    const plain = new Compressor(source, nodeCodec)
+    await plain.init()
+    const expected = await plain.run(PRESETS.balanced)
+
+    // The same work, with the first pictures finishing last.
+    let decodes = 0
+    let n = 0
+    const slow = {
+      ...nodeCodec,
+      decodeJpeg: async (b: Uint8Array) => {
+        decodes++
+        return nodeCodec.decodeJpeg(b)
+      },
+      encodeJpeg: async (...a: Parameters<typeof nodeCodec.encodeJpeg>) => {
+        const wait = 40 - 6 * n++
+        await new Promise((r) => setTimeout(r, Math.max(0, wait)))
+        return nodeCodec.encodeJpeg(...a)
+      },
+    }
+    const shuffled = new Compressor(source, slow)
+    await shuffled.init()
+    expect(Buffer.from(await shuffled.run(PRESETS.balanced)).equals(Buffer.from(expected))).toBe(true)
+    expect(decodes).toBeLessThanOrEqual(shuffled.imageCount)
+  }, 180_000) // two full compressions with the Node codec; CI machines are slow at it
+})

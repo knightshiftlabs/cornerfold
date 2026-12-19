@@ -43,6 +43,9 @@ export async function ocrOptions(_legacy: boolean) {
   }
 }
 
+/** The languages built into this copy: on the website, none are, and null says every language is available. */
+export const builtInLanguages = (): string[] | null => null
+
 /** The languages to hand Tesseract: on the website, just their codes, and it fetches the data from /ocr/. */
 export async function ocrLanguages(codes: readonly string[]): Promise<string | { code: string; data: Uint8Array }[]> {
   return codes.join('+')

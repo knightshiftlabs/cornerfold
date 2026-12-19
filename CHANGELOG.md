@@ -8,6 +8,15 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-19
+
+### Added
+- A lite one-file copy, `cornerfold-X.Y.Z-lite.html` (about 21 MB, beside the full 95 MB one). It has English and Hindi built in for reading text in scans. Any other language, and automatic detection, is downloaded from cornerfold.org the first time it is used (1 to 6 MB) and used only if it matches the fingerprint written into the file. Its security policy allows requests to that one folder of the site and nowhere else, and it never sends anything of yours. The site now lets its reading-text files be read from a copy opened from disk. Everything else works offline, as in the full copy.
+
+### Changed
+- Page cards for photographed pages draw about twice as fast again, and use less memory: pdf.js now reads each photo at a reduced size for the card, which is only a few hundred pixels across. 21 full-page photos showed every card in about 4.1 seconds and now take about 2.2, and the most memory in use fell from about 1.8 GB to 1.45 GB (60 photos: 2.05 GB to about 1.7 GB), below what it was before pdf.js 6.5. Everything whose pixels you keep or read still uses each photo at full size, from a second copy of the file in its own pdf.js worker: the large preview, pages saved as pictures, redaction, pictures taken out of a page, and reading text in scans. A browser test checks the large preview keeps fine detail.
+- Compress re-encodes a few photos at a time instead of one by one, since the browser decodes and encodes them on threads of its own. On a 2-core computer, 60 full-page photos went from about 10.3 to 8–9 seconds; computers with more cores gain more. It holds a little more memory while it works (about 60 MB at the peak).
+
 ## [1.27.0] - 2026-12-18
 
 ### Fixed

@@ -41,12 +41,19 @@ describe('every page can be found and previewed', () => {
     expect(read('public/robots.txt')).toContain('Sitemap: https://cornerfold.org/sitemap.xml')
   })
 
-  it('the share picture can be shown by the sites a link is shared on; nothing else can be loaded from elsewhere', async () => {
+  it('the share picture can be shown by the sites a link is shared on, and the lite copy can read the reading-text data; nothing else can be loaded from elsewhere', async () => {
     const { parseHeaders, headersFor } = await import('./e2e/server.mjs')
     const rules = parseHeaders(read('public/_headers'))
     const policy = (p: string) => headersFor(rules, p)['cross-origin-resource-policy']
+    const readers = (p: string) => headersFor(rules, p)['access-control-allow-origin']
     expect(policy('/og.png')).toBe('cross-origin')
-    for (const p of ['/', '/privacy.html', '/icon.svg', '/icon-512.png', '/assets/index.js', '/ocr/x/eng.traineddata.gz']) expect(policy(p), p).toBe('same-origin')
+    // The lite one-file copy, opened from disk, downloads languages it does not carry from /ocr/ (and checks them).
+    expect(policy('/ocr/x/fra.traineddata.gz')).toBe('cross-origin')
+    expect(readers('/ocr/x/fra.traineddata.gz')).toBe('*')
+    for (const p of ['/', '/privacy.html', '/icon.svg', '/icon-512.png', '/assets/index.js', '/pdfjs/x/cmaps/a.bcmap']) {
+      expect(policy(p), p).toBe('same-origin')
+      expect(readers(p), p).toBeUndefined()
+    }
   })
 
   it('without JavaScript, the app page still says what Cornerfold is and links to the other pages', () => {

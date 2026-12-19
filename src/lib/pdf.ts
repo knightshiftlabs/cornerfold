@@ -14,13 +14,22 @@ export class EngineError extends Error {}
 // Its worker starts at the same time, so both are in memory before any later deploy can replace them.
 let engine: Promise<typeof import('pdfjs-dist')> | null = null
 let engineFailed: Promise<never> = new Promise(() => {})
+/**
+ * A second pdf.js worker, for the full-detail copies of files (see `fullDocs`). pdf.js sets its limit on picture size
+ * once for a whole worker, so the copies that read pictures smaller and the ones that must not need a worker each.
+ */
+let fullWorker: import('pdfjs-dist').PDFWorker | null = null
 export function loadPdfEngine() {
   engine ??= import('pdfjs-dist').then(
     (m) => {
       const worker = pdfjsWorker()
-      engineFailed = new Promise((_, reject) => worker.addEventListener('error', () => reject(new EngineError()), { once: true }))
+      const full = pdfjsWorker()
+      engineFailed = new Promise((_, reject) => {
+        for (const w of [worker, full]) w.addEventListener('error', () => reject(new EngineError()), { once: true })
+      })
       engineFailed.catch(() => {}) // handled where documents are opened
       m.GlobalWorkerOptions.workerPort = worker
+      fullWorker = new m.PDFWorker({ port: full as never }) // pdf.js's type says null, its docs say a Worker
       return m
     },
     (e) => {
@@ -33,22 +42,59 @@ export function loadPdfEngine() {
 
 export { PDFJS_DATA }
 
+/**
+ * Each file is open twice in pdf.js, for two purposes. The everyday copy (`docs`), used for page cards, text, fields and
+ * sizes, reads photos at a reduced size: a card is a few hundred pixels across, and a phone photo of a page is millions,
+ * so decoding photos whole only to shrink them cost seconds and hundreds of megabytes. The full copy (`fullDocs`) keeps
+ * every picture at its own size, in a pdf.js worker of its own, for anything whose pixels people keep or read: the large preview, pages saved as
+ * pictures, redaction, pictures taken out of a page, and reading text in scans. It is opened the first time one of
+ * those is needed.
+ */
 const docs = new Map<string, Promise<PDFDocumentProxy>>()
+const fullDocs = new Map<string, Promise<PDFDocumentProxy>>()
+const bytesOf = new Map<string, Uint8Array>()
+
+/** Pictures in the everyday copy are decoded to at most this many bytes (one million pixels): ample for a page card. */
+const CARD_PICTURE_BYTES = 4 * 1024 * 1024
+
+function open(bytes: Uint8Array, reduced: boolean) {
+  // pdf.js transfers the buffer to its worker, so hand it a copy and keep ours for export.
+  return loadPdfEngine().then((m) =>
+    Promise.race([m.getDocument({ data: bytes.slice(), ...(reduced ? { canvasMaxAreaInBytes: CARD_PICTURE_BYTES } : { worker: fullWorker! }), ...PDFJS_DATA }).promise, engineFailed]),
+  )
+}
 
 export function openPdf(id: string, bytes: Uint8Array) {
-  // pdf.js transfers the buffer to its worker, so hand it a copy and keep ours for export.
-  const p = loadPdfEngine().then((m) =>
-    Promise.race([m.getDocument({ data: bytes.slice(), ...PDFJS_DATA }).promise, engineFailed]),
-  )
+  const p = open(bytes, true)
   docs.set(id, p)
-  p.catch(() => docs.delete(id))
+  bytesOf.set(id, bytes)
+  p.catch(() => {
+    docs.delete(id)
+    bytesOf.delete(id)
+  })
+  return p
+}
+
+/** The copy of a file with every picture at its own size, opened on first use. */
+function fullDoc(id: string) {
+  let p = fullDocs.get(id)
+  if (!p) {
+    const bytes = bytesOf.get(id)
+    if (!bytes) return undefined
+    p = open(bytes, false)
+    fullDocs.set(id, p)
+    p.catch(() => fullDocs.delete(id))
+  }
   return p
 }
 
 /** Free everything held for a file that no page, and no undo step, refers to any more. */
 export function releaseSource(id: string) {
-  docs.get(id)?.then((d) => d.loadingTask.destroy(), () => {})
-  docs.delete(id)
+  for (const map of [docs, fullDocs]) {
+    map.get(id)?.then((d) => d.loadingTask.destroy(), () => {})
+    map.delete(id)
+  }
+  bytesOf.delete(id)
   for (const map of [ready, pending] as Map<string, unknown>[]) {
     for (const k of [...map.keys()]) {
       if (!k.startsWith(`${id}:`)) continue
@@ -130,7 +176,7 @@ async function drawPage(source: Source, index: number, rotation: number, longPx:
   const canvas = document.createElement('canvas')
   try {
     if (source.kind === 'pdf') {
-      const doc = await docs.get(source.id)
+      const doc = await fullDoc(source.id)
       if (!doc) throw new Error('Document not loaded')
       const page = await doc.getPage(index + 1)
       const angle = (page.rotate + turn) % 360
@@ -195,7 +241,7 @@ export async function renderPageImage(source: Source, index: number, rotation: n
   const turn = ((rotation % 360) + 360) % 360
   let longPx: number
   if (source.kind === 'pdf') {
-    const doc = await docs.get(source.id)
+    const doc = await fullDoc(source.id)
     if (!doc) throw new Error('Document not loaded')
     const page = await doc.getPage(index + 1)
     const base = page.getViewport({ scale: 1 })
@@ -218,7 +264,7 @@ const REDACT_MAX_PX = 5000
 export async function renderRedacted(source: Source, index: number, boxes: Box[]) {
   let longPx: number
   if (source.kind === 'pdf') {
-    const doc = await docs.get(source.id)
+    const doc = await fullDoc(source.id)
     if (!doc) throw new Error('Document not loaded')
     const base = (await doc.getPage(index + 1)).getViewport({ scale: 1 })
     longPx = Math.min(REDACT_MAX_PX, Math.round((Math.max(base.width, base.height) * REDACT_DPI) / 72))
@@ -240,7 +286,7 @@ export async function renderRedacted(source: Source, index: number, boxes: Box[]
  */
 export async function pagePictures(source: Source, index: number, seen: Set<string>) {
   if (source.kind !== 'pdf') return []
-  const doc = await docs.get(source.id)
+  const doc = await fullDoc(source.id)
   if (!doc) throw new Error('Document not loaded')
   const { OPS } = await loadPdfEngine()
   const { toRgba, worthKeeping } = await import('./pictures')
@@ -291,7 +337,7 @@ export async function pagePictures(source: Source, index: number, seen: Set<stri
  * way to turn a point on the picture into a point on the PDF page. `longPx` is the picture's longest side.
  */
 export async function renderForOcr(sourceId: string, index: number, longPx: number) {
-  const doc = await docs.get(sourceId)
+  const doc = await fullDoc(sourceId)
   if (!doc) throw new Error('Document not loaded')
   const page = await doc.getPage(index + 1)
   const base = page.getViewport({ scale: 1 })
