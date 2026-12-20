@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Check, ChevronLeft, ChevronRight, Copy, LoaderCircle, Minus, PenLine, Plus, CalendarDays, EyeOff, Search, Trash2, Type, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Copy, LoaderCircle, Minus, PenLine, Plus, CalendarDays, EyeOff, Search, Trash2, Type, X } from '../icons'
 import { clamp01, type Mark, type MarkImage } from '../../lib/marks'
 import { placeImage } from '../../lib/paper'
 import { pageFields, pdfPageSize, renderLarge, type FormField } from '../../lib/pdf'

@@ -1,4 +1,4 @@
-import { ArrowDownToLine, LoaderCircle, Plus, Redo2, RotateCw, Scissors, Shrink, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDownToLine, LoaderCircle, Plus, Redo2, RotateCw, Scissors, Shrink, SlidersHorizontal, Trash2, Undo2, X } from './icons'
 import { site } from '../lib/platform'
 import { usePrefs } from '../lib/prefs'
 import { useStore } from '../lib/store'

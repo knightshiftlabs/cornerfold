@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Eye, EyeOff, LoaderCircle, Lock } from 'lucide-react'
+import { Eye, EyeOff, LoaderCircle, Lock } from './icons'
 import { usePrompt, type Prompt } from '../lib/passwords'
 import { Button, IconButton } from './ui'
 

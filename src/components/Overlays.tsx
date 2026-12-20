@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { LayoutGrid } from 'lucide-react'
+import { LayoutGrid } from './icons'
 import { MOD } from '../lib/actions'
 import { usePrefs } from '../lib/prefs'
 

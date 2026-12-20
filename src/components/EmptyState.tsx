@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { site } from '../lib/platform'
-import { CloudOff, EyeOff, Plus, UserX, WifiOff } from 'lucide-react'
+import { CloudOff, EyeOff, Plus, UserX, WifiOff } from './icons'
 import { MOD, openSample, pickFiles } from '../lib/actions'
 import { reportHref } from '../lib/report'
 import { pendingRoute } from '../lib/routes'

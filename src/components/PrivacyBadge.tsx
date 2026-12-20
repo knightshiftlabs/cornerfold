@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { site } from '../lib/platform'
-import { ShieldCheck, WifiOff } from 'lucide-react'
+import { ShieldCheck, WifiOff } from './icons'
 import { reportHref } from '../lib/report'
 
 function useOnline() {

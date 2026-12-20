@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
 import { createPortal } from 'react-dom'
 import { splitPages } from '../lib/actions'
-import { ArrowDownUp, GitCompareArrows, ScanText, Palette, CopyPlus, Droplets, FilePlus2, FileText, FlipVertical2, Hash, Images, ListChecks, Lock, Ruler, ScanSearch, Scissors, Shrink, Signature, Crop, ImageDown, SquareSplitHorizontal, Tag, Wrench } from 'lucide-react'
+import { ArrowDownUp, GitCompareArrows, ScanText, Palette, CopyPlus, Droplets, FilePlus2, FileText, FlipVertical2, Hash, Images, ListChecks, Lock, Ruler, ScanSearch, Scissors, Shrink, Signature, Crop, ImageDown, SquareSplitHorizontal, Tag, Wrench } from './icons'
 import { describePaper } from '../lib/paper'
 import { duplicateSelected, insertBlankPage, reverseOrder, selectBlankPages } from '../lib/pageTools'
 import { useStore } from '../lib/store'

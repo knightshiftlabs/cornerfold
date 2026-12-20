@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, LoaderCircle, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { ChevronLeft, ChevronRight, LoaderCircle, X, ZoomIn, ZoomOut } from '../icons'
 import { renderLarge } from '../../lib/pdf'
 import { useStore } from '../../lib/store'
 
