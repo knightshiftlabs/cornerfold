@@ -66,6 +66,16 @@ kbd {
   box-shadow: inset 0 1px 0 var(--edge), var(--pop-shadow);
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass { background: var(--glass-bg); } }
+/* Solid card: for a menu that opens over the pages, where frosted glass lets busy page thumbnails show through and
+   makes its words hard to read. Same colour, edge and lift as glass, nothing behind it showing. */
+.solid {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--edge), 0 0 0 1px rgb(var(--sh) / 0.12), var(--pop-shadow);
+}
+/* The search well at the top of such a menu: set into the card, a little darker than it. */
+.well { background: color-mix(in srgb, var(--glass-bg), #000 18%); border: 1px solid var(--glass-edge); }
+html[data-theme="light"] .well, html[data-theme="paper"] .well { background: color-mix(in srgb, var(--glass-bg), #000 4%); }
 html[data-contrast="high"] .glass { background: var(--glass-bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
 
 /* Buttons: a quiet tinted pill, and the lamp-lit one in the accent. Hover only where there is a real pointer. */
