@@ -397,12 +397,35 @@ describe('the Tools menu and its panels', () => {
     await openMenu()
     await until(() => document.activeElement === $$('[role="menuitem"]')[0])
     expect(menuButton().getAttribute('aria-expanded')).toBe('true')
-    expect($$('[role="group"]').map((g) => g.getAttribute('aria-label'))).toEqual(['Make smaller', 'Appearance', 'Protect', 'Details', 'Sign', 'Select', 'Pages', 'Photos', 'Split', 'Save as', 'Scans', 'Compare', 'Stamp']) // these tests run at phone size, so the phone-only group shows
+    expect($$('[role="menu"] [role="group"]').map((g) => g.getAttribute('aria-label'))).toEqual(['Edit and sign', 'Read and compare', 'Convert', 'Shrink and secure', 'Organise', 'Appearance']) // these tests run at phone size, so the phone-only group shows
     expect(document.activeElement).toBe($$('[role="menuitem"]')[0]) // focus goes to the first tool
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await until(() => !menu())
     expect(menu()).toBeNull()
     expect(document.activeElement).toBe(menuButton()) // and back to the button
+  })
+
+  it('finds a tool by typing, by its name or other words for it, and Enter opens the first match', async () => {
+    await openMenu()
+    const search = $('input[type="search"]') as HTMLInputElement
+    expect(search.placeholder).toBe('Find a tool')
+    await type('input[type="search"]', 'ocr')
+    expect($$('[role="menuitem"]').map((b) => b.querySelector('.font-semibold')?.textContent)).toEqual(['Read text in scans…'])
+    await type('input[type="search"]', 'jpg')
+    expect($$('[role="menuitem"]').map((b) => b.querySelector('.font-semibold')?.textContent)).toEqual(['Save as images…'])
+    await type('input[type="search"]', 'nothing like this')
+    expect($$('[role="menuitem"]')).toHaveLength(0)
+    expect(menu()!.textContent).toContain('No tool matches')
+    await type('input[type="search"]', 'water')
+    search.focus()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await until(panel)
+    expect(useStore.getState().tool).toBe('watermark')
+    expect(menu()).toBeNull()
+    // Opened again, the search starts empty.
+    useStore.getState().closeTool()
+    await openMenu()
+    expect(($('input[type="search"]') as HTMLInputElement).value).toBe('')
   })
 
   it('moves through the tools with the arrow keys', async () => {
@@ -568,7 +591,7 @@ describe('the Tools menu and its panels', () => {
     await open('Page numbers')
     expect(text()).toContain('Exports the 2 pages you selected with page numbers.')
     useStore.getState().closeTool()
-    await open('Images')
+    await open('Save as images')
     expect(text()).toContain('Saves the 2 pages you selected as images, together in one ZIP.')
     expect(button('Save 2 images')).toBeDefined()
   })
@@ -586,7 +609,7 @@ describe('the Tools menu and its panels', () => {
   })
 
   it('Text: explains what it can and can’t read before starting', async () => {
-    await open('Text')
+    await open('Save as text')
     expect(text()).toContain('Only text that is really in the PDF can be read, not text inside photos or scans.')
     expect(button('Extract text')).toBeDefined()
   })

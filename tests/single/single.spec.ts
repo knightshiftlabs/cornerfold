@@ -39,10 +39,8 @@ const exportPdf = async (page: Page) => {
   return new Uint8Array(await (await import('node:fs/promises')).readFile((await download.path())!))
 }
 const notice = (page: Page) => page.locator('[role="status"][aria-live="polite"]').first()
-const tool = async (page: Page, name: RegExp) => {
-  await page.getByRole('button', { name: 'Tools' }).click()
-  await page.getByRole('menuitem', { name }).click()
-}
+/** Opens a tool from the rail beside the pages (these tests run at a desktop size). */
+const tool = (page: Page, name: RegExp) => page.getByRole('navigation', { name: 'Tools' }).getByRole('button', { name }).click()
 
 test('opens from disk, and merging a PDF and a photo exports a PDF', async ({ app: page }) => {
   await add(page, 'report.pdf', 'photo.jpg')
@@ -138,4 +136,13 @@ test('a damaged copy says so instead of failing in the dark', async ({ app: page
   await page.getByRole('dialog').getByRole('button', { name: 'Read text' }).click()
   await expect(notice(page)).toContainText('is damaged', { timeout: 60_000 })
   await expect(notice(page)).toContainText('fresh copy')
+})
+
+test('choosing a tool from the list works from disk too: its page shows, files are asked for, and the tool opens', async ({ app }) => {
+  const [chooser] = await Promise.all([app.waitForEvent('filechooser'), app.locator('#tools').getByRole('link', { name: /^Add a watermark/ }).click()])
+  // The address can't change for a file on disk, and the page never navigates away from it.
+  expect(app.url()).toBe(PAGE)
+  await expect(app.getByRole('heading', { level: 1 })).toHaveText('Watermark a PDF without uploading it.')
+  await chooser.setFiles(join(FILES, 'report.pdf'))
+  await expect(app.getByRole('dialog')).toContainText(/Watermark/i)
 })

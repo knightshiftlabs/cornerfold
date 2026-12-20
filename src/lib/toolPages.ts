@@ -1,0 +1,237 @@
+// Every tool that has a page of its own: its address, name and words. Plain data, with no code from the app, so the
+// build can read it too: it writes one HTML page per entry, with that page's title and description (vite.config.ts).
+// src/lib/routes.ts adds what each one opens; tests/routes.test.ts keeps the rest of the site in step with this list.
+
+export type Group = 'Organise' | 'Edit and sign' | 'Shrink and secure' | 'Convert' | 'Read and compare'
+export const GROUPS: Group[] = ['Organise', 'Edit and sign', 'Shrink and secure', 'Convert', 'Read and compare']
+
+export interface ToolPage {
+  path: string
+  /** The tool's name, as in the list of tools. */
+  name: string
+  /** One line under the name: what it does. */
+  blurb: string
+  group: Group
+  /** The headline of its page. */
+  heading: string
+  /** The line shown on its page saying what to do. */
+  hint: string
+  /** The page title, for tabs, bookmarks and search results. */
+  title: string
+}
+
+/** The words search results and link previews show under the title. */
+export const describe = (page: ToolPage) => `${page.blurb} Free, and it works on your device: nothing is uploaded, with no account and no ads.`
+
+export const TOOL_PAGES: ToolPage[] = [
+  {
+    path: '/merge',
+    name: 'Merge PDFs',
+    blurb: 'Join PDFs, photos and Word files into one, in the order you choose.',
+    group: 'Organise',
+    heading: 'Merge PDFs without uploading them.',
+    title: 'Merge PDFs on your device',
+    hint: 'Choose two or more files. Drag the pages into the order you want, then export.',
+  },
+  {
+    path: '/split',
+    name: 'Split a PDF',
+    blurb: 'By page ranges, by size, or into single pages.',
+    group: 'Organise',
+    heading: 'Split a PDF without uploading it.',
+    title: 'Split a PDF on your device',
+    hint: 'Choose a file, then split it by page or range.',
+  },
+  {
+    path: '/organise',
+    name: 'Organise pages',
+    blurb: 'Drag pages into order, and delete the ones you don’t need.',
+    group: 'Organise',
+    heading: 'Rearrange and delete PDF pages on your device.',
+    title: 'Organise PDF pages on your device',
+    hint: 'Choose a file. Drag pages to reorder them, select pages and press Delete to remove them, then export.',
+  },
+  {
+    path: '/rotate',
+    name: 'Rotate pages',
+    blurb: 'Turn some pages or all of them, a quarter at a time.',
+    group: 'Organise',
+    heading: 'Rotate PDF pages on your device.',
+    title: 'Rotate PDF pages on your device',
+    hint: 'Choose a file. Select the pages to turn (or none, for all of them) and press R or the rotate button, then export.',
+  },
+  {
+    path: '/remove-blank-pages',
+    name: 'Remove blank pages',
+    blurb: 'Finds empty pages and selects them for you to check.',
+    group: 'Organise',
+    heading: 'Find and remove blank pages on your device.',
+    title: 'Remove blank pages from a PDF on your device',
+    hint: 'Choose a file. Blank pages are selected for you to check; press Delete to remove them, then export.',
+  },
+  {
+    path: '/crop',
+    name: 'Trim or resize pages',
+    blurb: 'Cut white margins, or fit pages to A4, Letter and more.',
+    group: 'Organise',
+    heading: 'Trim margins and resize PDF pages on your device.',
+    title: 'Crop and resize PDF pages on your device',
+    hint: 'Choose a file, then trim its margins or pick a page size.',
+  },
+  {
+    path: '/sign',
+    name: 'Fill and sign',
+    blurb: 'Fill in forms, add your signature, text, ticks and dates.',
+    group: 'Edit and sign',
+    heading: 'Fill in and sign a PDF without uploading it.',
+    title: 'Sign a PDF on your device',
+    hint: 'Choose a file, then draw or type your signature.',
+  },
+  {
+    path: '/redact',
+    name: 'Redact',
+    blurb: 'Black out text and areas for good, not just cover them.',
+    group: 'Edit and sign',
+    heading: 'Redact a PDF without uploading it.',
+    title: 'Redact a PDF on your device',
+    hint: 'Choose a file, then black out what must not be seen.',
+  },
+  {
+    path: '/page-numbers',
+    name: 'Add page numbers',
+    blurb: 'Numbers on every page, in the position and style you pick.',
+    group: 'Edit and sign',
+    heading: 'Add page numbers to a PDF on your device.',
+    title: 'Add page numbers to a PDF on your device',
+    hint: 'Choose a file, then pick where the numbers go.',
+  },
+  {
+    path: '/watermark',
+    name: 'Add a watermark',
+    blurb: 'Stamp text such as DRAFT or CONFIDENTIAL across the pages.',
+    group: 'Edit and sign',
+    heading: 'Watermark a PDF without uploading it.',
+    title: 'Watermark a PDF on your device',
+    hint: 'Choose a file, then type the watermark and place it.',
+  },
+  {
+    path: '/metadata',
+    name: 'Edit document details',
+    blurb: 'Set or clear the title, author, subject and keywords.',
+    group: 'Edit and sign',
+    heading: 'Edit a PDF’s title, author and keywords on your device.',
+    title: 'Edit PDF details on your device',
+    hint: 'Choose a file, then change its title, author, subject or keywords.',
+  },
+  {
+    path: '/compress',
+    name: 'Compress a PDF',
+    blurb: 'Make it smaller to email or upload, at the quality you pick.',
+    group: 'Shrink and secure',
+    heading: 'Compress a PDF without uploading it.',
+    title: 'Compress a PDF on your device',
+    hint: 'Choose a file, then pick a size.',
+  },
+  {
+    path: '/protect',
+    name: 'Password-protect',
+    blurb: 'Lock a PDF so it needs a password to open.',
+    group: 'Shrink and secure',
+    heading: 'Password-protect a PDF on your device.',
+    title: 'Password-protect a PDF on your device',
+    hint: 'Choose a file, then set a password.',
+  },
+  {
+    path: '/unlock',
+    name: 'Unlock a PDF',
+    blurb: 'Remove the password from a PDF you have the password for.',
+    group: 'Shrink and secure',
+    heading: 'Unlock a PDF on your device.',
+    title: 'Remove a password from a PDF on your device',
+    hint: 'Choose the locked PDF and type its password. Exporting saves a copy that opens without one.',
+  },
+  {
+    path: '/word-to-pdf',
+    name: 'Word to PDF',
+    blurb: 'Turn .docx files into PDFs, with their text kept searchable.',
+    group: 'Convert',
+    heading: 'Turn Word files into PDFs on your device.',
+    title: 'Convert Word to PDF on your device',
+    hint: 'Choose one or more .docx files, then export.',
+  },
+  {
+    path: '/jpg-to-pdf',
+    name: 'Photos to PDF',
+    blurb: 'JPG, PNG, WebP and other photos and screenshots into one PDF.',
+    group: 'Convert',
+    heading: 'Turn photos into a PDF on your device.',
+    title: 'Convert JPG and photos to PDF on your device',
+    hint: 'Choose your photos. Drag them into order, then export.',
+  },
+  {
+    path: '/pdf-to-jpg',
+    name: 'PDF to images',
+    blurb: 'Save each page as a JPG or PNG picture.',
+    group: 'Convert',
+    heading: 'Turn PDF pages into images on your device.',
+    title: 'Convert PDF to JPG or PNG on your device',
+    hint: 'Choose a file, then pick JPG or PNG.',
+  },
+  {
+    path: '/pdf-to-text',
+    name: 'PDF to text',
+    blurb: 'Copy or save the words in a PDF as plain text.',
+    group: 'Convert',
+    heading: 'Get the text out of a PDF on your device.',
+    title: 'Convert PDF to text on your device',
+    hint: 'Choose a file, then copy or save its text.',
+  },
+  {
+    path: '/extract-images',
+    name: 'Extract pictures',
+    blurb: 'Save the photos and images stored inside a PDF.',
+    group: 'Convert',
+    heading: 'Save the pictures inside a PDF on your device.',
+    title: 'Extract images from a PDF on your device',
+    hint: 'Choose a file, then pick the pictures to save.',
+  },
+  {
+    path: '/ocr',
+    name: 'Read text in scans',
+    blurb: 'OCR: makes scanned pages and photos searchable and copyable.',
+    group: 'Read and compare',
+    heading: 'Read the text in scanned PDFs on your device.',
+    title: 'Read text in scanned PDFs on your device',
+    hint: 'Choose a scanned PDF or photos, and the text is recognised on your device.',
+  },
+  {
+    path: '/compare',
+    name: 'Compare two PDFs',
+    blurb: 'See what changed between two versions, page by page.',
+    group: 'Read and compare',
+    heading: 'Compare two PDFs without uploading them.',
+    title: 'Compare two PDFs on your device',
+    hint: 'Choose the old and new versions, then see what changed.',
+  },
+]
+
+const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+/** The start page's HTML, made into one tool's page: its own title, description, address and words for search engines. */
+export function toolPageHtml(html: string, page: ToolPage) {
+  const url = `https://cornerfold.org${page.path}`
+  const title = `${page.title} | Cornerfold`
+  const swap = (from: RegExp, to: string) => {
+    if (!from.test(html)) throw new Error(`Tool page ${page.path}: index.html has no ${from}`)
+    html = html.replace(from, to)
+  }
+  swap(/<title>[^<]*<\/title>/, `<title>${escape(title)}</title>`)
+  swap(/(<meta name="description" content=")[^"]*/, `$1${escape(describe(page))}`)
+  swap(/(<meta property="og:title" content=")[^"]*/, `$1${escape(title)}`)
+  swap(/(<meta property="og:description" content=")[^"]*/, `$1${escape(describe(page))}`)
+  swap(/(<meta property="og:url" content=")[^"]*/, `$1${url}`)
+  swap(/(<link rel="canonical" href=")[^"]*/, `$1${url}`)
+  swap(/(<noscript>\s*<main>\s*<h1>)[^<]*(<\/h1>\s*<p>)/, `$1${escape(page.heading)}</h1>\n        <p>${escape(page.blurb)}</p>\n        <p>`)
+  return html
+}
+

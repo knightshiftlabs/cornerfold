@@ -8,7 +8,14 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Added
+- The start page lists every tool, 21 of them in five groups, each with a line saying what it does. Before, most of them could only be found by opening the Tools menu after adding a file. Choosing one shows that tool's page and asks for files straight away; once they are in, the tool opens with them.
+- Every tool has a page of its own, such as cornerfold.org/ocr, /compare, /page-numbers, /pdf-to-jpg and /unlock (21 in all, up from 7). Each page has its own title and description for search results and link previews, and is in the sitemap. Back and Forward move between the start page and the tools' pages.
+- With files open on a wider screen, a rail beside the pages lists every tool, in place of the Tools menu. It folds down to its icons for more room, and remembers that. The tools that can't be done by hand on the pages come first: signing and redacting, reading text, comparing, converting, compressing and protecting.
+- The Tools menu, on phones and tablets, can be searched. Typing "ocr", "jpg" or "password" finds the tool, and Enter opens it.
+
 ### Changed
+- The tools are grouped the same way everywhere (Organise, Edit and sign, Shrink and secure, Convert, Read and compare), and the group names are no longer in capitals. Redact has its own entry, beside Fill and sign. "Images…" and "Text…" are now "Save as images…" and "Save as text…".
 - Cornerfold has its own icons now, drawn for it, in place of the Lucide set it used before. They use straight cuts, square ends and sharp corners, like cut and folded paper, and every document icon has the folded corner from the logo. The 52 icons keep their places and names. The app no longer depends on lucide-react.
 
 ## [1.28.0] - 2026-12-19

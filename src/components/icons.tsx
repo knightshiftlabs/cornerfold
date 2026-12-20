@@ -55,6 +55,9 @@ export const ChevronRight = icon('ChevronRight', <path d="M9 5l7 7-7 7" />)
 // Documents
 export const FileText = icon('FileText', <>{SHEET}<path d="M8.5 12h7 M8.5 15.5h7 M8.5 8.5h3" /></>)
 export const FilePlus2 = icon('FilePlus2', <>{SHEET}<path d="M12 11v7 M8.5 14.5h7" /></>)
+export const Merge = icon('Merge', <path d="M7 12h7.5l3.5 3.5V22H7z M14.5 12v3.5H18 M3 2.5l5 5 M8.5 3.5v4.5H4 M21 2.5l-5 5 M15.5 3.5v4.5H20" />)
+export const Redact = icon('Redact', <>{SHEET}<path d="M8 10.5h8v3H8z" fill="currentColor" /><path d="M8.5 17h7 M8.5 7.5h3" /></>)
+export const FileImage = icon('FileImage', <>{SHEET}<path d="M8 17.5l2.5-3 2 2 1.5-1.5 2 2.5 M10 10.5h.01" /></>)
 export const Copy = icon('Copy', <>{SMALL_SHEET}<path d="M8 3h8.5L21 7.5V17" /></>)
 export const CopyPlus = icon('CopyPlus', <>{SMALL_SHEET}<path d="M8 3h8.5L21 7.5V17 M9 12.5v5 M6.5 15h5" /></>)
 export const GitCompareArrows = icon('GitCompareArrows', <path d="M2.5 5H9l2.5 2.5V19h-9z M12.5 5H19l2.5 2.5V19h-9z M9 5v2.5h2.5 M19 5v2.5h2.5" />)
@@ -99,6 +102,7 @@ export const EyeOff = icon('EyeOff', <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-
 
 // Safety, settings and state
 export const Lock = icon('Lock', <path d="M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4 M12 15v2" />)
+export const LockOpen = icon('LockOpen', <path d="M5 11h14v10H5z M8 11V7a4 4 0 0 1 7.6-1.7 M12 15v2" />)
 export const ShieldCheck = icon('ShieldCheck', <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M8.5 12l2.5 2.5 4.5-4.5" />)
 export const UserX = icon('UserX', <path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21c0-4 3-6.5 7-6.5s7 2.5 7 6.5 M17 8l4.5 4.5 M21.5 8 17 12.5" />)
 export const SlidersHorizontal = icon('SlidersHorizontal', <path d="M3 6h18 M3 12h18 M3 18h18 M7 4h2v4H7z M14 10h2v4h-2z M9 16h2v4H9z" />)

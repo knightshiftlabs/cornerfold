@@ -41,6 +41,8 @@ button, [role="button"], [role="menuitem"], [role="radio"], [role="switch"] { -w
   letter-spacing: -0.005em;
   text-wrap: balance;
 }
+/* A tool's own page: a longer headline, so a size smaller. */
+.headline.is-tool { font-size: clamp(2.4rem, 5.2vw, 4.4rem); line-height: 0.95; }
 
 kbd {
   font: inherit;

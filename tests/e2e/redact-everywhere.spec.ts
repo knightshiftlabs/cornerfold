@@ -48,7 +48,7 @@ test('Split into separate PDFs, and Split by ranges', async ({ app, page }) => {
 })
 
 test('Compress', async ({ app, page }) => {
-  await page.getByRole('button', { name: 'Compress' }).click()
+  await page.getByRole('button', { name: 'Compress', exact: true }).click()
   const out = await app.download(() => page.getByRole('button', { name: /^Download/ }).click())
   await expectNoTraceOfPageOne(out.bytes, [1], 'compressed')
 })
@@ -82,7 +82,7 @@ test('Page numbers, Watermark and Resize', async ({ app }) => {
 })
 
 test('Save as images: page 1 is saved with the box burned in', async ({ app }) => {
-  await app.tool(/^Images/)
+  await app.tool(/^Save as images/)
   const zip = unzip((await app.download(() => app.dialog().getByRole('button', { name: 'Save 4 images' }).click())).bytes)
   const first = zip[Object.keys(zip).sort()[0]]
   const { loadImage, createCanvas } = await import('@napi-rs/canvas')
@@ -99,7 +99,7 @@ test('Save as images: page 1 is saved with the box burned in', async ({ app }) =
 })
 
 test('Save as text: page 1 gives nothing, the other pages give their words', async ({ app }) => {
-  await app.tool(/^Text/)
+  await app.tool(/^Save as text/)
   await app.dialog().getByRole('button', { name: 'Extract text' }).click()
   const text = await app.dialog().getByLabel('The text').inputValue()
   expect(text).toContain('Page 3, line 1')

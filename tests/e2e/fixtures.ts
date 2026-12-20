@@ -20,8 +20,8 @@ const builtPaths = (() => {
     }
   }
   walk('', '/')
-  // The shareable tool links (public/_redirects) are answered with the app.
-  for (const m of readFileSync(join(process.cwd(), 'public', '_redirects'), 'utf8').matchAll(/^(\/\S+) \/index\.html 200$/gm)) found.add(m[1])
+  // The tools' short addresses (public/_redirects) are answered with their pages.
+  for (const m of readFileSync(join(process.cwd(), 'public', '_redirects'), 'utf8').matchAll(/^(\/\S+) (\/\S+) 200$/gm)) if (found.has(m[2])) found.add(m[1])
   return found
 })()
 const isBuiltPath = (pathname: string) => builtPaths.has(pathname)
@@ -59,9 +59,14 @@ export class App {
       .toBe(count)
   }
 
-  /** Opens a tool from the Tools menu. */
+  /** Opens a tool: from the tool rail on wide screens, from the Tools menu on narrower ones. */
   async tool(name: string | RegExp) {
-    await this.page.getByRole('button', { name: 'Tools' }).click()
+    const rail = this.page.getByRole('navigation', { name: 'Tools' })
+    const menu = this.page.getByRole('button', { name: 'Tools', exact: true })
+    // Either appears once the first page is in; until then neither is there.
+    await expect(rail.or(menu)).toBeVisible()
+    if (await rail.isVisible()) return rail.getByRole('button', { name }).click()
+    await menu.click()
     await this.page.getByRole('menuitem', { name }).click()
   }
 

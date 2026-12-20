@@ -1,15 +1,17 @@
-// Shareable tool links: cornerfold.org/sign, /redact and the rest open the app with that tool in mind. The page needs
-// a file first, so the link shows a line saying what to pick, and the tool opens as soon as a file is loaded.
-// public/_redirects serves the app for exactly these paths (anything else gets the real 404 page), and
-// tests/routes.test.ts keeps that file in step with this list.
+// Every tool, with a page of its own: cornerfold.org/merge, /ocr, /compare and the rest. The start page lists them all,
+// and each address opens the app with that tool in mind. The page needs a file first, so it says what to pick, and the
+// tool opens as soon as a file is loaded.
+//
+// The addresses, names and words are in src/lib/toolPages.ts. The build writes one HTML page per tool from it, with
+// that tool's title and description (vite.config.ts); public/_redirects serves those pages at the short addresses;
+// the service worker treats the same addresses as the app; the sitemap lists them. tests/routes.test.ts keeps all
+// of those in step with the list.
+import { useSyncExternalStore } from 'react'
 import { useStore } from './store'
+import { TOOL_PAGES, type ToolPage } from './toolPages'
+export { GROUPS, type Group } from './toolPages'
 
-export interface Route {
-  path: string
-  /** The line shown on the start screen. */
-  hint: string
-  /** The page title, for tabs and bookmarks. */
-  title: string
+export interface Route extends ToolPage {
   /** What happens once a file is loaded. */
   open?: () => void
 }
@@ -18,6 +20,7 @@ const openSign = () => {
   const st = useStore.getState()
   useStore.setState({ tool: 'sign', previewPage: st.pages.find((p) => st.selected.has(p.id))?.id ?? st.pages[0]?.id ?? null })
 }
+const tool = (name: Parameters<ReturnType<typeof useStore.getState>['openTool']>[0]) => () => useStore.getState().openTool(name)
 
 let wantsRedact = false
 /** True once if the link was /redact, so the Sign panel opens straight into Find and redact. */
@@ -27,38 +30,83 @@ export const takeRedactIntent = () => {
   return v
 }
 
-export const ROUTES: Route[] = [
-  { path: '/merge', title: 'Merge PDFs on your device', hint: 'Merge PDFs: choose two or more files and they are joined in the order you pick.' },
-  { path: '/split', title: 'Split a PDF on your device', hint: 'Split a PDF: choose a file, then split it by page or range.', open: () => useStore.getState().openTool('split') },
-  { path: '/compress', title: 'Compress a PDF on your device', hint: 'Compress a PDF: choose a file, then pick a size.', open: () => useStore.getState().setCompressOpen(true) },
-  { path: '/sign', title: 'Sign a PDF on your device', hint: 'Sign a PDF: choose a file, then draw or type your signature.', open: openSign },
-  {
-    path: '/redact',
-    title: 'Redact a PDF on your device',
-    hint: 'Redact a PDF: choose a file, then black out what must not be seen.',
-    open: () => {
+const OPENERS: Record<string, () => void> = {
+  '/split': tool('split'),
+  // Loaded when used: it draws pages, which the start page doesn't need.
+  '/remove-blank-pages': () => void import('./pageTools').then((m) => m.selectBlankPages()),
+  '/crop': tool('layout'),
+  '/sign': openSign,
+  '/redact': () => {
       wantsRedact = true
       openSign()
     },
-  },
-  { path: '/ocr', title: 'Read text in scanned PDFs on your device', hint: 'Read text in scans: choose a scanned PDF or photos, and the text is recognised on your device.', open: () => useStore.getState().openTool('ocr') },
-  { path: '/protect', title: 'Password-protect a PDF on your device', hint: 'Protect a PDF: choose a file, then set a password.', open: () => useStore.getState().openTool('protect') },
-]
+  '/page-numbers': tool('numbers'),
+  '/watermark': tool('watermark'),
+  '/metadata': tool('details'),
+  '/compress': () => useStore.getState().setCompressOpen(true),
+  '/protect': tool('protect'),
+  '/pdf-to-jpg': tool('images'),
+  '/pdf-to-text': tool('text'),
+  '/extract-images': tool('pictures'),
+  '/ocr': tool('ocr'),
+  '/compare': tool('compare'),
+}
+
+export const ROUTES: Route[] = TOOL_PAGES.map((page) => ({ ...page, open: OPENERS[page.path] }))
 
 export const routeFor = (pathname: string) => ROUTES.find((r) => r.path === pathname.replace(/\/+$/, '')) ?? null
 
-// The link this tab was opened with, until a file has been loaded and its tool opened.
+const START_TITLE = 'Cornerfold: PDF tools that never see your files'
+
+// The tool this tab was opened for (by its address, or by choosing it on the start page), until a file has been
+// loaded and its tool opened.
 let pending: Route | null = typeof location === 'undefined' ? null : routeFor(location.pathname)
-if (pending && typeof document !== 'undefined') document.title = `${pending.title} | Cornerfold`
+const listeners = new Set<() => void>()
+const setPending = (route: Route | null) => {
+  pending = route
+  if (typeof document !== 'undefined') document.title = route ? `${route.title} | Cornerfold` : START_TITLE
+  listeners.forEach((l) => l())
+}
+if (pending) setPending(pending)
 
 export const pendingRoute = () => pending
 
-/** Called once the first file is in: opens the tool the link named, and tidies the address back to "/". */
+/** The tool the start page is showing, kept current as it changes. */
+export const usePendingRoute = () =>
+  useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => pending,
+  )
+
+/** Pages served from disk (the one-file copy) can't change their address, so only the tool in mind changes there. */
+const canMove = () => typeof location !== 'undefined' && location.protocol.startsWith('http')
+
+/** A tool chosen on the start page: its page is shown, at its own address, ready for a file. */
+export function chooseRoute(route: Route) {
+  if (canMove() && location.pathname !== route.path) history.pushState(null, '', route.path)
+  setPending(route)
+}
+
+// Back and Forward move between the start page and tool pages, while no file is loaded.
+if (typeof window !== 'undefined')
+  window.addEventListener('popstate', () => {
+    if (!useStore.getState().pages.length) setPending(routeFor(location.pathname))
+  })
+
+/** Back to the start page and its list of every tool. */
+export function chooseStart() {
+  if (canMove() && location.pathname !== '/') history.pushState(null, '', '/')
+  setPending(null)
+}
+
+/** Called once the first file is in: opens the tool the page named, and tidies the address back to "/". */
 export function openPendingRoute() {
   const route = pending
   if (!route) return
-  pending = null
-  history.replaceState(null, '', '/')
-  document.title = 'Cornerfold: PDF tools that never see your files'
+  if (canMove()) history.replaceState(null, '', '/')
+  setPending(null)
   route.open?.()
 }
