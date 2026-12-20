@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-20
+
 ### Added
 - The start page lists every tool, 21 of them in five groups, each with a line saying what it does. Before, most of them could only be found by opening the Tools menu after adding a file. Choosing one shows that tool's page and asks for files straight away; once they are in, the tool opens with them.
 - Every tool has a page of its own, such as cornerfold.org/ocr, /compare, /page-numbers, /pdf-to-jpg and /unlock (21 in all, up from 7). Each page has its own title and description for search results and link previews, and is in the sitemap. Back and Forward move between the start page and the tools' pages.
