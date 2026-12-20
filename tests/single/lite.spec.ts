@@ -59,8 +59,7 @@ const open = async (page: Page, name: string) => {
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /^(Choose files|Add files)$/ }).first().click()])
   await chooser.setFiles([join(FILES, name)])
   await expect(page.locator('li[aria-label^="Page "]')).toHaveCount(1)
-  await page.getByRole('button', { name: 'Tools' }).click()
-  await page.getByRole('menuitem', { name: /Read text in scans/ }).click()
+  await page.getByRole('navigation', { name: 'Tools' }).getByRole('button', { name: /Read text in scans/ }).click()
   return page.getByRole('dialog')
 }
 const words = async (page: Page) => {

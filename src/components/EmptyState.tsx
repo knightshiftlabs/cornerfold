@@ -3,27 +3,46 @@ import { site } from '../lib/platform'
 import { CloudOff, EyeOff, Plus, UserX, WifiOff } from './icons'
 import { MOD, openSample, pickFiles } from '../lib/actions'
 import { reportHref } from '../lib/report'
-import { pendingRoute } from '../lib/routes'
+import { chooseStart, ROUTES, usePendingRoute } from '../lib/routes'
 import { Button } from './ui'
+import { ToolList } from './ToolList'
 
 export function EmptyState() {
-  const route = pendingRoute()
+  const route = usePendingRoute()
   return (
     <section className="flex min-h-[calc(100dvh-4rem)] flex-col px-6 sm:px-12">
       <div className="mx-auto grid w-full max-w-6xl flex-1 content-center items-center gap-5 py-5 [@media(max-height:700px)]:gap-3 [@media(max-height:700px)]:py-3 sm:gap-8 sm:py-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-16 lg:py-16">
         <div>
-          <h1 className="headline max-w-[13ch]">PDF tools that never see your files.</h1>
-          <p className="mt-4 max-w-[46ch] text-base leading-relaxed text-muted sm:mt-7 sm:text-xl">
-            Merge, split, compress, sign, redact and read text in scans, and turn Word files into PDFs. Everything runs right here on your device, so your documents are
-            never uploaded, stored or seen by anyone else.
-          </p>
-          <ul className="mt-4 flex max-w-[34rem] flex-wrap gap-x-2 gap-y-1.5 text-[0.85rem] font-medium sm:text-sm" aria-label="Tools">
-            {['Merge', 'Split', 'Compress', 'Sign', 'Redact', 'Read text in scans'].map((t) => (
-              <li key={t} className="rounded-full border border-line px-2.5 py-0.5 text-muted">
-                {t}
-              </li>
-            ))}
-          </ul>
+          {route ? (
+            <>
+              <a
+                href="/"
+                onClick={(e) => {
+                  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+                  e.preventDefault()
+                  chooseStart()
+                }}
+                className="mb-3 inline-block text-sm font-semibold text-link underline-offset-4 hover:underline sm:mb-5"
+              >
+                All tools
+              </a>
+              <h1 className="headline is-tool max-w-[17ch]">{route.heading}</h1>
+              <p className="mt-4 max-w-[46ch] text-base leading-relaxed text-muted sm:mt-7 sm:text-xl">
+                {route.blurb} It all happens here on your device, so your documents are never uploaded, stored or seen by anyone else.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="headline max-w-[13ch]">PDF tools that never see your files.</h1>
+              <p className="mt-4 max-w-[46ch] text-base leading-relaxed text-muted sm:mt-7 sm:text-xl">
+                Merge, split, compress, sign, redact and read text in scans, and turn Word files into PDFs. Everything runs right here on your device, so your documents are
+                never uploaded, stored or seen by anyone else.
+              </p>
+              <a href="#tools" className="mt-4 inline-block font-semibold text-link underline-offset-4 hover:underline">
+                See all {ROUTES.length} tools
+              </a>
+            </>
+          )}
           <ul className="mt-5 grid max-w-md grid-cols-[auto_auto] justify-start gap-x-6 gap-y-2 text-[0.9rem] font-medium max-[380px]:gap-x-4 max-[380px]:text-[0.84rem] sm:mt-7 sm:gap-y-2.5 sm:text-[0.95rem]" aria-label="Privacy">
             {[
               [CloudOff, 'Nothing uploaded'],
@@ -63,6 +82,7 @@ export function EmptyState() {
         </div>
         <PaperStack />
       </div>
+      <ToolList current={route} />
       <footer className="mx-auto flex w-full max-w-6xl flex-wrap gap-x-6 gap-y-1 pb-6 text-sm text-muted">
         <a href={site('/changes.html')} className="hover:text-fg">
           Cornerfold {__APP_VERSION__}

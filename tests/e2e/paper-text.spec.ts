@@ -12,7 +12,7 @@ const look = (
   );
 
 const TOOLS = [
-  /^Text/,
+  /^Save as text/,
   /Protect with password/,
   /Watermark/,
   /Page numbers/,
@@ -34,7 +34,7 @@ for (const theme of ["dark", "light", "midnight"] as const) {
       // Each tool is its own step, so a failure names the tool it happened in.
       await test.step(`${name}`, async () => {
         await app.tool(name);
-        if (String(name) === String(/^Text/)) {
+        if (String(name) === String(/^Save as text/)) {
           await page.getByRole("button", { name: "Extract text" }).click();
           await expect(
             page.getByRole("status").filter({ hasText: "Text found" }),

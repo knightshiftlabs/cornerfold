@@ -1,5 +1,6 @@
 // What search engines and link previews read on each page: a title, a description of a length they show in full, the
 // page's own address as its canonical link, a share card, and a sitemap that lists every page.
+import { TOOL_PAGES } from '../src/lib/toolPages'
 import { describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
@@ -37,7 +38,9 @@ describe('every page can be found and previewed', () => {
   it('the sitemap lists every page, and robots.txt points to it', () => {
     const sitemap = read('public/sitemap.xml')
     const listed = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]).sort()
-    expect(listed).toEqual(pages.filter((p) => p !== 'public/licenses.html').map(address).sort())
+    // Every page in public/, and each tool's own page (src/lib/toolPages.ts) at its short address.
+    const tools = TOOL_PAGES.map((t) => `https://cornerfold.org${t.path}`)
+    expect(listed).toEqual([...pages.filter((p) => p !== 'public/licenses.html').map(address), ...tools].sort())
     expect(read('public/robots.txt')).toContain('Sitemap: https://cornerfold.org/sitemap.xml')
   })
 

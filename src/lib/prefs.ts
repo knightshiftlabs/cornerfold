@@ -29,6 +29,8 @@ export type Look = { [K in keyof Choices]: Choices[K][number] } & {
   contrast: boolean
   hints: boolean
   sound: boolean
+  /** The tool rail beside the pages shows the tools' names (or only their icons). */
+  rail: boolean
 }
 
 export const DEFAULTS: Look = {
@@ -47,6 +49,7 @@ export const DEFAULTS: Look = {
   contrast: false,
   hints: true,
   sound: false,
+  rail: true,
 }
 
 export const KEY = 'cornerfold.look'
@@ -61,7 +64,7 @@ export function sanitize(raw: unknown): Look {
   for (const k of Object.keys(CHOICES) as (keyof Choices)[]) if (isChoice(k, src[k])) out[k] = src[k]
   out.glass = clamp(src.glass, DEFAULTS.glass)
   out.size = clamp(src.size, DEFAULTS.size)
-  for (const k of ['contrast', 'hints', 'sound'] as const) out[k] = typeof src[k] === 'boolean' ? src[k] : DEFAULTS[k]
+  for (const k of ['contrast', 'hints', 'sound', 'rail'] as const) out[k] = typeof src[k] === 'boolean' ? src[k] : DEFAULTS[k]
   return out as unknown as Look
 }
 

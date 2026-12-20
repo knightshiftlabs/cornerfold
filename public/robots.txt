@@ -1,3 +1,5 @@
 User-agent: *
 Allow: /
+# The tools' pages are listed at their short addresses; these are the same pages under the files' own names.
+Disallow: /tool/
 Sitemap: https://cornerfold.org/sitemap.xml

@@ -21,8 +21,10 @@ export function Dock() {
   const hints = usePrefs((s) => s.look.hints)
   const size = usePrefs((s) => s.look.size)
   const set = usePrefs((s) => s.set)
+  const rail = usePrefs((s) => s.look.rail)
   return (
-    <div className="glass fixed bottom-5 left-1/2 z-30 hidden w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-5 whitespace-nowrap rounded-full py-2 pl-5 pr-6 text-xs text-muted lg:flex [@media(pointer:coarse)]:hidden">
+    // Centred over the pages, beside the tool rail.
+    <div className={`glass fixed bottom-5 z-30 ${rail ? 'left-[calc(50%+8.25rem)]' : 'left-[calc(50%+2.625rem)]'} hidden w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-5 whitespace-nowrap rounded-full py-2 pl-5 pr-6 text-xs text-muted lg:flex [@media(pointer:coarse)]:hidden`}>
       <label className="flex items-center gap-3">
         <span className="sr-only">Page size</span>
         <LayoutGrid className="size-3.5" aria-hidden="true" />
@@ -31,8 +33,8 @@ export function Dock() {
       </label>
       {hints && (
         <>
-          <span className="h-5 w-px bg-line" aria-hidden="true" />
-          <p className="pointer-events-none flex items-center gap-4">
+          <span className="h-5 w-px bg-line max-xl:hidden" aria-hidden="true" />
+          <p className="pointer-events-none flex items-center gap-4 max-xl:hidden">
             <span>Drag to reorder</span>
             <span>
               <kbd>R</kbd> rotate

@@ -10,6 +10,7 @@ import { UpdateBar } from './components/UpdateBar'
 import { CompressDialog } from './components/CompressDialog'
 import { PasswordDialog } from './components/PasswordDialog'
 import { DropOverlay, Dock } from './components/Overlays'
+import { ToolRail } from './components/ToolRail'
 import { usePrefs } from './lib/prefs'
 import { openPendingRoute } from './lib/routes'
 
@@ -21,6 +22,7 @@ export default function App() {
   const hasPages = useStore((s) => s.pages.length > 0)
   const tool = useStore((s) => s.tool)
   const appearance = usePrefs((s) => s.open)
+  const rail = usePrefs((s) => s.look.rail)
   const dragging = useFileDrop()
   useShortcuts()
   // A shareable link such as /sign waits for the first file, then opens its tool.
@@ -32,7 +34,8 @@ export default function App() {
   return (
     <>
       <TopBar />
-      <main className="overflow-x-clip">{hasPages ? <PageGrid /> : <EmptyState />}</main>
+      {hasPages && <ToolRail />}
+      <main className={`overflow-x-clip ${hasPages ? (rail ? 'lg:pl-[16.5rem]' : 'lg:pl-[5.25rem]') : ''}`}>{hasPages ? <PageGrid /> : <EmptyState />}</main>
       {hasPages && <Dock />}
       {dragging && <DropOverlay />}
       <CompressDialog />

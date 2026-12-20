@@ -1,25 +1,61 @@
-// The shareable tool links (/sign, /redact, ...) work only if three things agree: the list in src/lib/routes.ts, the
-// rewrites in public/_redirects that make the host serve the app for them, and the service worker's allowlist.
+// Each tool's own page (/sign, /ocr, ...) works only if these agree: the list in src/lib/toolPages.ts, the pages the
+// build writes from it, the rewrites in public/_redirects that serve them at their short addresses, the headers and
+// the sitemap, and the service worker's allowlist.
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { ROUTES, routeFor, takeRedactIntent } from '../src/lib/routes'
+import { describe as describePage, GROUPS, TOOL_PAGES, toolPageHtml } from '../src/lib/toolPages'
 import { useStore } from '../src/lib/store'
 // @ts-expect-error plain JavaScript script
-import { parseRewrites } from './e2e/server.mjs'
+import { parseRewrites, parseHeaders, headersFor } from './e2e/server.mjs'
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 
 describe('shareable tool links', () => {
-  it('public/_redirects rewrites exactly the paths in the route list, to the app', () => {
+  it('public/_redirects serves exactly the tools in the list, each from its own page', () => {
     const rewrites: Map<string, string> = parseRewrites(read('public/_redirects'))
     expect([...rewrites.keys()].sort()).toEqual(ROUTES.map((r) => r.path).sort())
-    for (const to of rewrites.values()) expect(to).toBe('/index.html')
+    for (const [from, to] of rewrites) expect(to).toBe(`/tool${from}`)
   })
 
-  it('the service worker treats those paths, and only those, as the app', () => {
-    const allow = /navigateFallbackAllowlist: \[(.*)\]/.exec(read('vite.config.ts'))![1]
-    const names = /\(([a-z|]+)\)/.exec(allow)![1].split('|').map((n) => `/${n}`)
-    expect(names.sort()).toEqual(ROUTES.map((r) => r.path).sort())
+  it('the service worker treats the tools’ addresses as the app, from the same list', () => {
+    expect(read('vite.config.ts')).toMatch(/navigateFallbackAllowlist: \[\/\^\\\/\$\/, \.\.\.TOOL_PAGES\.map/)
+  })
+
+  it('every tool page is in the sitemap, and is never cached for long or rewritten in transit', () => {
+    const sitemap = read('public/sitemap.xml')
+    const rules = parseHeaders(read('public/_headers'))
+    for (const r of ROUTES) {
+      expect(sitemap, r.path).toContain(`<loc>https://cornerfold.org${r.path}</loc>`)
+      for (const path of [r.path, `/tool${r.path}`, `/tool${r.path}.html`]) expect(headersFor(rules, path)['cache-control'], path).toBe('public, max-age=0, must-revalidate, no-transform')
+    }
+  })
+
+  it('a tool page has its own title, description, address and words, and is otherwise the start page', () => {
+    const index = read('index.html')
+    const page = TOOL_PAGES.find((p) => p.path === '/ocr')!
+    const html = toolPageHtml(index, page)
+    expect(html).toContain('<title>Read text in scanned PDFs on your device | Cornerfold</title>')
+    expect(html).toContain('<link rel="canonical" href="https://cornerfold.org/ocr" />')
+    expect(html).toContain('<meta property="og:url" content="https://cornerfold.org/ocr" />')
+    expect(html).toContain(`<meta name="description" content="${describePage(page)}" />`)
+    expect(html).toContain('<h1>Read the text in scanned PDFs on your device.</h1>')
+    // The scripts, styles and everything else are untouched, so the page is the app.
+    const scripts = (h: string) => h.match(/<script[^>]*>|<link rel="stylesheet"[^>]*>/g)
+    expect(scripts(html)).toEqual(scripts(index))
+    // Text is escaped, so a name with an ampersand or quote can't break the page.
+    expect(toolPageHtml(index, { ...page, title: 'A & "B"' })).toContain('<title>A &amp; &quot;B&quot; | Cornerfold</title>')
+  })
+
+  it('every tool belongs to a group, and has words for its card and its page', () => {
+    for (const r of TOOL_PAGES) {
+      expect(GROUPS, r.path).toContain(r.group)
+      expect(r.blurb.length, r.path).toBeGreaterThan(20)
+      expect(r.heading, r.path).toMatch(/\.$/)
+      expect(describePage(r).length, r.path).toBeLessThan(170) // search results cut longer descriptions
+    }
+    expect(new Set(TOOL_PAGES.map((r) => r.name)).size).toBe(TOOL_PAGES.length)
+    for (const g of GROUPS) expect(TOOL_PAGES.some((r) => r.group === g), g).toBe(true)
   })
 
   it('finds a route with or without a trailing slash, and nothing for anything else', () => {
@@ -53,8 +89,17 @@ describe('shareable tool links', () => {
     open('/compress')
     expect(useStore.getState().compressOpen).toBe(true)
     reset()
-    open('/merge') // merging needs no tool panel: the file list is the tool
-    expect(useStore.getState().tool).toBeNull()
+    for (const path of ['/crop', '/page-numbers', '/watermark', '/metadata', '/pdf-to-jpg', '/pdf-to-text', '/extract-images', '/compare']) {
+      reset()
+      open(path)
+      expect(useStore.getState().tool, path).toBe({ '/crop': 'layout', '/page-numbers': 'numbers', '/watermark': 'watermark', '/metadata': 'details', '/pdf-to-jpg': 'images', '/pdf-to-text': 'text', '/extract-images': 'pictures', '/compare': 'compare' }[path])
+    }
+    // These need no tool panel: the pages themselves are the tool.
+    for (const path of ['/merge', '/organise', '/rotate', '/unlock', '/word-to-pdf', '/jpg-to-pdf']) {
+      reset()
+      open(path)
+      expect(useStore.getState().tool, path).toBeNull()
+    }
   })
 
   it('the redact link opens Sign and leaves a one-time note to start in Find and redact', () => {

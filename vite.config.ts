@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { readFileSync, readdirSync } from 'node:fs'
 import type { Plugin } from 'vite'
 import { OCR_LANGUAGES } from './src/lib/ocrLanguages'
+import { TOOL_PAGES, toolPageHtml } from './src/lib/toolPages'
 
 /**
  * Text recognition (OCR) runs Tesseract in its own worker, with its engine and language data served from this site
@@ -64,6 +65,20 @@ function ocrFiles(): Plugin {
   }
 }
 
+/** One page per tool (src/lib/toolPages.ts), at tool/<name>.html; public/_redirects serves each at its short address. */
+function toolPages(): Plugin {
+  return {
+    name: 'cornerfold-tool-pages',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_, bundle) {
+      const index = bundle['index.html']
+      if (!index || index.type !== 'asset') return
+      for (const page of TOOL_PAGES) this.emitFile({ type: 'asset', fileName: `tool${page.path}.html`, source: toolPageHtml(String(index.source), page) })
+    },
+  }
+}
+
 export default defineConfig({
   // Shown in the app footer. npm sets this when the build runs through `npm run`.
   define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? 'dev'), __OCR_DIR__: JSON.stringify(`/${OCR_DIR}`), __PDFJS_DIR__: JSON.stringify(`/${PDFJS_DIR}`) },
@@ -73,6 +88,7 @@ export default defineConfig({
   plugins: [
     tailwindcss(),
     ocrFiles(),
+    toolPages(),
     VitePWA({
       // A new version waits until the page says it may take over (src/lib/updates.ts), so open files are never lost to a reload.
       registerType: 'prompt',
@@ -109,8 +125,8 @@ export default defineConfig({
         ],
         // pdf.js worker is ~1 MB; cache it so the app works fully offline.
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-        // Only the start page and the shareable tool links (src/lib/routes.ts) are the app; any other address is a real 404.
-        navigateFallbackAllowlist: [/^\/$/, /^\/(merge|split|compress|sign|redact|ocr|protect)\/?$/],
+        // Only the start page and the tools' own pages (src/lib/toolPages.ts) are the app; any other address is a real 404.
+        navigateFallbackAllowlist: [/^\/$/, ...TOOL_PAGES.map((p) => new RegExp(`^${p.path}\\/?$`))],
         navigateFallbackDenylist: [/^\/privacy/, /^\/about/, /^\/changes/, /^\/terms/, /^\/verify/, /^\/built/, /^\/licenses/, /^\/\.well-known/],
       },
     }),
