@@ -63,7 +63,6 @@
     "@xmldom/xmldom": "0.8.15",
     "fflate": "^0.8.2",
     "jszip": "3.10.2",
-    "lucide-react": "^1.86.0",
     "mammoth": "1.13.0",
     "pdfjs-dist": "6.5.438",
     "preact": "^11.3.0",

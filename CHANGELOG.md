@@ -8,6 +8,9 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Changed
+- Cornerfold has its own icons now, drawn for it, in place of the Lucide set it used before. They use straight cuts, square ends and sharp corners, like cut and folded paper, and every document icon has the folded corner from the logo. The 52 icons keep their places and names. The app no longer depends on lucide-react.
+
 ## [1.28.0] - 2026-12-19
 
 ### Added

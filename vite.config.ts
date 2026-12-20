@@ -132,12 +132,5 @@ export default defineConfig({
     assetsInlineLimit: 0,
     // Modern browsers preload modules natively; skip the polyfill and its fetch().
     modulePreload: { polyfill: false },
-    rolldownOptions: {
-      // lucide-react marks its files "use client" for React Server Components; it means nothing in a browser bundle.
-      onLog(level, log, handler) {
-        if (log.code === 'MODULE_LEVEL_DIRECTIVE' && log.message.includes('"use client"')) return
-        handler(level, log)
-      },
-    },
   },
 })

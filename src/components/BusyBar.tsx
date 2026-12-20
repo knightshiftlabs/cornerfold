@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { LoaderCircle } from 'lucide-react'
+import { LoaderCircle } from './icons'
 import { cancelWork } from '../lib/cancel'
 import { useStore } from '../lib/store'
 

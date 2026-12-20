@@ -12,10 +12,8 @@ export default defineConfig({
       { find: /^react-dom\/client$/, replacement: 'preact/compat/client' },
       { find: /^react-dom$/, replacement: 'preact/compat' },
       { find: /^react$/, replacement: 'preact/compat' },
-      // Under Node these packages resolve to their CommonJS builds (lucide-react's "exports" map lists the
-      // CommonJS build first for Node; the others have no map), which load real React instead of Preact.
+      // Under Node these packages resolve to their CommonJS builds (they have no "exports" map), which load real React instead of Preact.
       // Point them at their modern builds instead.
-      { find: /^lucide-react$/, replacement: fileURLToPath(new URL('./node_modules/lucide-react/dist/esm/lucide-react.mjs', import.meta.url)) },
       { find: /^@dnd-kit\/(core|sortable|utilities|accessibility)$/, replacement: '@dnd-kit/$1/dist/$1.esm.js' },
     ],
   },
@@ -35,6 +33,6 @@ export default defineConfig({
       // The share of src/lib the tests run, at the time this was set, rounded down (75.4, 71.9, 75.4, 77.2). Raise it as it grows.
       thresholds: { statements: 75, branches: 71, functions: 75, lines: 77 },
     },
-    server: { deps: { inline: ['zustand', /@dnd-kit/, 'lucide-react'] } },
+    server: { deps: { inline: ['zustand', /@dnd-kit/] } },
   },
 })

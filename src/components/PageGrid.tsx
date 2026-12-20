@@ -13,7 +13,7 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Check, RotateCcw, RotateCw, Trash2, Maximize2 } from 'lucide-react'
+import { Check, RotateCcw, RotateCw, Trash2, Maximize2 } from './icons'
 import { useStore, type Page } from '../lib/store'
 import { getThumb, peekThumb } from '../lib/pdf'
 import { entering } from '../lib/motion'
