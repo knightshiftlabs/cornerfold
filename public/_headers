@@ -41,6 +41,51 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /index.html
   Cache-Control: public, max-age=0, must-revalidate, no-transform
+# The tools' own pages (src/lib/toolPages.ts), at their short addresses and where the build writes them.
+/merge
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/split
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/organise
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/rotate
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/remove-blank-pages
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/crop
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/sign
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/redact
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/page-numbers
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/watermark
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/metadata
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/compress
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/protect
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/unlock
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/word-to-pdf
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/jpg-to-pdf
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/pdf-to-jpg
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/pdf-to-text
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/extract-images
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/ocr
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/compare
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/tool/*
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
 /404
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /404.html

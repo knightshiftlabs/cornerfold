@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Copy, LoaderCircle } from 'lucide-react'
+import { Copy, LoaderCircle } from '../icons'
 import type { Mark } from '../../lib/marks'
 import { placeImage } from '../../lib/paper'
 import { pdfPageSize } from '../../lib/pdf'

@@ -91,7 +91,7 @@ for (const c of CASES) {
     const split = await step(() => download(page, () => page.getByRole('button', { name: 'Split into separate PDFs' }).click()))
     // Compress: from opening the window to the Balanced level showing its real, worked-out size.
     const compress = await step(async () => {
-      await page.getByRole('button', { name: 'Compress' }).click()
+      await page.getByRole('button', { name: 'Compress', exact: true }).click()
       const balanced = page.getByRole('radiogroup', { name: 'Compression level' }).getByRole('radio').filter({ hasText: 'Balanced' })
       await expect(balanced).toContainText(/\d+(\.\d+)?\s?(KB|MB)/, { timeout: 14 * 60_000 })
     })

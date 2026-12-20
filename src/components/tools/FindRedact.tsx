@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { LoaderCircle, Search } from 'lucide-react'
+import { LoaderCircle, Search } from '../icons'
 import type { Hit } from '../../lib/findText'
 import { MAX_HITS } from '../../lib/findText'
 import type { Mark } from '../../lib/marks'

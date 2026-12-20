@@ -34,7 +34,7 @@ test('Chinese and Japanese text is read, found and drawn', async ({ page, app })
   await app.thumbnails(1)
   expect(await inkOnCard(page)).toBeGreaterThan(20)
 
-  await app.tool(/^Text/)
+  await app.tool(/^Save as text/)
   await app.dialog().getByRole('button', { name: 'Extract text' }).click()
   await expect(app.dialog().getByRole('status')).toContainText('Text found on the page.', { timeout: 30_000 })
   const text = await app.dialog().getByLabel('The text').inputValue()
@@ -59,7 +59,7 @@ test('with the network off after one visit, a Chinese and Japanese PDF still rea
     await app.add('cjk.pdf')
     await app.thumbnails(1)
     expect(await inkOnCard(page)).toBeGreaterThan(20)
-    await app.tool(/^Text/)
+    await app.tool(/^Save as text/)
     await app.dialog().getByRole('button', { name: 'Extract text' }).click()
     await expect(app.dialog().getByLabel('The text')).toHaveValue(/王小明[\s\S]*東京都/, { timeout: 30_000 })
   } finally {

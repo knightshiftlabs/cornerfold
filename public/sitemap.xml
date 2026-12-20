@@ -1,6 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://cornerfold.org/</loc></url>
+  <url><loc>https://cornerfold.org/merge</loc></url>
+  <url><loc>https://cornerfold.org/split</loc></url>
+  <url><loc>https://cornerfold.org/organise</loc></url>
+  <url><loc>https://cornerfold.org/rotate</loc></url>
+  <url><loc>https://cornerfold.org/remove-blank-pages</loc></url>
+  <url><loc>https://cornerfold.org/crop</loc></url>
+  <url><loc>https://cornerfold.org/sign</loc></url>
+  <url><loc>https://cornerfold.org/redact</loc></url>
+  <url><loc>https://cornerfold.org/page-numbers</loc></url>
+  <url><loc>https://cornerfold.org/watermark</loc></url>
+  <url><loc>https://cornerfold.org/metadata</loc></url>
+  <url><loc>https://cornerfold.org/compress</loc></url>
+  <url><loc>https://cornerfold.org/protect</loc></url>
+  <url><loc>https://cornerfold.org/unlock</loc></url>
+  <url><loc>https://cornerfold.org/word-to-pdf</loc></url>
+  <url><loc>https://cornerfold.org/jpg-to-pdf</loc></url>
+  <url><loc>https://cornerfold.org/pdf-to-jpg</loc></url>
+  <url><loc>https://cornerfold.org/pdf-to-text</loc></url>
+  <url><loc>https://cornerfold.org/extract-images</loc></url>
+  <url><loc>https://cornerfold.org/ocr</loc></url>
+  <url><loc>https://cornerfold.org/compare</loc></url>
   <url><loc>https://cornerfold.org/about.html</loc></url>
   <url><loc>https://cornerfold.org/changes.html</loc></url>
   <url><loc>https://cornerfold.org/privacy.html</loc></url>

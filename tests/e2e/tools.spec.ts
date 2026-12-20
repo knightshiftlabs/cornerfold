@@ -98,7 +98,7 @@ test('the large preview draws the page sharply, moves with the arrow keys and zo
 test('Save as images: a ZIP of JPGs at the chosen detail, turned pages turned', async ({ page, app }) => {
   await app.card(3).hover()
   await app.card(3).getByRole('button', { name: 'Rotate right' }).click()
-  await app.tool(/^Images/)
+  await app.tool(/^Save as images/)
   const out = await app.download(() => app.dialog().getByRole('button', { name: 'Save 4 images' }).click())
   const images = unzip(out.bytes)
   const names = Object.keys(images).sort()
@@ -108,7 +108,7 @@ test('Save as images: a ZIP of JPGs at the chosen detail, turned pages turned', 
 
 test('Save as images: one page as a PNG, on white paper rather than see-through', async ({ app }) => {
   await app.card(1).click()
-  await app.tool(/^Images/)
+  await app.tool(/^Save as images/)
   await app.dialog().getByRole('radio', { name: 'PNG, sharpest' }).click()
   await app.dialog().getByRole('radio', { name: 'Screen' }).click()
   const out = await app.download(() => app.dialog().getByRole('button', { name: 'Save image' }).click())
@@ -124,7 +124,7 @@ test('Save as images: one page as a PNG, on white paper rather than see-through'
 test('Extract text: reads the words, says which pages have none, copies and saves them', async ({ page, context, app, browserName }) => {
   // Only Chromium lets a test grant, and then read, the clipboard; the other engines are checked for everything else.
   if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await app.tool(/^Text/)
+  await app.tool(/^Save as text/)
   await app.dialog().getByRole('button', { name: 'Extract text' }).click()
   await expect(app.dialog().getByRole('status')).toContainText('Text found on 2 of 4 pages. 2 pages have no text', { timeout: 30_000 })
   const text = await app.dialog().getByLabel('The text').inputValue()

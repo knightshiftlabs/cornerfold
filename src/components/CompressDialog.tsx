@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowDownToLine, Check, LoaderCircle, X } from 'lucide-react'
+import { ArrowDownToLine, Check, LoaderCircle, X } from './icons'
 import { useStore } from '../lib/store'
 import { runJob, type JobOptions } from '../lib/engine'
 import { baseName, download, formatBytes, parseSize, targets } from '../lib/actions'

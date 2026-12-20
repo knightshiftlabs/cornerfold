@@ -1,0 +1,132 @@
+// What can be done to the pages that are open, in the same groups as the start page's list of tools. The Tools menu
+// (phones and tablets) and the tool rail (wider screens) both show this list. Organising comes last here, unlike on
+// the start page: with the pages open it is mostly done on the pages themselves (drag, select, R, Delete), so the
+// tools that can't be found that way come first, where a short screen still shows them.
+import type { ComponentType } from 'react'
+import { splitPages } from '../lib/actions'
+import { describePaper } from '../lib/paper'
+import { duplicateSelected, insertBlankPage, reverseOrder, selectBlankPages } from '../lib/pageTools'
+import { usePrefs } from '../lib/prefs'
+import { routeFor } from '../lib/routes'
+import { useStore } from '../lib/store'
+import type { Group } from '../lib/toolPages'
+import { GROUP_COLOR } from './ToolList'
+import {
+  ArrowDownUp,
+  Crop,
+  CopyPlus,
+  Droplets,
+  FileImage,
+  FilePlus2,
+  FlipVertical2,
+  GitCompareArrows,
+  Hash,
+  ImageDown,
+  ListChecks,
+  Lock,
+  Palette,
+  Redact,
+  Ruler,
+  ScanSearch,
+  ScanText,
+  Scissors,
+  Shrink,
+  Signature,
+  SquareSplitHorizontal,
+  Tag,
+  Type,
+} from './icons'
+
+export interface ToolItem {
+  icon: ComponentType<{ className?: string }>
+  label: string
+  hint?: string
+  /** Other words someone might search for. */
+  keywords?: string
+  disabled?: boolean
+  run: () => void
+}
+
+export interface ToolGroup {
+  name: Group | 'Appearance'
+  color: string
+  /** Only in the Tools menu on phones, where the toolbar has no room for it. */
+  menuOnly?: boolean
+  items: ToolItem[]
+}
+
+const openSign = () => {
+  const st = useStore.getState()
+  useStore.setState({ tool: 'sign', previewPage: st.pages.find((p) => st.selected.has(p.id))?.id ?? st.pages[0]?.id ?? null })
+}
+
+export function useToolGroups(): ToolGroup[] {
+  const selected = useStore((s) => s.selected.size)
+  const busy = useStore((s) => !!s.busy)
+  const openTool = useStore((s) => s.openTool)
+  const invert = useStore((s) => s.invertSelection)
+  const paper = useStore((s) => s.paper)
+  const pagesCount = useStore((s) => s.pages.length)
+  const details = useStore((s) => s.details)
+
+  return [
+    {
+      name: 'Edit and sign',
+      color: GROUP_COLOR['Edit and sign'],
+      items: [
+        { icon: Signature, label: 'Fill and sign…', hint: 'Forms, signatures, text and ticks', keywords: 'signature form write date', run: openSign },
+        { icon: Redact, label: 'Redact…', hint: 'Black out text and areas for good', keywords: 'black out hide remove censor', run: () => routeFor('/redact')?.open?.() },
+        { icon: Hash, label: 'Page numbers…', keywords: 'number', run: () => openTool('numbers') },
+        { icon: Droplets, label: 'Watermark…', keywords: 'stamp draft confidential', run: () => openTool('watermark') },
+        { icon: Tag, label: 'Document details…', hint: details ? 'On: added to every export' : 'Title, author, subject, keywords', keywords: 'metadata properties', run: () => openTool('details') },
+      ],
+    },
+    {
+      name: 'Read and compare',
+      color: GROUP_COLOR['Read and compare'],
+      items: [
+        { icon: ScanText, label: 'Read text in scans…', hint: 'OCR: makes scanned pages searchable', keywords: 'ocr recognise recognize scan searchable', run: () => openTool('ocr') },
+        { icon: GitCompareArrows, label: 'Compare two PDFs…', hint: 'What changed between versions', keywords: 'diff difference changes versions', run: () => openTool('compare') },
+      ],
+    },
+    {
+      name: 'Convert',
+      color: GROUP_COLOR.Convert,
+      items: [
+        { icon: FileImage, label: 'Save as images…', hint: 'JPG or PNG', keywords: 'jpg jpeg png picture export convert', run: () => openTool('images') },
+        { icon: Type, label: 'Save as text…', hint: 'Copy or save the words', keywords: 'txt words copy export convert', run: () => openTool('text') },
+        { icon: ImageDown, label: 'Pictures in the pages…', hint: 'The photos and images stored inside', keywords: 'extract images photos', run: () => openTool('pictures') },
+      ],
+    },
+    {
+      name: 'Shrink and secure',
+      color: GROUP_COLOR['Shrink and secure'],
+      items: [
+        { icon: Shrink, label: 'Compress…', hint: 'Make the file smaller', keywords: 'smaller reduce size shrink', disabled: busy, run: () => useStore.getState().setCompressOpen(true) },
+        { icon: Lock, label: 'Protect with password…', hint: 'Lock the exported file', keywords: 'password encrypt secure', run: () => openTool('protect') },
+      ],
+    },
+    {
+      name: 'Organise',
+      color: GROUP_COLOR.Organise,
+      items: [
+        { icon: ListChecks, label: 'Select pages…', hint: 'By number, odd, even or every Nth', keywords: 'choose range', run: () => openTool('select') },
+        { icon: FlipVertical2, label: 'Invert selection', keywords: 'select', run: invert },
+        { icon: CopyPlus, label: 'Duplicate', hint: selected ? undefined : 'Select pages first', keywords: 'copy', disabled: !selected, run: duplicateSelected },
+        { icon: ArrowDownUp, label: selected >= 2 ? 'Reverse selected pages' : 'Reverse page order', keywords: 'order backwards', run: reverseOrder },
+        { icon: FilePlus2, label: 'Insert blank page', hint: selected ? 'After the selection' : 'At the end', keywords: 'empty add', disabled: busy, run: insertBlankPage },
+        { icon: ScanSearch, label: 'Find blank pages', hint: 'Selects them for you to review', keywords: 'empty remove delete', disabled: busy, run: selectBlankPages },
+        { icon: Crop, label: 'Trim or resize…', hint: 'Cut margins, or fit to A4, Letter and more', keywords: 'crop margins size a4 letter', run: () => openTool('layout') },
+        { icon: SquareSplitHorizontal, label: 'Split by ranges or size…', keywords: 'separate extract', run: () => openTool('split') },
+        { icon: Scissors, label: 'Split into single pages', keywords: 'separate', disabled: busy || pagesCount < 2, run: splitPages },
+        { icon: Ruler, label: 'Page size for photos…', hint: describePaper(paper).replace(/^./, (c) => c.toUpperCase()), keywords: 'paper a4 letter image', run: () => openTool('paper') },
+      ],
+    },
+    {
+      name: 'Appearance',
+      color: '#4a6fd6',
+      menuOnly: true,
+      items: [{ icon: Palette, label: 'Appearance…', hint: 'Theme, accent and more', keywords: 'theme dark light colour color', run: () => usePrefs.getState().setOpen(true) }],
+    },
+  ]
+}

@@ -1,9 +1,24 @@
-# Cloudflare Pages: the shareable tool links open the app (src/lib/routes.ts lists them; tests/routes.test.ts keeps the
-# two in step). Any other address that is not a file gets 404.html, with a real 404 status.
-/merge /index.html 200
-/split /index.html 200
-/compress /index.html 200
-/sign /index.html 200
-/redact /index.html 200
-/ocr /index.html 200
-/protect /index.html 200
+# Cloudflare Pages: each tool's own page (src/lib/toolPages.ts lists them; the build writes them to tool/<name>.html) is
+# served at its short address. tests/routes.test.ts keeps the two in step. Any other address that is not a file gets
+# 404.html, with a real 404 status.
+/merge /tool/merge 200
+/split /tool/split 200
+/organise /tool/organise 200
+/rotate /tool/rotate 200
+/remove-blank-pages /tool/remove-blank-pages 200
+/crop /tool/crop 200
+/sign /tool/sign 200
+/redact /tool/redact 200
+/page-numbers /tool/page-numbers 200
+/watermark /tool/watermark 200
+/metadata /tool/metadata 200
+/compress /tool/compress 200
+/protect /tool/protect 200
+/unlock /tool/unlock 200
+/word-to-pdf /tool/word-to-pdf 200
+/jpg-to-pdf /tool/jpg-to-pdf 200
+/pdf-to-jpg /tool/pdf-to-jpg 200
+/pdf-to-text /tool/pdf-to-text 200
+/extract-images /tool/extract-images 200
+/ocr /tool/ocr 200
+/compare /tool/compare 200

@@ -54,8 +54,9 @@ test('the large preview keeps a photo at its full detail, though page cards may 
   const image = page.getByRole('dialog', { name: 'Page 4 of 4' }).locator('img')
   await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 20_000 }).toBeGreaterThan(1000)
   // Across the middle of the page, a fine checkerboard varies sharply from pixel to pixel; read at a reduced size and
-  // enlarged again, it would be an even grey.
-  const spread = await image.evaluate(async (el: HTMLImageElement) => {
+  // enlarged again, it would be an even grey. Read until it is drawn: Safari's engine (WebKit) can report the size of a
+  // picture before it will paint it, and a canvas then gets nothing (a spread of 0, seen once in CI).
+  const spread = () => image.evaluate(async (el: HTMLImageElement) => {
     await el.decode().catch(() => {})
     const c = document.createElement('canvas')
     c.width = el.naturalWidth
@@ -67,5 +68,5 @@ test('the large preview keeps a photo at its full detail, though page cards may 
     const mean = v.reduce((a, b) => a + b, 0) / v.length
     return Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / v.length)
   })
-  expect(spread).toBeGreaterThan(40)
+  await expect.poll(spread, { timeout: 20_000 }).toBeGreaterThan(40)
 })

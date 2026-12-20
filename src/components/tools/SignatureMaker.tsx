@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { LoaderCircle } from 'lucide-react'
+import { LoaderCircle } from '../icons'
 import type { MarkImage } from '../../lib/marks'
 import { ImageTooLargeError } from '../../lib/imageLimits'
 import { SIGNATURE_NOTE, inkToImage, loadSignatureFont, photoSignature, typedSignature } from '../../lib/signature'
