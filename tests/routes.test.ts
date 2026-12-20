@@ -41,8 +41,9 @@ describe('shareable tool links', () => {
     expect(html).toContain(`<meta name="description" content="${describePage(page)}" />`)
     expect(html).toContain('<h1>Read the text in scanned PDFs on your device.</h1>')
     // The scripts, styles and everything else are untouched, so the page is the app.
-    const scripts = (h: string) => h.match(/<script[^>]*>|<link rel="stylesheet"[^>]*>/g)
-    expect(scripts(html)).toEqual(scripts(index))
+    // Everything outside the head's words and the noscript text: they must be identical.
+    const rest = (h: string) => h.replace(/<title>[^<]*<\/title>|<meta (name="description"|property="og:(title|description|url)") content="[^"]*" \/>|<link rel="canonical" href="[^"]*" \/>|<noscript>[\s\S]*<\/noscript>/g, '')
+    expect(rest(html)).toBe(rest(index))
     // Text is escaped, so a name with an ampersand or quote can't break the page.
     expect(toolPageHtml(index, { ...page, title: 'A & "B"' })).toContain('<title>A &amp; &quot;B&quot; | Cornerfold</title>')
   })
