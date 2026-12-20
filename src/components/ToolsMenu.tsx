@@ -85,9 +85,9 @@ export function ToolsMenu() {
             <div
               ref={panel}
               style={anchor && window.matchMedia('(min-width: 640px)').matches ? { top: anchor.top, right: anchor.right } : undefined}
-              className="pop-in fixed inset-x-2 bottom-2 z-50 flex max-h-[80dvh] flex-col glass rounded-[var(--r-panel)] sm:inset-x-auto sm:bottom-auto sm:max-h-[calc(100dvh-6rem)] sm:w-80"
+              className="pop-in fixed inset-x-2 bottom-2 z-50 flex max-h-[80dvh] flex-col solid rounded-[var(--r-panel)] sm:inset-x-auto sm:bottom-auto sm:max-h-[calc(100dvh-6rem)] sm:w-80"
             >
-              <label className="m-2 mb-0 flex items-center gap-2 rounded-[min(var(--r-ctl),14px)] border border-line px-2.5 focus-within:border-ink">
+              <label className="well m-2 flex items-center gap-2 rounded-[min(var(--r-ctl),14px)] px-2.5 focus-within:border-ink">
                 <Search className="size-4 text-muted" aria-hidden="true" />
                 <span className="sr-only">Find a tool</span>
                 <input
@@ -101,7 +101,7 @@ export function ToolsMenu() {
                   className="min-w-0 flex-1 bg-transparent py-2 text-base outline-none placeholder:text-muted"
                 />
               </label>
-              <div role="menu" aria-label="Tools" className="overflow-y-auto p-2">
+              <div role="menu" aria-label="Tools" className="overflow-y-auto border-t border-line p-2 pt-1">
                 {groups.length === 0 && <p className="px-3 py-4 text-sm text-muted">No tool matches “{query}”.</p>}
                 {groups.map((group) => (
                   <div key={group.name} role="group" aria-label={group.name} className={`py-1 ${group.menuOnly ? 'sm:hidden' : ''}`}>
