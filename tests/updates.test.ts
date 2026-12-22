@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { CHECK_EVERY_MS, canReloadUnasked, startUpdates, useUpdate } from '../src/lib/updates'
+import { CHECK_EVERY_MS, canReloadUnasked, checkLatest, startUpdates, useUpdate } from '../src/lib/updates'
 import { useStore, type Page, type Source } from '../src/lib/store'
 import type { RegisterOptions } from './stubs/pwaRegister'
 
@@ -20,7 +20,7 @@ function fake() {
 
 beforeEach(() => {
   useStore.setState({ sources: {}, pages: [], selected: new Set(), anchor: null, past: [], future: [] })
-  useUpdate.setState({ ready: false })
+  useUpdate.setState({ ready: false, behind: false, latest: null })
   vi.restoreAllMocks()
   Object.defineProperty(globalThis, 'document', { value: { addEventListener: vi.fn(), visibilityState: 'visible' }, configurable: true })
   Object.defineProperty(globalThis, 'navigator', { value: { onLine: true, serviceWorker: { addEventListener: vi.fn() } }, configurable: true })
@@ -124,5 +124,76 @@ describe('a new version while Cornerfold is open', () => {
     vi.advanceTimersByTime(CHECK_EVERY_MS)
     expect(f.update).toHaveBeenCalledTimes(2)
     vi.useRealTimers()
+  })
+})
+
+describe('knowing that the live site is newer', () => {
+  /** A page built as `mine`, and a site that answers version.json with `live`. */
+  function site(mine: string | null, live: unknown, ok = true) {
+    const meta = mine ? { getAttribute: () => mine } : null
+    Object.defineProperty(globalThis, 'document', { value: { addEventListener: vi.fn(), visibilityState: 'visible', querySelector: () => meta }, configurable: true })
+    const reload = vi.fn()
+    Object.defineProperty(globalThis, 'location', { value: { reload }, configurable: true })
+    const store = new Map<string, string>()
+    Object.defineProperty(globalThis, 'sessionStorage', { value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) }, configurable: true })
+    const get = vi.fn(async () => ({ ok, json: async () => live }) as Response)
+    return { get, reload }
+  }
+
+  it('says so at once when the site runs another build, with the new version’s number', async () => {
+    useStore.getState().addPages([src('a')], [page('p1')])
+    const s = site('aaaa', { version: '1.30.0', build: 'bbbb' })
+    await checkLatest(s.get as never)
+    expect(s.get).toHaveBeenCalledWith('/version.json', { cache: 'no-store' })
+    expect(useUpdate.getState()).toMatchObject({ behind: true, latest: '1.30.0' })
+    expect(s.reload).not.toHaveBeenCalled() // files are open: the person decides
+  })
+
+  it('with nothing open, reloads straight into the new version, but only once for each new build', async () => {
+    const s = site('aaaa', { version: '1.30.0', build: 'bbbb' })
+    await checkLatest(s.get as never)
+    await checkLatest(s.get as never)
+    expect(s.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('says nothing when the site runs this very build, when offline, or in the one-file copy', async () => {
+    let s = site('aaaa', { version: '1.29.0', build: 'aaaa' })
+    await checkLatest(s.get as never)
+    expect(useUpdate.getState().behind).toBe(false)
+    s = site(null, { version: '1.30.0', build: 'bbbb' }) // the one-file copy has no build name and no site
+    await checkLatest(s.get as never)
+    expect(s.get).not.toHaveBeenCalled()
+    s = site('aaaa', null, false) // the site answered with an error
+    await checkLatest(s.get as never)
+    expect(useUpdate.getState().behind).toBe(false)
+    ;(navigator as unknown as { onLine: boolean }).onLine = false
+    s = site('aaaa', { version: '1.30.0', build: 'bbbb' })
+    await checkLatest(s.get as never)
+    expect(s.get).not.toHaveBeenCalled()
+  })
+
+  it('a new offline copy of the very build this page runs takes over quietly, with no reload', async () => {
+    const s = site('aaaa', { version: '1.29.0', build: 'aaaa' })
+    const f = fake()
+    startUpdates(f.register, s.get as never)
+    await checkLatest(s.get as never)
+    f.options().onNeedRefresh?.()
+    await vi.waitFor(() => expect(f.reload).toHaveBeenCalledWith(true)) // asked the site again, then told to take over
+    f.options().onNeedReload?.() // and when it has, the page stays as it is
+    expect(s.reload).not.toHaveBeenCalled()
+    expect(useUpdate.getState().ready).toBe(false)
+  })
+
+  it('a release that went out after the page was found current is not taken over quietly', async () => {
+    useStore.getState().addPages([src('a')], [page('p1')])
+    const s = site('aaaa', { version: '1.29.0', build: 'aaaa' })
+    const f = fake()
+    startUpdates(f.register, s.get as never)
+    await checkLatest(s.get as never)
+    s.get.mockImplementation(async () => ({ ok: true, json: async () => ({ version: '1.30.0', build: 'cccc' }) }) as Response)
+    f.options().onNeedRefresh?.()
+    await vi.waitFor(() => expect(useUpdate.getState().ready).toBe(true))
+    expect(useUpdate.getState().latest).toBe('1.30.0')
+    expect(f.reload).not.toHaveBeenCalled()
   })
 })
