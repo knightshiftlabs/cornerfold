@@ -11,12 +11,59 @@ import { useStore } from './store'
 interface UpdateState {
   /** A new version is ready and waiting for the person to say when. */
   ready: boolean
+  /** The live site has a newer version than this page (from version.json), whether or not it is downloaded yet. */
+  behind: boolean
+  /** That newer version's number, when known. */
+  latest: string | null
   /** Reloads into the new version. */
   apply: () => void
   later: () => void
 }
 
-export const useUpdate = create<UpdateState>((set) => ({ ready: false, apply: () => {}, later: () => set({ ready: false }) }))
+export const useUpdate = create<UpdateState>((set) => ({ ready: false, behind: false, latest: null, apply: () => {}, later: () => set({ ready: false, behind: false }) }))
+
+/** This page's build, written into it by the build (vite.config.ts). Not there in the one-file copy, which has no site. */
+export const pageBuild = () => (typeof document === 'undefined' ? null : (document.querySelector?.('meta[name="cornerfold-build"]')?.getAttribute('content') ?? null))
+
+/** True once the live site has been seen to run this very build. */
+let current = false
+let findUpdate = () => {}
+
+/**
+ * Asks the live site which build it runs (version.json, never from a cache) and compares it with this page's. When
+ * the page is behind, the update bar says so at once, instead of waiting until the new version has downloaded.
+ */
+let getter: typeof fetch | null = null
+export async function checkLatest(get: typeof fetch = getter ?? fetch) {
+  getter = get
+  const mine = pageBuild()
+  if (!mine || !navigator.onLine) return
+  try {
+    const res = await get('/version.json', { cache: 'no-store' })
+    if (!res.ok) return
+    const live = (await res.json()) as { version?: unknown; build?: unknown }
+    if (typeof live.build !== 'string') return
+    current = live.build === mine
+    if (current) return useUpdate.setState({ behind: false, latest: null })
+    useUpdate.setState({ behind: true, latest: typeof live.version === 'string' ? live.version : null })
+    findUpdate()
+    // With nothing open, reloading loses nothing, and the page comes fresh from the site. Once only for each new
+    // build, in case the copy in charge of this tab is an older one that still answers from its own store.
+    if (canReloadUnasked(useStore.getState()) && once(live.build)) location.reload()
+  } catch {
+    // Offline, or the site is unreachable: nothing to say.
+  }
+}
+
+const once = (build: string) => {
+  try {
+    if (sessionStorage.getItem('cornerfold.reloadedFor') === build) return false
+    sessionStorage.setItem('cornerfold.reloadedFor', build)
+    return true
+  } catch {
+    return false
+  }
+}
 
 /**
  * Reloading closes whatever is open, so it is only done unasked when nothing is. No pages on screen is not enough:
@@ -30,7 +77,8 @@ export const canReloadUnasked = (s: Parameters<typeof holdsWork>[0]) => !holdsWo
 /** How often a tab left open is asked whether there is a newer version. */
 export const CHECK_EVERY_MS = 30 * 60_000
 
-export function startUpdates(register: typeof registerSW = registerSW) {
+export function startUpdates(register: typeof registerSW = registerSW, get: typeof fetch = fetch) {
+  getter = get
   // The plugin reloads once the new version takes over, but only for a page that began under an older version.
   // A tab opened at the very moment of a first install would otherwise stay on old code, so this does it as well.
   let reloading = false
@@ -60,25 +108,49 @@ export function startUpdates(register: typeof registerSW = registerSW) {
       useUpdate.setState({ ready: true })
     }
   })
+  // A new copy for offline use that is the very build this page already runs (the page came fresh from the site):
+  // it takes over quietly, with no reload.
+  let quiet = false
+  // A new version has downloaded and is waiting (even if the bar was put away with Later).
+  let downloaded = false
   const reload = register({
     immediate: true,
+    onNeedReload() {
+      if (!quiet) location.reload()
+    },
     onNeedRefresh() {
-      if (canReloadUnasked(useStore.getState())) take()
-      else {
-        waiting = true
-        useUpdate.setState({ ready: true })
+      const decide = () => {
+        if (current) {
+          quiet = true
+          void reload(true)
+          return
+        }
+        downloaded = true
+        if (canReloadUnasked(useStore.getState())) take()
+        else {
+          waiting = true
+          useUpdate.setState({ ready: true })
+        }
       }
+      // Seen as current before? A release may have gone out since: ask again before taking over quietly.
+      if (current) void checkLatest().then(decide)
+      else decide()
     },
     onRegisteredSW(_url, registration) {
       if (!registration) return
+      findUpdate = () => void registration.update().catch(() => {})
       const check = () => {
-        if (navigator.onLine) registration.update().catch(() => {})
+        if (!navigator.onLine) return
+        registration.update().catch(() => {})
+        void checkLatest()
       }
       setInterval(check, CHECK_EVERY_MS)
       // Coming back to a tab that sat in the background is the moment a new version is most likely to be waiting.
       document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check())
     },
   })
-  useUpdate.setState({ apply: take })
+  // Reload now: into the downloaded new version if there is one, otherwise straight from the site.
+  useUpdate.setState({ apply: () => (downloaded ? take() : location.reload()) })
+  void checkLatest(get)
   return unwatch
 }

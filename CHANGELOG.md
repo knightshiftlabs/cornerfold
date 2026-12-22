@@ -8,6 +8,15 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-22
+
+### Added
+- Cornerfold says when it's out of date. It checks which version the site is running when it opens, when you come back to the tab, and every 30 minutes. If it's behind, a notice names the new version and the one you're on. With nothing open, it reloads into the new version by itself. With files open, it lets you choose when, as before. Each release now publishes a small version.json for this.
+
+### Changed
+- Opening Cornerfold while online now loads the latest release straight from the site. The copy saved for offline use is used only when there is no connection, or the site takes more than 3 seconds to answer. Before, the saved copy always opened first, so after each release you saw the previous version until the new one had downloaded in the background.
+- When a new offline copy finishes downloading and the page is already on that version, it takes over without reloading the page.
+
 ## [1.29.0] - 2026-12-20
 
 ### Added

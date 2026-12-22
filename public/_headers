@@ -84,6 +84,10 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /compare
   Cache-Control: public, max-age=0, must-revalidate, no-transform
+/version.json
+  # Which build the site runs, read by open copies of Cornerfold to know when they are behind. Never kept.
+  Cache-Control: no-store, no-transform
+
 /tool/*
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /404

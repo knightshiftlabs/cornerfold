@@ -18,8 +18,8 @@ describe('shareable tool links', () => {
     for (const [from, to] of rewrites) expect(to).toBe(`/tool${from}`)
   })
 
-  it('the service worker treats the tools’ addresses as the app, from the same list', () => {
-    expect(read('vite.config.ts')).toMatch(/navigateFallbackAllowlist: \[\/\^\\\/\$\/, \.\.\.TOOL_PAGES\.map/)
+  it('the service worker treats the start page and the tools’ addresses as the app, from the same list', () => {
+    expect(read('vite.config.ts')).toContain("urlPattern: new RegExp(`^https?://[^/]+/(?:(?:${TOOL_PAGES.map((p) => p.path.slice(1)).join('|')})/?)?(?:\\\\?.*)?$`)")
   })
 
   it('every tool page is in the sitemap, and is never cached for long or rewritten in transit', () => {

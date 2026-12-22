@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -65,30 +66,46 @@ function ocrFiles(): Plugin {
   }
 }
 
-/** One page per tool (src/lib/toolPages.ts), at tool/<name>.html; public/_redirects serves each at its short address. */
-function toolPages(): Plugin {
+const VERSION = process.env.npm_package_version ?? 'dev'
+
+/**
+ * The start page and its copies: one page per tool (src/lib/toolPages.ts), at tool/<name>.html, which
+ * public/_redirects serves at each tool's short address. And version.json, which a running copy of Cornerfold reads
+ * to find out whether it is behind the live site (src/lib/updates.ts).
+ *
+ * Each build is named by the names of all its files, which carry a fingerprint of their contents, so any change to the
+ * code or styles gives a new name. That name goes into the page (a meta tag) and into version.json: a page whose name
+ * differs from version.json's is out of date.
+ */
+function startPages(): Plugin {
   return {
-    name: 'cornerfold-tool-pages',
+    name: 'cornerfold-start-pages',
     apply: 'build',
     enforce: 'post',
     generateBundle(_, bundle) {
       const index = bundle['index.html']
       if (!index || index.type !== 'asset') return
+      const files = Object.keys(bundle).filter((name) => !name.endsWith('.html')).sort()
+      const build = createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 16)
+      const html = String(index.source)
+      if (!html.includes('<meta charset="UTF-8" />')) throw new Error('index.html has no <meta charset="UTF-8" />')
+      index.source = html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta name="cornerfold-build" content="${build}" />`)
       for (const page of TOOL_PAGES) this.emitFile({ type: 'asset', fileName: `tool${page.path}.html`, source: toolPageHtml(String(index.source), page) })
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: VERSION, build }) + '\n' })
     },
   }
 }
 
 export default defineConfig({
   // Shown in the app footer. npm sets this when the build runs through `npm run`.
-  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? 'dev'), __OCR_DIR__: JSON.stringify(`/${OCR_DIR}`), __PDFJS_DIR__: JSON.stringify(`/${PDFJS_DIR}`) },
+  define: { __APP_VERSION__: JSON.stringify(VERSION), __OCR_DIR__: JSON.stringify(`/${OCR_DIR}`), __PDFJS_DIR__: JSON.stringify(`/${PDFJS_DIR}`) },
   // JSX is turned into Preact calls by Vite itself (no React plugin needed): the automatic runtime, imported from
   // react/jsx-runtime, which the alias below points at Preact.
   oxc: { jsx: { runtime: 'automatic', importSource: 'react' } },
   plugins: [
     tailwindcss(),
     ocrFiles(),
-    toolPages(),
+    startPages(),
     VitePWA({
       // A new version waits until the page says it may take over (src/lib/updates.ts), so open files are never lost to a reload.
       registerType: 'prompt',
@@ -118,6 +135,17 @@ export default defineConfig({
         // works offline after one use. A new engine has a new folder; the old one's files age out of the cache.
         runtimeCaching: [
           {
+            urlPattern: new RegExp(`^https?://[^/]+/(?:(?:${TOOL_PAGES.map((p) => p.path.slice(1)).join('|')})/?)?(?:\\?.*)?$`),
+            handler: 'NetworkFirst',
+            options: {
+              networkTimeoutSeconds: 3,
+              cacheName: 'pages',
+              // Never stored (no response carries this header): see above.
+              cacheableResponse: { headers: { 'x-cornerfold-never': 'stored' } },
+              precacheFallback: { fallbackURL: 'index.html' },
+            },
+          },
+          {
             urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/ocr/'),
             handler: 'CacheFirst',
             options: { cacheName: 'ocr', expiration: { maxEntries: 60, purgeOnQuotaError: true } },
@@ -125,9 +153,12 @@ export default defineConfig({
         ],
         // pdf.js worker is ~1 MB; cache it so the app works fully offline.
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-        // Only the start page and the tools' own pages (src/lib/toolPages.ts) are the app; any other address is a real 404.
-        navigateFallbackAllowlist: [/^\/$/, ...TOOL_PAGES.map((p) => new RegExp(`^${p.path}\\/?$`))],
-        navigateFallbackDenylist: [/^\/privacy/, /^\/about/, /^\/changes/, /^\/terms/, /^\/verify/, /^\/built/, /^\/licenses/, /^\/\.well-known/],
+        // The app's pages (the start page and each tool's, src/lib/toolPages.ts) come from the site whenever it answers
+        // within 3 seconds, so opening Cornerfold online always gives the latest release; the saved copy is only for
+        // offline use or a very slow connection. The page from the site is never stored: the saved start page is the one
+        // that matches the saved scripts and styles. Any other address is not the app, and a real 404 when missing.
+        navigateFallback: null,
+        directoryIndex: 'no-directory-index',
       },
     }),
   ],
