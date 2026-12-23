@@ -1,6 +1,7 @@
-# Keeps dependencies up to date with a weekly pull request when a new version is out: the pinned GitHub Actions in
-# .github/workflows/, and the npm packages. Minor and patch updates of the packages come together in one pull
-# request, so a week's worth is one review and one CI run; a major update gets its own. Security updates for npm are
+# Keeps dependencies up to date with a monthly pull request when a new version is out: the pinned GitHub Actions in
+# .github/workflows/, and the npm packages. All the Actions come in one pull request, and all minor and patch updates
+# of the packages in another, so a month's worth is two reviews and two CI runs (and two rounds of emails); a major
+# update gets its own. Security updates for npm are
 # also switched on in the repository settings, and arrive as soon as an advisory is published, not weekly.
 # Version updates go to dev, like all other work, and reach main with the next release. (GitHub sends security
 # updates to main whatever this file says.)
@@ -10,12 +11,15 @@ updates:
     directory: /
     target-branch: dev
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
   - package-ecosystem: npm
     directory: /
     target-branch: dev
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 5
     groups:
       minor-and-patch:
@@ -31,3 +35,7 @@ updates:
       # once pdf.js itself moves to it.
       - dependency-name: 'jsdom'
         update-types: ['version-update:semver-major']
+      # 0.9 refuses XML with a prefix it can't find declared, and real Word files have that: one test file stopped
+      # opening. 0.x minor versions are breaking ones, so this waits until the Word reader is made to cope.
+      - dependency-name: '@xmldom/xmldom'
+        update-types: ['version-update:semver-minor', 'version-update:semver-major']

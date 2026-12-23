@@ -8,6 +8,12 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Changed
+- Updated fonts (Funnel Sans, Hubot Sans, Caveat 5.3.1), the Word reader (mammoth 1.13.1), the Word writer (docx 9.17.0), fflate 0.8.4 and the build tool (Vite 8.4.4). The XML reader stays on 0.8: version 0.9 refuses some real Word files.
+
+### Fixed
+- On tablets and small laptops (about 640 to 1,023 pixels wide), the top bar no longer runs off the right edge and hides Export. At those widths Compress and Split are in the Tools menu, and Add files and the privacy badge show just their icons. With pages selected, the selection count drops the word "selected" until there is room for it.
+
 ## [1.30.0] - 2026-12-22
 
 ### Added
