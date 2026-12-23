@@ -8,6 +8,7 @@ import { fixture, formPdf, textPdf, unsupportedProtectionPdf } from './helpers/f
 import { PASSWORD, lockedPdf } from './helpers/lockedSamples'
 import { sampleDocx } from './helpers/word'
 import { askPassword, askRestricted } from '../src/lib/passwords'
+import { stem } from '../src/lib/ingest'
 
 vi.mock('../src/lib/pdf', async () => {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
@@ -274,5 +275,30 @@ describe('protected PDFs are opened with the person’s password', () => {
     const kept = JSON.stringify(Object.values(useStore.getState().sources).map((s) => ({ ...s, bytes: undefined }))) + toast()
     expect(kept).not.toContain(PASSWORD)
     expect(contains(sourceBytes(), PASSWORD)).toBe(false)
+  })
+})
+
+describe('the name a file keeps for its exports', () => {
+  it('drops the extension and leaves an everyday name, in any script, alone', () => {
+    expect(stem('Quarterly report.pdf')).toBe('Quarterly report')
+    expect(stem('वार्षिक-रिपोर्ट.pdf')).toBe('वार्षिक-रिपोर्ट')
+    expect(stem('scan 2026_final.PDF')).toBe('scan 2026_final')
+  })
+
+  it('takes out anything that could escape a folder or break an archive or a save dialog', () => {
+    // A path can't end up inside one of our file names, or inside a zip entry.
+    expect(stem('../../../etc/passwd.pdf')).toBe('etc passwd')
+    expect(stem('..\\..\\secret.pdf')).toBe('secret')
+    expect(stem('a/b/c.pdf')).toBe('a b c')
+    expect(stem('....pdf')).toBe('file') // nothing but dots
+    expect(stem('.hidden.pdf')).toBe('hidden') // no leading dot to hide the file
+    expect(stem('name <>:"|?*.pdf')).toBe('name') // control and forbidden characters
+    expect(stem('report   with    spaces.pdf')).toBe('report with spaces')
+  })
+
+  it('never comes back empty, and never runs long', () => {
+    expect(stem('.pdf')).toBe('file')
+    expect(stem('   .pdf')).toBe('file')
+    expect(stem(`${'x'.repeat(500)}.pdf`).length).toBeLessThanOrEqual(100)
   })
 })
