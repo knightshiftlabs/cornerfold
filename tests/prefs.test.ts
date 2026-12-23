@@ -68,21 +68,23 @@ describe('the saved look', () => {
 })
 
 describe('applying a look', () => {
-  it('Night (dark) is the default whatever the device says', () => {
-    mockMedia(false)
+  it('matches the device by default: dark where the device is dark, light where it is light', () => {
+    mockMedia(true)
     apply({ ...DEFAULTS })
     expect(document.documentElement.dataset.theme).toBe('dark')
+    mockMedia(false)
+    apply({ ...DEFAULTS })
+    expect(document.documentElement.dataset.theme).toBe('light')
   })
 
-  it('"auto" follows the device, and only auto does', () => {
+  it('a chosen theme is kept whatever the device says; only "auto" follows it', () => {
     mockMedia(true)
-    apply({ ...DEFAULTS, theme: 'auto' })
-    expect(document.documentElement.dataset.theme).toBe('dark')
-    mockMedia(false)
-    apply({ ...DEFAULTS, theme: 'auto' })
-    expect(document.documentElement.dataset.theme).toBe('light')
     apply({ ...DEFAULTS, theme: 'paper' })
     expect(document.documentElement.dataset.theme).toBe('paper')
+    apply({ ...DEFAULTS, theme: 'light' })
+    expect(document.documentElement.dataset.theme).toBe('light')
+    apply({ ...DEFAULTS, theme: 'auto' })
+    expect(document.documentElement.dataset.theme).toBe('dark')
   })
 
   it('sets and clears the high-contrast switch', () => {
@@ -129,6 +131,7 @@ describe('public/theme.js (runs before the first paint)', () => {
   }
 
   it('does not break the page when storage is unreadable', () => {
+    mockMedia(true) // the default theme now follows the device, so pin it for a definite check
     localStorage.setItem(KEY, '{nope')
     expect(run).not.toThrow()
     expect(document.documentElement.dataset.theme).toBe('dark')

@@ -9,7 +9,7 @@ const THEMES = [
   { value: 'midnight', label: 'Midnight' },
   { value: 'light', label: 'Day' },
   { value: 'paper', label: 'Paper' },
-  { value: 'auto', label: 'Auto' },
+  { value: 'auto', label: 'Match device' },
 ] as const
 const ACCENTS = [
   { value: 'marigold', label: 'Marigold', color: '#ffc94a' },

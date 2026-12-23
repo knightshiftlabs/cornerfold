@@ -9,6 +9,9 @@ This file is the source for the public page at /changes.html, which is generated
 ## [Unreleased]
 
 ### Changed
+- Cornerfold now matches your device's light or dark setting out of the box, and switches with it live. The theme option for this is renamed from "Auto" to "Match device". If you've already picked a theme, it's kept; this only changes what a new visitor, or anyone who never chose one, starts with.
+
+### Changed
 - Updated fonts (Funnel Sans, Hubot Sans, Caveat 5.3.1), the Word reader (mammoth 1.13.1), the Word writer (docx 9.17.0), fflate 0.8.4 and the build tool (Vite 8.4.4). The XML reader stays on 0.8: version 0.9 refuses some real Word files.
 
 ### Fixed

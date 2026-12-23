@@ -13,7 +13,7 @@
     motion: ['full', 'calm', 'off'],
     text: ['default', 'large', 'largest'],
   }
-  var D = { theme: 'dark', accent: 'marigold', desk: 'graphite', paper: 'soft', shadow: 'soft', select: 'fold', corners: 'round', density: 'calm', motion: 'full', text: 'default', glass: 70, size: 37 }
+  var D = { theme: 'auto', accent: 'marigold', desk: 'graphite', paper: 'soft', shadow: 'soft', select: 'fold', corners: 'round', density: 'calm', motion: 'full', text: 'default', glass: 70, size: 37 }
   var DESK = { light: '#efebe3', dark: '#101826', midnight: '#000000', paper: '#e8dcc6' }
   var saved = {}
   try {
