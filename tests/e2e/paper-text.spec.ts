@@ -15,6 +15,7 @@ const TOOLS = [
   /^Save as text/,
   /Protect with password/,
   /Watermark/,
+  /Header and footer/,
   /Page numbers/,
   /Fill and sign/,
   /Document details/,

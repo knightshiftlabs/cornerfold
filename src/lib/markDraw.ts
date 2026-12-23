@@ -1,7 +1,7 @@
 // Drawing Fill and sign marks onto pages, in the export engine. Each mark is placed by where it appears on the
 // page, using the same geometry as page numbers, so pages with their own built-in turn are handled too.
-import { StandardFonts, degrees, rgb, type PDFDocument, type PDFFont, type PDFImage, type PDFPage } from '@cantoo/pdf-lib'
-import { ASCENT, LINE_HEIGHT, type Mark, type MarkImage } from './marks'
+import { BlendMode, StandardFonts, degrees, rgb, type PDFDocument, type PDFFont, type PDFImage, type PDFPage } from '@cantoo/pdf-lib'
+import { ASCENT, HIGHLIGHT, LINE_HEIGHT, PEN_RED, PEN_WIDTH, type Mark, type MarkImage } from './marks'
 import { seenSize, toPageSpace, turnOf } from './stampText'
 import { drawDeviceText, needsDevice } from './scriptText'
 
@@ -56,6 +56,17 @@ export async function drawMarks(page: PDFPage, marks: Mark[], ctx: MarkContext) 
     } else if (m.kind === 'image') {
       const p = at(m.x, m.y + m.h) // the picture's bottom left corner, as seen
       page.drawImage(await ctx.image(m.imageId), { x: p.x, y: p.y, width: m.w * w, height: m.h * h, rotate: degrees(turn) })
+    } else if (m.kind === 'highlight') {
+      const p = at(m.x, m.y + m.h)
+      // Multiplied into the page, like a real highlighter: the words under it stay as dark as they were.
+      page.drawRectangle({ x: p.x, y: p.y, width: m.w * w, height: m.h * h, rotate: degrees(turn), color: rgb(...HIGHLIGHT), blendMode: BlendMode.Multiply })
+    } else if (m.kind === 'outline') {
+      const p = at(m.x, m.y + m.h)
+      page.drawRectangle({ x: p.x, y: p.y, width: m.w * w, height: m.h * h, rotate: degrees(turn), borderColor: rgb(...PEN_RED), borderWidth: PEN_WIDTH })
+    } else if (m.kind === 'pen') {
+      const pts = m.points.map(([px, py]) => at(m.x + px * m.w, m.y + py * m.h))
+      if (pts.length === 1) pts.push(pts[0]) // a dot: a line of no length with round ends
+      for (let i = 0; i + 1 < pts.length; i++) page.drawLine({ start: pts[i], end: pts[i + 1], thickness: PEN_WIDTH, color: rgb(...PEN_RED), lineCap: 1 })
     } else {
       // A tick or a cross, drawn as lines, so it needs no font and looks the same everywhere.
       const s = m.size

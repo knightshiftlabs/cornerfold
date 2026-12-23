@@ -21,6 +21,9 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `cancel.test.ts`, `protectCancel.test.ts` | Stopping work: the time limit by file size, Cancel reaching every kind of work (export engine, locking), and finished work not being stopped later |
 | `ingestLimits.test.ts` | Adding many files at once: only a few are read together, and pages keep the order the files were given |
 | `store.test.ts` | Editing, undo and redo, selection, freeing memory |
+| `safeZip.test.ts` | Word files built as zip bombs: refused by their stated size, and never given more room than they state when they lie about it |
+| `markup.test.ts` | Highlights, outlines and freehand lines, and headers and footers: the geometry and what reaches the PDF |
+| `openWith.test.ts` | Files opened from the computer's own file menus |
 | `bombs.test.ts` | Deliberately malicious files: images that claim to be enormous, data that unpacks far beyond what it declares, fake page counts, absurd nesting, loops in form fields |
 | `jpeg.test.ts` | Removing a photo's hidden details (camera, date, GPS, previews, comments, trailing data) without touching the picture: baseline, progressive and CMYK files |
 | `photoPrivacy.test.ts` | The same promise end to end: a photo or PNG added through the real import code and exported by the real engine carries none of it |

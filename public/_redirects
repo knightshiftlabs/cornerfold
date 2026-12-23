@@ -22,3 +22,5 @@
 /extract-images /tool/extract-images 200
 /ocr /tool/ocr 200
 /compare /tool/compare 200
+/highlight /tool/highlight 200
+/header-footer /tool/header-footer 200

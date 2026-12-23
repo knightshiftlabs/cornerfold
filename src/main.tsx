@@ -8,6 +8,8 @@ import { onRelease, useStore } from './lib/store'
 import { startPrefs } from './lib/prefs'
 import { startUpdates } from './lib/updates'
 import { SINGLE } from './lib/platform'
+import { startOpenWith } from './lib/openWith'
+import { ingestFiles } from './lib/ingest'
 import { warmUpSoon } from './lib/warm'
 
 startPrefs()
@@ -18,6 +20,11 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,
+)
+
+startOpenWith(
+  (files) => void ingestFiles(files),
+  () => useStore.getState().notify('A file couldn’t be opened from its folder. Add it with Choose files instead.', { tone: 'error' }),
 )
 
 // Free memory for files that no page or undo step uses any more.

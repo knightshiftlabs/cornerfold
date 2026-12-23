@@ -9,7 +9,7 @@ import { newId, useStore, type Page } from '../../lib/store'
 import { Button, Sheet } from '../ui'
 
 /** What the mark is called in sentences: "the box", "the signature". */
-export const markName = (m: Mark) => (m.kind === 'redact' ? 'box' : m.kind === 'image' ? 'signature' : m.kind === 'text' ? 'text' : m.kind)
+export const markName = (m: Mark) => (m.kind === 'redact' ? 'box' : m.kind === 'image' ? 'signature' : m.kind === 'text' ? 'text' : m.kind === 'pen' ? 'drawing' : m.kind)
 
 /**
  * Puts the selected mark on other pages too, in the same place: a redaction over a header that repeats on every

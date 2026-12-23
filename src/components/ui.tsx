@@ -78,7 +78,7 @@ export function Sheet({ title, intro, onClose, children, footer, wide }: { title
         role="dialog"
         aria-modal="true"
         aria-labelledby="sheet-title"
-        className={`toast-in-up glass max-h-[92dvh] w-full overflow-y-auto rounded-t-[var(--r-panel)] p-5 outline-none sm:rounded-[var(--r-panel)] sm:p-7 ${wide ? 'max-w-4xl' : 'max-w-lg'}`}
+        className={`toast-in-up solid max-h-[92dvh] w-full overflow-y-auto rounded-t-[var(--r-panel)] p-5 outline-none sm:rounded-[var(--r-panel)] sm:p-7 ${wide ? 'max-w-4xl' : 'max-w-lg'}`}
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">

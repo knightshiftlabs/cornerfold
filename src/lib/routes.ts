@@ -41,6 +41,8 @@ const OPENERS: Record<string, () => void> = {
       openSign()
     },
   '/page-numbers': tool('numbers'),
+  '/header-footer': tool('bands'),
+  '/highlight': openSign,
   '/watermark': tool('watermark'),
   '/metadata': tool('details'),
   '/compress': () => useStore.getState().setCompressOpen(true),

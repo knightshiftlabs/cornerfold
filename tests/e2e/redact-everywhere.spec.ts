@@ -64,10 +64,15 @@ test('Protect with password: locked, and still nothing of page 1 once it is open
   await expectNoTraceOfPageOne(await decrypt(out, 'open sesame'), [1], 'protected, once unlocked')
 })
 
-test('Page numbers, Watermark and Resize', async ({ app }) => {
+test('Page numbers, Header and footer, Watermark and Resize', async ({ app }) => {
   await app.tool(/Page numbers/)
   const numbered = await app.download(() => app.dialog().getByRole('button', { name: 'Export with page numbers' }).click())
   await expectNoTraceOfPageOne(numbered.bytes, [], 'numbered')
+
+  await app.tool(/Header and footer/)
+  await app.dialog().getByLabel('Header, left').fill('Private')
+  const banded = await app.download(() => app.dialog().getByRole('button', { name: 'Export with header and footer' }).click())
+  await expectNoTraceOfPageOne(banded.bytes, [], 'with a header and footer')
 
   await app.tool(/Watermark/)
   await app.dialog().getByLabel('Text', { exact: true }).fill('DRAFT')
