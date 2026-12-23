@@ -34,7 +34,7 @@ export type Look = { [K in keyof Choices]: Choices[K][number] } & {
 }
 
 export const DEFAULTS: Look = {
-  theme: 'dark',
+  theme: 'auto',
   accent: 'marigold',
   desk: 'graphite',
   paper: 'soft',
