@@ -21,7 +21,7 @@ export function TopBar() {
   const summary = `${pages.length} ${pages.length === 1 ? 'page' : 'pages'}${files > 1 ? ` from ${files} files` : ''}`
 
   return (
-    <header className="glass sticky top-3 z-40 mx-2 mt-3 flex h-14 items-center gap-1.5 rounded-[var(--r-bar)] px-2.5 sm:mx-5 sm:gap-3 sm:px-4">
+    <header className="glass sticky top-3 z-40 mx-2 mt-3 flex h-14 items-center gap-1 rounded-[var(--r-bar)] px-2 min-[380px]:gap-1.5 min-[380px]:px-2.5 sm:mx-5 sm:gap-3 sm:px-4">
       {/* On phones and small tablets, while pages are selected, the logo and badge step aside so the actions fit. */}
       <a href="/" className={`rounded-lg focus-visible:outline-2 focus-visible:outline-ink ${selected ? 'max-md:hidden' : ''}`} aria-label="Cornerfold home">
         <Wordmark compact={pages.length > 0} />
