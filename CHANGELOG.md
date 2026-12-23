@@ -8,6 +8,9 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Security
+- The name Cornerfold gives an export (a download, or the entries inside a zip of pictures or pages) is now cleaned of anything that could escape a folder or break an archive — path separators, "..", control characters — taken from the opened file's name at the point it is read. In practice a browser hands over only a plain name, so this is defence in depth, not a known hole.
+
 ### Changed
 - Updated fonts (Funnel Sans, Hubot Sans, Caveat 5.3.1), the Word reader (mammoth 1.13.1), the Word writer (docx 9.17.0), fflate 0.8.4 and the build tool (Vite 8.4.4). The XML reader stays on 0.8: version 0.9 refuses some real Word files.
 

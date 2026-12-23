@@ -17,7 +17,24 @@ const WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 const isWord = (f: File) => f.type === WORD || /\.docx$/i.test(f.name)
 /** Word's older format (.doc, before 2007), which can't be read here. */
 const isOldWord = (f: File) => f.type === 'application/msword' || /\.doc$/i.test(f.name)
-const stem = (name: string) => name.replace(/\.[^.]+$/, '') || 'file'
+/**
+ * A file's name without its extension, made safe to reuse in the names of the files Cornerfold hands back (a download,
+ * or the entries inside a zip). A browser's File.name is normally just a base name, but a crafted one could carry a
+ * path ("../../x") or characters that break an archive or a save dialog, and that name flows into every export. So the
+ * separators, the parts that walk up a tree, the control characters and the characters some systems forbid in a name
+ * are taken out here, once, at the door. Letters of any language and digits are kept, so an everyday name in any script
+ * is left as it is.
+ */
+export const stem = (name: string) =>
+  name
+    .replace(/\.[^.]+$/, '') // drop the extension
+    .replace(/[/\\]/g, ' ') // path separators: never part of one name
+    .replace(/[\x00-\x1f\x7f<>:"|?*]/g, '') // control characters, and ones Windows forbids in a name
+    .replace(/\.+/g, (d) => (d.length > 1 ? '' : d)) // "..", and longer runs, can walk up a tree; a single dot is fine
+    .replace(/\s+/g, ' ')
+    .replace(/^[.\s]+|[.\s]+$/g, '') // a leading dot hides the file; a trailing dot or space is dropped by Windows
+    .slice(0, 100)
+    .trimEnd() || 'file'
 
 class UnlockDeclined extends Error {} // the person chose to skip a locked file
 class UnsupportedProtectionError extends Error {}
