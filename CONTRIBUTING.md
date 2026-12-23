@@ -2,6 +2,14 @@
 
 Thank you for wanting to help. Bug reports, ideas and fixes are all welcome.
 
+## The rule every change follows
+
+Files, and anything made from them, never leave the device, and Cornerfold keeps no copy of them. Passwords and
+signatures are never stored. No feature is worth weakening that, not even as a setting someone can turn on. If an
+idea can't work within it, find a design that can, or leave it out. Two examples: signatures are saved as a file the
+person keeps, not by the app; and there is no entry in a phone's share menu, because that sends the file as a web
+request.
+
 ## Licence
 
 Cornerfold is free software under the [GNU Affero General Public License v3.0 or later](LICENSE). In short: you

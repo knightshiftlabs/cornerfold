@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { LoaderCircle } from '../icons'
+import { ArrowDownToLine, LoaderCircle } from '../icons'
 import type { MarkImage } from '../../lib/marks'
 import { ImageTooLargeError } from '../../lib/imageLimits'
-import { SIGNATURE_NOTE, inkToImage, loadSignatureFont, photoSignature, typedSignature } from '../../lib/signature'
+import { SIGNATURE_FILE, SIGNATURE_NOTE, inkToImage, loadSignatureFont, photoSignature, typedSignature } from '../../lib/signature'
 import { Button, Sheet } from '../ui'
 import { Choices } from './parts'
+import { download } from '../../lib/actions'
 import { plain } from '../../lib/bytes'
 
 type Way = 'draw' | 'type' | 'photo'
@@ -83,13 +84,14 @@ export function SignatureMaker({ onClose, onMade }: { onClose: () => void; onMad
     setDrawn(false)
   }
 
-  const use = async () => {
+  /** Makes the signature and hands it on: onto the page, or into a file the person keeps. */
+  const make = async (then: (img: MarkImage) => void) => {
     setBusy(true)
     setProblem(null)
     try {
       const img = way === 'draw' ? await inkToImage(canvas.current!) : way === 'type' ? await typedSignature(name.trim()) : photo
       if (!img) return setProblem(way === 'photo' ? 'No signature found in that photo. Try one with dark ink on plain paper.' : 'Nothing to use yet.')
-      onMade(img)
+      then(img)
     } catch {
       setProblem('That didn’t work. Please try again, or another way.')
     } finally {
@@ -102,12 +104,12 @@ export function SignatureMaker({ onClose, onMade }: { onClose: () => void; onMad
   return (
     <Sheet
       title="Your signature"
-      intro="Kept only in this tab, and forgotten when you close it."
+      intro="Cornerfold keeps this only in this tab, and forgets it when you close it."
       onClose={onClose}
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={!ready} onClick={use}>
+          <Button variant="primary" disabled={!ready} onClick={() => make(onMade)}>
             {busy && <LoaderCircle className="spin" aria-hidden="true" />}
             Use this signature
           </Button>
@@ -115,7 +117,7 @@ export function SignatureMaker({ onClose, onMade }: { onClose: () => void; onMad
       }
     >
       <div className="space-y-4">
-        <Choices<Way> label="How to make it" value={way} onChange={setWay} options={[{ value: 'draw', label: 'Draw' }, { value: 'type', label: 'Type' }, { value: 'photo', label: 'Photo' }]} />
+        <Choices<Way> label="How to make it" value={way} onChange={setWay} options={[{ value: 'draw', label: 'Draw' }, { value: 'type', label: 'Type' }, { value: 'photo', label: 'Photo or file' }]} />
         {way === 'draw' && (
           <div>
             <canvas ref={canvas} aria-label="Draw your signature here" className="h-44 w-full touch-none rounded-2xl border border-line bg-white" />
@@ -141,7 +143,7 @@ export function SignatureMaker({ onClose, onMade }: { onClose: () => void; onMad
         {way === 'photo' && (
           <div>
             <label className="block text-sm font-semibold">
-              A photo of your signature on paper
+              A photo of your signature on paper, or a signature file you saved
               <input
                 type="file"
                 accept="image/*"
@@ -169,6 +171,15 @@ export function SignatureMaker({ onClose, onMade }: { onClose: () => void; onMad
           <p role="alert" className="text-sm font-medium">
             {problem}
           </p>
+        )}
+        {way !== 'photo' && (
+          <div className="rounded-2xl border border-line p-3.5 text-sm">
+            <Button className="border border-line" disabled={!ready} onClick={() => make((img) => download(img.png, SIGNATURE_FILE, 'image/png'))}>
+              <ArrowDownToLine />
+              Save as a file
+            </Button>
+            <p className="mt-2 text-muted">To use it again another day, save it to your own folder and add it under Photo or file next time. Anyone with the file could use your signature, so keep it somewhere private.</p>
+          </div>
         )}
         <p className="text-xs text-muted">{SIGNATURE_NOTE}</p>
       </div>
