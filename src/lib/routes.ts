@@ -51,6 +51,7 @@ const OPENERS: Record<string, () => void> = {
   '/pdf-to-text': tool('text'),
   '/extract-images': tool('pictures'),
   '/ocr': tool('ocr'),
+  '/clean-scans': tool('clean'),
   '/compare': tool('compare'),
 }
 

@@ -17,6 +17,7 @@ const TOOLS = [
   /Watermark/,
   /Header and footer/,
   /Page numbers/,
+  /Clean up scans/,
   /Fill and sign/,
   /Document details/,
 ];

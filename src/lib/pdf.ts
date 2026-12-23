@@ -358,6 +358,64 @@ export async function renderForOcr(sourceId: string, index: number, longPx: numb
   }
 }
 
+/** True for a page that is nothing but a picture: at least one image, and no text, links, form fields or drawing to speak of. */
+export async function isPlainScan(source: Source, index: number) {
+  if ((await pageText(source, index)).trim()) return false
+  const doc = await docs.get(source.id)
+  if (!doc) throw new Error('Document not loaded')
+  const { OPS } = await loadPdfEngine()
+  const page = await doc.getPage(index + 1)
+  try {
+    if ((await page.getAnnotations()).length) return false
+    const pictures = new Set<number>([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject, OPS.paintImageXObjectRepeat])
+    const { fnArray } = await page.getOperatorList()
+    // A scan has a frame or two around its picture at most. More than that is a drawing, which would lose its sharp lines.
+    return fnArray.some((op) => pictures.has(op)) && fnArray.filter((op) => op === OPS.constructPath).length <= 10
+  } finally {
+    page.cleanup()
+  }
+}
+
+/** The longest side of a page being cleaned: 300 dpi on A4, or less where memory is short. */
+const cleanMaxPx = () => (((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4 ? 2600 : 3600)
+
+/** One page as pixels ready to be cleaned: a PDF page at up to 300 dpi, or a photo at its own size, within the limit. The caller empties the canvas. */
+export async function drawForCleaning(source: Source, index: number, longPx = cleanMaxPx()) {
+  const canvas = document.createElement('canvas')
+  try {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+    const paper = (w: number, h: number) => {
+      canvas.width = w
+      canvas.height = h
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0, 0, w, h)
+    }
+    if (source.kind === 'pdf') {
+      const doc = await fullDoc(source.id)
+      if (!doc) throw new Error('Document not loaded')
+      const page = await doc.getPage(index + 1)
+      const base = page.getViewport({ scale: 1 })
+      const long = Math.max(base.width, base.height)
+      const viewport = page.getViewport({ scale: Math.min(300 / 72, longPx / long) })
+      paper(Math.ceil(viewport.width), Math.ceil(viewport.height))
+      await page.render({ canvas, canvasContext: ctx, viewport }).promise
+      page.cleanup()
+    } else {
+      const [w, h] = [source.width ?? 1, source.height ?? 1]
+      const k = Math.min(1, longPx / Math.max(w, h))
+      const size = [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))]
+      const bmp = await createImageBitmap(new Blob([plain(source.bytes)], { type: source.mime }), { resizeWidth: size[0], resizeHeight: size[1], resizeQuality: 'high' })
+      paper(size[0], size[1])
+      ctx.drawImage(bmp, 0, 0, size[0], size[1])
+      bmp.close()
+    }
+    return canvas
+  } catch (e) {
+    canvas.width = canvas.height = 0
+    throw e
+  }
+}
+
 /** The text on one page, as plain lines. Pages that are pictures (scans, photos) have none. */
 export async function pageText(source: Source, index: number) {
   if (source.kind !== 'pdf') return ''

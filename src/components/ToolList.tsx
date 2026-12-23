@@ -20,6 +20,7 @@ import {
   PanelTop,
   Redact,
   RotateCw,
+  ScanClean,
   ScanSearch,
   ScanText,
   Shrink,
@@ -53,6 +54,7 @@ export const ROUTE_ICONS: Record<string, ComponentType<{ className?: string }>> 
   '/pdf-to-text': Type,
   '/extract-images': ImageDown,
   '/ocr': ScanText,
+  '/clean-scans': ScanClean,
   '/compare': GitCompareArrows,
 }
 

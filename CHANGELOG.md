@@ -11,6 +11,7 @@ This file is the source for the public page at /changes.html, which is generated
 ### Added
 - A command palette: press Ctrl-K (⌘K on a Mac) anywhere to search every tool and run it with the keyboard. Before you've added a file it lists the tools and opens the one you pick with the file chooser; with pages open it runs the tool there. There's a "Find a tool" button in the tool rail for the mouse, too.
 - Highlight and draw. Drag across the page to highlight text, outline an area or draw freehand. Each mark can be moved, resized, copied to other pages or removed, and they are in everything you export. Words under a highlight stay readable. It has its own page, cornerfold.org/highlight.
+- Clean up scans. Straightens crooked pages, turns grey or shadowed paper white and clears the dark strips a scanner leaves at the edges, with colours kept or in black and white. You see one page before and after, and Undo brings the originals back. Pages with text, links, form fields or marks of their own are left as they are, and so are photos that aren't of paper. Like everything else, it runs on your device. It has its own page, cornerfold.org/clean-scans.
 - Header and footer. Put your own text at the top and bottom of every page: left, centre and right, with the page number, the date or the file name filled in for you. It has its own page, cornerfold.org/header-footer.
 - Save your signature as a file. A signature you draw or type can be saved to your own folder and added again another day under Photo or file. Cornerfold itself still keeps no copy: signatures are forgotten when you close the tab, as before.
 - "Open with Cornerfold". Once installed as an app in Chrome or Edge on a computer, Cornerfold is offered when you open PDFs, Word files and pictures from your folders. The file goes straight from your disk to the app.
@@ -23,6 +24,8 @@ This file is the source for the public page at /changes.html, which is generated
 ### Fixed
 - A signature picture with a see-through background can be used. Before, it was turned away with "No signature found".
 - Dialogs are solid instead of frosted glass, so the pages behind no longer show through their words, and their button bar no longer stands out as a strip of another colour.
+- Hidden layers stay hidden. In a PDF with layers, such as a drawing with notes switched off, everything Cornerfold exported showed the hidden layers too. They now stay as the author left them, and the layers can still be switched on and off in readers that support it.
+- In a long dialog, the words scrolling behind the button bar no longer show again below it.
 - On tablets and small laptops (about 640 to 1,023 pixels wide), the top bar no longer runs off the right edge and hides Export. At those widths Compress and Split are in the Tools menu, and Add files and the privacy badge show just their icons. With pages selected, the selection count drops the word "selected" until there is room for it.
 
 ### Security
