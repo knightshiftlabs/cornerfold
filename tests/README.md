@@ -23,6 +23,7 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `store.test.ts` | Editing, undo and redo, selection, freeing memory |
 | `safeZip.test.ts` | Word files built as zip bombs: refused by their stated size, and never given more room than they state when they lie about it |
 | `scanClean.test.ts` | Cleaning scans, on made-up pages: tilt found to a fifth of a degree, paper whitened with colours and headings kept, dark edges cleared, photos left untouched |
+| `layers.test.ts` | Layers a PDF's author hid stay hidden in every export, and layers of pages left out aren't named in it |
 | `markup.test.ts` | Highlights, outlines and freehand lines, and headers and footers: the geometry and what reaches the PDF |
 | `openWith.test.ts` | Files opened from the computer's own file menus |
 | `bombs.test.ts` | Deliberately malicious files: images that claim to be enormous, data that unpacks far beyond what it declares, fake page counts, absurd nesting, loops in form fields |

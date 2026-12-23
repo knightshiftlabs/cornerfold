@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 // Heavy lifting runs here so the UI never stutters while a 300-page PDF is being built.
+import { carryLayers, markLayers } from './layers'
 import { unlockPdf } from './unlock'
 import { DEFAULT_PAPER, placeImage, type Paper } from './paper'
 import { applyStamps, type Stamps } from './stamp'
@@ -135,6 +136,7 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
   for (const [sid, indices] of wanted) {
     const src = await sourceFor(sid, recipe)
     docsUsed.set(sid, src)
+    markLayers(src) // so that a hidden layer is still hidden in the new file
     const copied = await out.copyPages(src, indices)
     indices.forEach((ix, i) => {
       const k = `${sid}:${ix}`
@@ -182,6 +184,7 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
   if (recipe.flatten) out.getForm().flatten()
   // Nothing from a page that isn't in this file stays in it, even where nothing points to it any more.
   dropUnreachable(out)
+  carryLayers(out)
   return out
 }
 

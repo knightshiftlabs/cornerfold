@@ -24,6 +24,7 @@ This file is the source for the public page at /changes.html, which is generated
 ### Fixed
 - A signature picture with a see-through background can be used. Before, it was turned away with "No signature found".
 - Dialogs are solid instead of frosted glass, so the pages behind no longer show through their words, and their button bar no longer stands out as a strip of another colour.
+- Hidden layers stay hidden. In a PDF with layers, such as a drawing with notes switched off, everything Cornerfold exported showed the hidden layers too. They now stay as the author left them, and the layers can still be switched on and off in readers that support it.
 - In a long dialog, the words scrolling behind the button bar no longer show again below it.
 - On tablets and small laptops (about 640 to 1,023 pixels wide), the top bar no longer runs off the right edge and hides Export. At those widths Compress and Split are in the Tools menu, and Add files and the privacy badge show just their icons. With pages selected, the selection count drops the word "selected" until there is room for it.
 
