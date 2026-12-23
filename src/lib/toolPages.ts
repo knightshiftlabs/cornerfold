@@ -223,6 +223,15 @@ export const TOOL_PAGES: ToolPage[] = [
     hint: 'Choose a scanned PDF or photos, and the text is recognised on your device.',
   },
   {
+    path: '/clean-scans',
+    name: 'Clean up scans',
+    blurb: 'Straighten crooked scans, whiten grey paper and clear dark edges.',
+    group: 'Read and compare',
+    heading: 'Clean up scanned PDFs without uploading them.',
+    title: 'Clean up scanned PDFs on your device',
+    hint: 'Choose a scanned PDF or photos of paper, and see them before and after.',
+  },
+  {
     path: '/compare',
     name: 'Compare two PDFs',
     blurb: 'See what changed between two versions, page by page.',

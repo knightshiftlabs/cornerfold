@@ -80,6 +80,7 @@ for (const [tool, action] of [
   [/^Save as images/, 'Save 4 images'],
   [/^Save as text/, 'Extract text'],
   [/Page numbers/, 'Export with page numbers'],
+  [/Clean up scans/, 'Clean up'],
   [/Watermark/, 'Export with watermark'],
   [/Header and footer/, 'Export with header and footer'],
   [/Protect with password/, 'Lock and export'],

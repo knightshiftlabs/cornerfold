@@ -123,6 +123,8 @@ export default async function globalSetup() {
   write('report.docx', await sampleDocx())
   write('scripts.docx', await sampleDocx({ extra: ['हिन्दी में एक वाक्य, जो खोजा जा सकता है।', '这是一段中文文字，没有空格。', 'مرحبا بالعالم'] }))
   write('scanned-letter.pdf', await scannedLetterPdf())
+  write('crooked-scan.pdf', await crookedScanPdf())
+  write('crooked-scan.jpg', await crookedScan())
   write('jpeg-kinds.pdf', await jpegKindsPdf())
   // Scans in other scripts, drawn once by a browser with the fonts they need (see tests/fixtures/scans).
   for (const name of ['hindi', 'chinese', 'russian']) write(`scan-${name}.png`, readFileSync(join('tests/fixtures/scans', `${name}.png`)))
@@ -176,6 +178,35 @@ async function jpegKindsPdf() {
     }
   x.putImageData(px, 0, 0)
   d.addPage([600, 600]).drawImage(await d.embedJpg(await c.encode('jpeg', 98)), { x: 0, y: 0, width: 600, height: 600 })
+  return d.save()
+}
+
+/** A poor scan: grey paper with a shadow, three degrees crooked, with the scanner's dark edge down the left. */
+async function crookedScan() {
+  const c = createCanvas(1275, 1650) // US Letter at 150 dots to the inch
+  const x = c.getContext('2d')
+  const shade = x.createLinearGradient(0, 0, 1275, 0)
+  shade.addColorStop(0, '#a8a69e')
+  shade.addColorStop(1, '#d8d6ce')
+  x.fillStyle = shade
+  x.fillRect(0, 0, 1275, 1650)
+  x.save()
+  x.translate(637, 825)
+  x.rotate((3 * Math.PI) / 180)
+  x.translate(-637, -825)
+  x.fillStyle = '#2a2a2a'
+  x.font = 'bold 46px sans-serif'
+  x.fillText('MINUTES OF THE MEETING', 160, 230)
+  x.font = '27px sans-serif'
+  for (let i = 0; i < 24; i++) x.fillText('The committee met at noon and agreed on the budget for spring.', 160, 330 + i * 46)
+  x.restore()
+  x.fillStyle = '#0c0c0c'
+  x.fillRect(0, 0, 34, 1650)
+  return c.encode('jpeg', 88)
+}
+async function crookedScanPdf() {
+  const d = await PDFDocument.create()
+  d.addPage([612, 792]).drawImage(await d.embedJpg(await crookedScan()), { x: 0, y: 0, width: 612, height: 792 })
   return d.save()
 }
 

@@ -94,7 +94,8 @@ export function Sheet({ title, intro, onClose, children, footer, wide }: { title
         <div className="mt-5">{children}</div>
         {footer && (
           // Stays at the foot of the sheet while a long list scrolls, so its buttons never end up out of sight on a phone.
-          <div className="sticky bottom-0 -mx-5 -mb-5 mt-4 flex flex-wrap justify-end gap-2 bg-[var(--glass-bg)] px-5 pb-5 pt-3 sm:-mx-7 sm:-mb-7 sm:px-7 sm:pb-7">{footer}</div>
+          // Browsers pin it inside the sheet's padding, hence the negative offsets: without them, words scroll past below it.
+          <div className="sticky -bottom-5 -mx-5 -mb-5 mt-4 flex flex-wrap justify-end gap-2 bg-[var(--glass-bg)] px-5 pb-5 pt-3 sm:-bottom-7 sm:-mx-7 sm:-mb-7 sm:px-7 sm:pb-7">{footer}</div>
         )}
       </div>
     </div>

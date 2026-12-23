@@ -86,6 +86,9 @@ export async function runJob(op: 'merge' | 'split' | 'compress' | 'blank' | 'sta
   return send(op, pages, name, useStore.getState().sources, options)
 }
 
+/** Pages made from pictures that aren't in the store (pages just cleaned), put together into one PDF. */
+export const mergeWith = (pages: Page[], sources: Record<string, Source>, name: string) => (throwIfCancelled(), send('merge', pages, name, sources))
+
 function send(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp', pages: Page[], name: string, sources: Record<string, Source>, options?: JobOptions): Promise<JobResult> {
   const w = getWorker()
   const id = ++seq

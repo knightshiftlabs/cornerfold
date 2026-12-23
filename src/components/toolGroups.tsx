@@ -29,6 +29,7 @@ import {
   PanelTop,
   Redact,
   Ruler,
+  ScanClean,
   ScanSearch,
   ScanText,
   Scissors,
@@ -90,6 +91,7 @@ export function useToolGroups(): ToolGroup[] {
       color: GROUP_COLOR['Read and compare'],
       items: [
         { icon: ScanText, label: 'Read text in scans…', hint: 'OCR: makes scanned pages searchable', keywords: 'ocr recognise recognize scan searchable', run: () => openTool('ocr') },
+        { icon: ScanClean, label: 'Clean up scans…', hint: 'Straighten, whiten, clear dark edges', keywords: 'deskew crooked tilt shadow grey gray black white photo paper contrast', run: () => openTool('clean') },
         { icon: GitCompareArrows, label: 'Compare two PDFs…', hint: 'What changed between versions', keywords: 'diff difference changes versions', run: () => openTool('compare') },
       ],
     },

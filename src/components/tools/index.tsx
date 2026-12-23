@@ -15,6 +15,7 @@ import Preview from './Preview'
 import FillSign from './FillSign'
 import Compare from './Compare'
 import OcrPanel from './Ocr'
+import CleanScansPanel from './CleanScans'
 
 export default function Tools() {
   const tool = useStore((s) => s.tool)
@@ -34,6 +35,7 @@ export default function Tools() {
   if (tool === 'pictures') return <PicturesPanel />
   if (tool === 'compare') return <Compare />
   if (tool === 'ocr') return <OcrPanel />
+  if (tool === 'clean') return <CleanScansPanel />
   return null
 }
 

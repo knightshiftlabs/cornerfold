@@ -22,6 +22,7 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `ingestLimits.test.ts` | Adding many files at once: only a few are read together, and pages keep the order the files were given |
 | `store.test.ts` | Editing, undo and redo, selection, freeing memory |
 | `safeZip.test.ts` | Word files built as zip bombs: refused by their stated size, and never given more room than they state when they lie about it |
+| `scanClean.test.ts` | Cleaning scans, on made-up pages: tilt found to a fifth of a degree, paper whitened with colours and headings kept, dark edges cleared, photos left untouched |
 | `markup.test.ts` | Highlights, outlines and freehand lines, and headers and footers: the geometry and what reaches the PDF |
 | `openWith.test.ts` | Files opened from the computer's own file menus |
 | `bombs.test.ts` | Deliberately malicious files: images that claim to be enormous, data that unpacks far beyond what it declares, fake page counts, absurd nesting, loops in form fields |
@@ -74,6 +75,7 @@ that installs with the other packages.
 
 | File | What it checks |
 | --- | --- |
+| `clean-scans.spec.ts` | Clean up scans in the browser: a crooked grey scan comes out straight and white and can be undone; pages with text or a redaction are left alone |
 | `smoke.spec.ts` | The security headers really arrive, and every page of the site loads under them |
 | `files.spec.ts` | Adding files: the picker, every image type, drag and drop, paste, files that can't be used |
 | `edit.spec.ts` | Moving pages with a mouse and with the keyboard alone, rotating, deleting, selecting, undo and redo |
