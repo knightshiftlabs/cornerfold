@@ -10,16 +10,23 @@ This file is the source for the public page at /changes.html, which is generated
 
 ### Added
 - A command palette: press Ctrl-K (⌘K on a Mac) anywhere to search every tool and run it with the keyboard. Before you've added a file it lists the tools and opens the one you pick with the file chooser; with pages open it runs the tool there. There's a "Find a tool" button in the tool rail for the mouse, too.
+- Highlight and draw. Drag across the page to highlight text, outline an area or draw freehand. Each mark can be moved, resized, copied to other pages or removed, and they are in everything you export. Words under a highlight stay readable. It has its own page, cornerfold.org/highlight.
+- Header and footer. Put your own text at the top and bottom of every page: left, centre and right, with the page number, the date or the file name filled in for you. It has its own page, cornerfold.org/header-footer.
+- "Open with Cornerfold". Once installed as an app in Chrome or Edge on a computer, Cornerfold is offered when you open PDFs, Word files and pictures from your folders. The file goes straight from your disk to the app.
+- A redaction box can be drawn by dragging across what it should cover. A single click still places one of the usual size.
 
 ### Changed
 - Cornerfold now matches your device's light or dark setting out of the box, and switches with it live. The theme option for this is renamed from "Auto" to "Match device". If you've already picked a theme, it's kept; this only changes what a new visitor, or anyone who never chose one, starts with.
 - Updated fonts (Funnel Sans, Hubot Sans, Caveat 5.3.1), the Word reader (mammoth 1.13.1), the Word writer (docx 9.17.0), fflate 0.8.4 and the build tool (Vite 8.4.4). The XML reader stays on 0.8: version 0.9 refuses some real Word files.
 
 ### Fixed
+- Dialogs are solid instead of frosted glass, so the pages behind no longer show through their words, and their button bar no longer stands out as a strip of another colour.
 - On tablets and small laptops (about 640 to 1,023 pixels wide), the top bar no longer runs off the right edge and hides Export. At those widths Compress and Split are in the Tools menu, and Add files and the privacy badge show just their icons. With pages selected, the selection count drops the word "selected" until there is room for it.
 
 ### Security
-- The name Cornerfold gives an export (a download, or the entries inside a zip of pictures or pages) is now cleaned of anything that could escape a folder or break an archive — path separators, "..", control characters — taken from the opened file's name at the point it is read. In practice a browser hands over only a plain name, so this is defence in depth, not a known hole.
+- A Word file that would unpack to far more than is safe (a "zip bomb") is now refused with a message. Before, a small file made this way could use up the memory of the tab that opened it. PDFs already had this protection.
+- Word files are now fuzzed like PDFs, with thousands of randomly broken files, and new browser tests open files made to attack the page: scripts in names, form fields and Word text.
+- The name Cornerfold gives an export (a download, or the entries inside a zip of pictures or pages) is now cleaned of anything that could escape a folder or break an archive (path separators, "..", control characters), taken from the opened file's name at the point it is read. In practice a browser hands over only a plain name, so this is defence in depth, not a known hole.
 
 ## [1.30.0] - 2026-12-22
 

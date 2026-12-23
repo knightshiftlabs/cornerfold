@@ -88,6 +88,15 @@ export const TOOL_PAGES: ToolPage[] = [
     hint: 'Choose a file, then draw or type your signature.',
   },
   {
+    path: '/highlight',
+    name: 'Highlight and draw',
+    blurb: 'Mark up a PDF: highlight text, draw on it, outline what matters.',
+    group: 'Edit and sign',
+    heading: 'Highlight and mark up a PDF without uploading it.',
+    title: 'Highlight and draw on a PDF on your device',
+    hint: 'Choose a file, then pick Highlight, Draw or Outline and drag across the page.',
+  },
+  {
     path: '/redact',
     name: 'Redact',
     blurb: 'Black out text and areas for good, not just cover them.',
@@ -104,6 +113,15 @@ export const TOOL_PAGES: ToolPage[] = [
     heading: 'Add page numbers to a PDF on your device.',
     title: 'Add page numbers to a PDF on your device',
     hint: 'Choose a file, then pick where the numbers go.',
+  },
+  {
+    path: '/header-footer',
+    name: 'Header and footer',
+    blurb: 'Your own text at the top and bottom, with the date or file name.',
+    group: 'Edit and sign',
+    heading: 'Add a header and footer to a PDF on your device.',
+    title: 'Add a header and footer to a PDF on your device',
+    hint: 'Choose a file, then type what goes along the top and bottom.',
   },
   {
     path: '/watermark',

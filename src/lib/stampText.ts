@@ -28,7 +28,29 @@ export interface WatermarkOptions {
   angle: 0 | 45
   opacity: number
 }
+/** Text along the top and bottom of every page. {page} and {pages} are filled in on each page as it is drawn. */
+export interface BandOptions {
+  header: Band
+  footer: Band
+  size: number
+  /** Leave the first page, such as a cover, without them. */
+  skipFirst: boolean
+}
+export type Slot = 'left' | 'center' | 'right'
+export type Band = Record<Slot, string>
+export const SLOTS: Slot[] = ['left', 'center', 'right']
+/** The longest text one place can hold. Longer text than fits is made smaller, and this keeps it readable. */
+export const MAX_BAND = 100
+
+/** What the panel can fill in before the export, the same on every page: today's date and the file's name. */
+export const fillBand = (band: Band, known: { date: string; file: string }): Band =>
+  Object.fromEntries(SLOTS.map((s) => [s, band[s].trim().replace(/\{(date|file)\}/gi, (_, k: string) => known[k.toLowerCase() as 'date' | 'file'])])) as Band
+/** And what only the page knows. */
+export const bandText = (text: string, page: number, pages: number) => text.replace(/\{(pages?)\}/gi, (_, k: string) => String(k.toLowerCase() === 'page' ? page : pages))
+export const bandsEmpty = (o: Pick<BandOptions, 'header' | 'footer'>) => ![o.header, o.footer].some((b) => SLOTS.some((s) => b[s].trim()))
+
 export interface Stamps {
+  bands?: BandOptions
   numbers?: NumberOptions
   watermark?: WatermarkOptions
   /** Trim margins, or fit each page to a paper size (see layout.ts). Done before anything is drawn. */

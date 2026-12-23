@@ -118,6 +118,21 @@ export default defineConfig({
         theme_color: '#101826',
         background_color: '#101826',
         display: 'standalone',
+        // "Open with Cornerfold" in the computer's own file menus, once installed. The file goes from the disk straight to
+        // the app, like one dropped on it (src/lib/openWith.ts). There is deliberately no share target: a phone's share
+        // menu sends the file as a web request, which would reach the server if the offline copy were ever missing.
+        file_handlers: [
+          {
+            action: '/',
+            accept: {
+              'application/pdf': ['.pdf'],
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
+              'image/jpeg': ['.jpg', '.jpeg'],
+              'image/png': ['.png'],
+            },
+          },
+        ],
+        launch_handler: { client_mode: ['navigate-new', 'auto'] },
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },

@@ -1,13 +1,14 @@
 // The command palette: Ctrl-K from anywhere, type a few letters, Enter runs the tool. Before any file is added it
 // opens the tool with the file chooser; with pages open it runs the tool there.
 import { test, expect } from './fixtures'
+import { TOOL_PAGES } from '../../src/lib/toolPages'
 
 test('Ctrl-K on the start page lists the tools, and choosing one asks for files for it', async ({ page, app }) => {
   await app.open()
   await page.keyboard.press('ControlOrMeta+k')
   const box = page.getByRole('dialog', { name: 'Find a tool' })
   await expect(box).toBeVisible()
-  await expect(box.getByRole('option')).toHaveCount(22) // the 21 tools plus Appearance
+  await expect(box.getByRole('option')).toHaveCount(TOOL_PAGES.length + 1) // every tool, and Appearance
   await page.keyboard.type('page numb')
   await expect(box.getByRole('option')).toHaveCount(1)
   await expect(box.getByRole('option').first()).toContainText('Add page numbers')
@@ -48,14 +49,12 @@ test('the arrow keys move the choice and skip what can’t run; Escape and a cli
   await expect(box).toBeHidden()
 })
 
-test('Export is offered but can’t be chosen while a job is running', async ({ page, app }) => {
+test('Export runs from the palette', async ({ page, app }) => {
   await app.open()
   await app.add('report.pdf')
   await app.thumbnails(4)
   await page.keyboard.press('ControlOrMeta+k')
-  const box = page.getByRole('dialog', { name: 'Find a tool' })
-  await box.getByRole('combobox').fill('export')
-  const exportOption = box.getByRole('option', { name: /Export/ })
-  await expect(exportOption).toBeVisible()
-  await expect(exportOption).toHaveAttribute('aria-disabled', 'false')
+  await page.getByRole('combobox').fill('save result')
+  const out = await app.download(() => page.keyboard.press('Enter'))
+  expect(out.name).toBe('report-edited.pdf')
 })

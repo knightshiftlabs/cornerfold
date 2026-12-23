@@ -1,3 +1,4 @@
+import { ZipTooLargeError } from './safeZip'
 import type { UnlockResult } from './unlock'
 import { useStore, type Page, type Source } from './store'
 import { EngineError, openPdf } from './pdf'
@@ -139,7 +140,8 @@ async function readFile(f: File, wordNotes: string[] = []): Promise<{ source: So
     let read
     try {
       read = await readWord(new Uint8Array(await f.arrayBuffer()))
-    } catch {
+    } catch (e) {
+      if (e instanceof ZipTooLargeError) throw e
       throw new BadWordError()
     }
     const converted = await layoutInWorker(read.blocks, read.setup)
@@ -229,6 +231,7 @@ export function describeFileProblem(f: File, e: unknown) {
 function describe(f: File, e: unknown) {
   if (e instanceof EmptyError) return `${f.name} is empty.`
   if (e instanceof OldWordError) return `${f.name} is in Word’s older .doc format, which Cornerfold can’t read. Open it in Word and save it as .docx, then add it again.`
+  if (e instanceof ZipTooLargeError) return `${f.name} unpacks to far more than a Word file should, more than is safe to open here, so it was not opened.`
   if (e instanceof BadWordError) return `Couldn’t read ${f.name} as a Word document. It may be damaged, or saved by a program that writes .docx differently.`
   if (e instanceof ImageTooLargeError) return `${f.name} is ${Math.round(e.pixels / 1e6)} megapixels, more than Cornerfold can open safely here (the limit is ${Math.round(e.limit / 1e6)}). Make it smaller first and add it again.`
   if (e instanceof UnsupportedProtectionError) return `${f.name} uses a kind of protection Cornerfold can’t open, such as one that needs a certificate.`

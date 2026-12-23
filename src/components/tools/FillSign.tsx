@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Check, ChevronLeft, ChevronRight, Copy, LoaderCircle, Minus, PenLine, Plus, CalendarDays, EyeOff, Search, Trash2, Type, X } from '../icons'
-import { clamp01, type Mark, type MarkImage } from '../../lib/marks'
+import { Check, ChevronLeft, ChevronRight, Copy, Highlighter, LoaderCircle, Minus, PenLine, Plus, CalendarDays, EyeOff, Search, Signature, Square, Trash2, Type, X } from '../icons'
+import { HIGHLIGHT, PEN_RED, PEN_WIDTH, areaBetween, clamp01, cssColor, penStroke, type Mark, type MarkImage } from '../../lib/marks'
 import { placeImage } from '../../lib/paper'
 import { pageFields, pdfPageSize, renderLarge, type FormField } from '../../lib/pdf'
 import { newId, useStore, type Page } from '../../lib/store'
@@ -17,7 +17,11 @@ import { plain } from '../../lib/bytes'
 type NewMark = Mark extends infer M ? (M extends Mark ? Omit<M, 'id' | 'x' | 'y'> & { x?: number; y?: number } : never) : never
 
 const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-const label = (m: Mark) => (m.kind === 'text' ? `Text: ${m.text || 'empty'}` : m.kind === 'image' ? 'Signature' : m.kind === 'redact' ? 'Redaction' : m.kind === 'tick' ? 'Tick' : 'Cross')
+const label = (m: Mark) => (m.kind === 'text' ? `Text: ${m.text || 'empty'}` : m.kind === 'image' ? 'Signature' : m.kind === 'redact' ? 'Redaction' : m.kind === 'highlight' ? 'Highlight' : m.kind === 'outline' ? 'Outline' : m.kind === 'pen' ? 'Drawing' : m.kind === 'tick' ? 'Tick' : 'Cross')
+
+/** Marks that cover an area, and can be drawn by dragging from one corner to the other. */
+type AreaKind = 'redact' | 'highlight' | 'outline'
+const isArea = (kind: Mark['kind']): kind is AreaKind => kind === 'redact' || kind === 'highlight' || kind === 'outline'
 
 /** The page as it will be exported, before any turn added in Cornerfold: its picture and its size in points. */
 function usePageView(page: Page | undefined) {
@@ -134,17 +138,47 @@ export default function FillSign() {
     if (!armed || !stage.current) return
     e.stopPropagation()
     const r = stage.current.getBoundingClientRect()
+    if (armed.kind === 'pen' || isArea(armed.kind)) {
+      // Drawn by dragging: it is added when the pointer lets go (endSketch).
+      stage.current.setPointerCapture(e.pointerId)
+      return setSketch([[(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]])
+    }
     let x = (e.clientX - r.left) / r.width
     let y = (e.clientY - r.top) / r.height
     if (armed.kind === 'tick' || armed.kind === 'cross') {
       x -= (armed.size * pt) / 2 / r.width
       y -= (armed.size * pt) / 2 / r.height
     } else if (armed.kind === 'text') y -= (armed.size * pt * 0.6) / r.height
-    else if (armed.kind === 'redact') {
-      x = Math.min(1 - armed.w, Math.max(0, x - armed.w / 2))
-      y = Math.min(1 - armed.h, Math.max(0, y - armed.h / 2))
-    }
     add({ ...armed, x: clamp01(x), y: clamp01(y) } as NewMark)
+    setArmed(null)
+  }
+
+  /** What is being drawn right now: the points the pointer has passed through, as fractions of the page. */
+  const [sketch, setSketch] = useState<[number, number][] | null>(null)
+  const moveSketch = (e: ReactPointerEvent) => {
+    if (!sketch || !stage.current) return
+    const r = stage.current.getBoundingClientRect()
+    const p: [number, number] = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]
+    if (armed?.kind !== 'pen') return setSketch([sketch[0], p])
+    // Points closer than a pixel or two add nothing to see, and long lines would grow without end.
+    const last = sketch[sketch.length - 1]
+    if (Math.hypot((p[0] - last[0]) * r.width, (p[1] - last[1]) * r.height) >= 1.5) setSketch([...sketch, p])
+  }
+  const endSketch = () => {
+    if (!sketch || !armed) return
+    setSketch(null)
+    if (armed.kind === 'pen') {
+      // The pen stays in hand for the next line; Escape or the button puts it down.
+      return save([...marks, { id: newId(), kind: 'pen', ...penStroke(sketch) }])
+    }
+    if (!isArea(armed.kind)) return
+    const a = armed as { kind: AreaKind; w: number; h: number }
+    const drawn = areaBetween(sketch[0], sketch[sketch.length - 1])
+    // A click with no drag puts one of the usual size there, with its middle where the click was.
+    const clicked = drawn.w * box[0] < 5 && drawn.h * box[1] < 5
+    const [cx, cy] = sketch[0]
+    const where = clicked ? { w: a.w, h: a.h, x: Math.min(1 - a.w, Math.max(0, cx - a.w / 2)), y: Math.min(1 - a.h, Math.max(0, cy - a.h / 2)) } : { ...drawn, w: Math.max(0.005, drawn.w), h: Math.max(0.005, drawn.h) }
+    add({ kind: a.kind, ...where } as NewMark)
     setArmed(null)
   }
 
@@ -181,8 +215,10 @@ export default function FillSign() {
     const dx = (e.clientX - d.x) / box[0]
     const dy = (e.clientY - d.y) / box[1]
     const m = d.start
-    if (d.mode === 'move') setDraft({ ...m, x: m.kind === 'redact' ? Math.min(1 - m.w, Math.max(0, m.x + dx)) : clamp01(m.x + dx), y: m.kind === 'redact' ? Math.min(1 - m.h, Math.max(0, m.y + dy)) : clamp01(m.y + dy) } as Mark)
-    else if (m.kind === 'redact') setDraft({ ...m, w: Math.max(0.01, Math.min(1 - m.x, m.w + dx)), h: Math.max(0.01, Math.min(1 - m.y, m.h + dy)) })
+    if (d.mode === 'move') {
+      const [w, h] = isArea(m.kind) || m.kind === 'pen' ? [(m as { w: number }).w, (m as { h: number }).h] : [0, 0]
+      setDraft({ ...m, x: Math.min(1 - w, Math.max(0, m.x + dx)), y: Math.min(1 - h, Math.max(0, m.y + dy)) } as Mark)
+    } else if (m.kind === 'redact' || m.kind === 'highlight' || m.kind === 'outline' || m.kind === 'pen') setDraft({ ...m, w: Math.max(0.01, Math.min(1 - m.x, m.w + dx)), h: Math.max(0.01, Math.min(1 - m.y, m.h + dy)) })
     else if (m.kind === 'image') {
       const w = Math.max(0.04, Math.min(1 - m.x, m.w + dx))
       setDraft({ ...m, w, h: m.h * (w / m.w) })
@@ -219,7 +255,7 @@ export default function FillSign() {
     if (m.kind === 'image') {
       const w = Math.max(0.04, Math.min(1, m.w * (dir > 0 ? 1.1 : 1 / 1.1)))
       update(m.id, { w, h: m.h * (w / m.w) })
-    } else if (m.kind === 'redact') {
+    } else if (m.kind === 'redact' || m.kind === 'highlight' || m.kind === 'outline' || m.kind === 'pen') {
       const k = dir > 0 ? 1.1 : 1 / 1.1
       update(m.id, { w: Math.max(0.01, Math.min(1 - m.x, m.w * k)), h: Math.max(0.01, Math.min(1 - m.y, m.h * k)) })
     } else update(m.id, { size: Math.max(6, Math.min(120, Math.round(m.size * (dir > 0 ? 1.15 : 1 / 1.15)))) })
@@ -232,7 +268,10 @@ export default function FillSign() {
       if (making || finding || repeating) return
       if (e.key === 'Escape') {
         e.preventDefault()
-        if (armed) setArmed(null)
+        if (armed) {
+          setArmed(null)
+          setSketch(null)
+        }
         else if (editing) setEditing(null)
         else if (selected) setSelected(null)
         else close()
@@ -272,8 +311,27 @@ export default function FillSign() {
           <Type />
           Text
         </Button>
-        <Button className="border border-line" onClick={() => setMaking(true)}>
+        <Button className="border border-line" aria-pressed={armed?.kind === 'highlight'} onClick={offer({ kind: 'highlight', w: 0.3, h: 0.022 })}>
+          <Highlighter />
+          Highlight
+        </Button>
+        <Button
+          className="border border-line"
+          aria-pressed={armed?.kind === 'pen'}
+          onClick={() => {
+            setSelected(null)
+            setArmed(armed?.kind === 'pen' ? null : { kind: 'pen', w: 0, h: 0, points: [] })
+          }}
+        >
           <PenLine />
+          Draw
+        </Button>
+        <Button className="border border-line" aria-pressed={armed?.kind === 'outline'} onClick={offer({ kind: 'outline', w: 0.3, h: 0.06 })}>
+          <Square />
+          Outline
+        </Button>
+        <Button className="border border-line" onClick={() => setMaking(true)}>
+          <Signature />
           Signature
         </Button>
         {Object.values(markImages).slice(-2).map((img, i) => (
@@ -325,7 +383,7 @@ export default function FillSign() {
               Drawing the page…
             </div>
           ) : (
-            <div ref={stage} className={`relative bg-white shadow-[0_12px_40px_-12px_rgb(16_24_40/0.45)] ${armed ? 'cursor-crosshair' : ''}`} style={{ width: box[0], height: box[1] }} onPointerDown={place} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
+            <div ref={stage} className={`relative bg-white shadow-[0_12px_40px_-12px_rgb(16_24_40/0.45)] ${armed ? 'cursor-crosshair touch-none' : ''}`} style={{ width: box[0], height: box[1] }} onPointerDown={place} onPointerMove={sketch ? moveSketch : moveDrag} onPointerUp={sketch ? endSketch : endDrag} onPointerCancel={sketch ? () => setSketch(null) : endDrag}>
               {view.photo ? (
                 <img src={view.url} alt={`Page ${at + 1}`} draggable={false} className="absolute" style={{ left: `${view.photo.x * 100}%`, top: `${view.photo.y * 100}%`, width: `${view.photo.w * 100}%`, height: `${view.photo.h * 100}%` }} />
               ) : (
@@ -359,6 +417,7 @@ export default function FillSign() {
                   }}
                 />
               ))}
+              {sketch && armed && <Sketch kind={armed.kind} path={sketch} box={box} pt={pt} />}
             </div>
           )}
         </div>
@@ -367,7 +426,7 @@ export default function FillSign() {
       <div className="shrink-0 border-t border-line bg-desk px-3 py-2 text-xs text-muted sm:px-6">
         {armed ? (
           <p role="status" className="font-medium text-fg">
-            Click on the page where it should go. Press Escape to cancel.
+            {armed.kind === 'pen' ? 'Draw on the page. Press Escape, or Draw again, when you’re done.' : isArea(armed.kind) ? 'Drag across the area, or click where it should go. Press Escape to cancel.' : 'Click on the page where it should go. Press Escape to cancel.'}
           </p>
         ) : notice ? (
           <p role="status" className="font-medium text-fg">
@@ -428,6 +487,20 @@ export default function FillSign() {
     </div>
   )
 }
+
+/** What is being drawn, before the pointer lets go. */
+function Sketch({ kind, path, box, pt }: { kind: Mark['kind']; path: [number, number][]; box: [number, number]; pt: number }) {
+  if (kind === 'pen')
+    return (
+      <svg viewBox={`0 0 ${box[0]} ${box[1]}`} className="pointer-events-none absolute inset-0 z-20 size-full" aria-hidden="true">
+        <polyline points={path.map(([x, y]) => `${x * box[0]},${y * box[1]}`).join(' ')} fill="none" stroke={cssColor(PEN_RED)} strokeWidth={PEN_WIDTH * pt} strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    )
+  const a = areaBetween(path[0], path[path.length - 1])
+  return <div aria-hidden="true" className={`pointer-events-none absolute z-20 ${areaClass(kind)}`} style={{ left: `${a.x * 100}%`, top: `${a.y * 100}%`, width: `${a.w * 100}%`, height: `${a.h * 100}%`, ...areaStyle(kind, pt) }} />
+}
+const areaClass = (kind: Mark['kind']) => (kind === 'redact' ? 'bg-black/85' : kind === 'highlight' ? 'mix-blend-multiply' : '')
+const areaStyle = (kind: Mark['kind'], pt: number) => (kind === 'highlight' ? { background: cssColor(HIGHLIGHT) } : kind === 'outline' ? { boxShadow: `0 0 0 ${(PEN_WIDTH * pt) / 2}px ${cssColor(PEN_RED)}, inset 0 0 0 ${(PEN_WIDTH * pt) / 2}px ${cssColor(PEN_RED)}` } : {})
 
 function FieldInput({ field: f, sourceId, heightPx, onProblem }: { field: FormField; sourceId: string; heightPx: number; onProblem: (p: string | null) => void }) {
   const stored = useStore((s) => s.fieldValues[sourceId]?.[f.name])
@@ -540,9 +613,18 @@ function MarkView(props: {
         {selected && <span aria-hidden="true" onPointerDown={(e) => props.onPointerDown(e, 'resize')} className="absolute -bottom-2 -right-2 size-4 cursor-nwse-resize rounded-full border-2 border-white bg-ink" />}
       </div>
     )
-  if (m.kind === 'redact')
+  if (m.kind === 'pen')
     return (
-      <div {...common} className={`absolute cursor-move bg-black/85 ${ring}`} style={{ ...pos, width: `${m.w * 100}%`, height: `${m.h * 100}%` }}>
+      <div {...common} className={`absolute cursor-move ${ring}`} style={{ ...pos, width: `${m.w * 100}%`, height: `${m.h * 100}%` }}>
+        <svg viewBox={`0 0 ${m.w * props.box[0]} ${m.h * props.box[1]}`} className="pointer-events-none size-full overflow-visible" aria-hidden="true">
+          <polyline points={(m.points.length > 1 ? m.points : [...m.points, ...m.points]).map(([x, y]) => `${x * m.w * props.box[0]},${y * m.h * props.box[1]}`).join(' ')} fill="none" stroke={cssColor(PEN_RED)} strokeWidth={PEN_WIDTH * pt} strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        {selected && <span aria-hidden="true" onPointerDown={(e) => props.onPointerDown(e, 'resize')} className="absolute -bottom-2 -right-2 size-4 cursor-nwse-resize rounded-full border-2 border-white bg-ink" />}
+      </div>
+    )
+  if (m.kind === 'redact' || m.kind === 'highlight' || m.kind === 'outline')
+    return (
+      <div {...common} className={`absolute cursor-move ${areaClass(m.kind)} ${ring}`} style={{ ...pos, width: `${m.w * 100}%`, height: `${m.h * 100}%`, ...areaStyle(m.kind, pt) }}>
         {selected && <span aria-hidden="true" onPointerDown={(e) => props.onPointerDown(e, 'resize')} className="absolute -bottom-2 -right-2 size-4 cursor-nwse-resize rounded-full border-2 border-white bg-ink" />}
       </div>
     )

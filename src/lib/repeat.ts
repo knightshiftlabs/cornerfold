@@ -34,6 +34,8 @@ export function sameMark(a: Mark, b: Mark): boolean {
   if ((a.kind === 'redact' && b.kind === 'redact') || (a.kind === 'image' && b.kind === 'image'))
     return near(a.w, b.w, SAME_PLACE) && near(a.h, b.h, SAME_PLACE) && (a.kind !== 'image' || a.imageId === (b as typeof a).imageId)
   if (a.kind === 'text' && b.kind === 'text') return a.size === b.size && a.text === b.text
+  if (a.kind === 'pen' && b.kind === 'pen') return near(a.w, b.w, SAME_PLACE) && near(a.h, b.h, SAME_PLACE) && a.points.length === b.points.length
+  if (a.kind === 'highlight' || a.kind === 'outline') return near(a.w, (b as typeof a).w, SAME_PLACE) && near(a.h, (b as typeof a).h, SAME_PLACE)
   return (a as { size: number }).size === (b as { size: number }).size
 }
 

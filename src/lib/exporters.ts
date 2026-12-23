@@ -159,12 +159,12 @@ export async function exportProtected(options: ProtectOptions) {
   }
 }
 
-/** Exports (the selection, or all) with page numbers or a watermark drawn on, or trimmed or resized. The pages here are not changed. */
+/** Exports (the selection, or all) with page numbers, a watermark, or a header and footer drawn on, or trimmed or resized. The pages here are not changed. */
 export async function exportStamped(stamps: Stamps) {
   const st = useStore.getState()
   const list = targets()
   if (st.busy || !list.length) return
-  const what = stamps.layout ? (stamps.layout.kind === 'trim' ? 'trimmed' : 'resized') : stamps.watermark ? 'watermarked' : 'numbered'
+  const what = stamps.layout ? (stamps.layout.kind === 'trim' ? 'trimmed' : 'resized') : stamps.watermark ? 'watermarked' : stamps.bands ? 'header-footer' : 'numbered'
   const name = `${baseName(list)}-${what}.pdf`
   st.setBusy('Exporting')
   try {
