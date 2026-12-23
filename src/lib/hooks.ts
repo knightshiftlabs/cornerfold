@@ -3,10 +3,18 @@ import { useStore } from './store'
 import { ingestFiles } from './ingest'
 import { deleteSelected, exportPdf, pickFiles, rotateTargets } from './actions'
 import { promptOpen } from './passwords'
+import { isPaletteKey, useCommand } from './command'
+import { usePrefs } from './prefs'
 
 export function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // The command palette opens from anywhere, even from a text box; but not over another dialog, which keeps focus.
+      if (isPaletteKey(e)) {
+        const s = useStore.getState()
+        if (s.tool || s.compressOpen || promptOpen() || usePrefs.getState().open) return
+        return e.preventDefault(), useCommand.getState().toggle()
+      }
       const el = e.target
       if (el instanceof Element && el.closest('input, textarea, [contenteditable="true"]')) return
       const st = useStore.getState()

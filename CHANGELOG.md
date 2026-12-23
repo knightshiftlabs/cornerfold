@@ -8,17 +8,18 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
-### Security
-- The name Cornerfold gives an export (a download, or the entries inside a zip of pictures or pages) is now cleaned of anything that could escape a folder or break an archive — path separators, "..", control characters — taken from the opened file's name at the point it is read. In practice a browser hands over only a plain name, so this is defence in depth, not a known hole.
+### Added
+- A command palette: press Ctrl-K (⌘K on a Mac) anywhere to search every tool and run it with the keyboard. Before you've added a file it lists the tools and opens the one you pick with the file chooser; with pages open it runs the tool there. There's a "Find a tool" button in the tool rail for the mouse, too.
 
 ### Changed
 - Cornerfold now matches your device's light or dark setting out of the box, and switches with it live. The theme option for this is renamed from "Auto" to "Match device". If you've already picked a theme, it's kept; this only changes what a new visitor, or anyone who never chose one, starts with.
-
-### Changed
 - Updated fonts (Funnel Sans, Hubot Sans, Caveat 5.3.1), the Word reader (mammoth 1.13.1), the Word writer (docx 9.17.0), fflate 0.8.4 and the build tool (Vite 8.4.4). The XML reader stays on 0.8: version 0.9 refuses some real Word files.
 
 ### Fixed
 - On tablets and small laptops (about 640 to 1,023 pixels wide), the top bar no longer runs off the right edge and hides Export. At those widths Compress and Split are in the Tools menu, and Add files and the privacy badge show just their icons. With pages selected, the selection count drops the word "selected" until there is room for it.
+
+### Security
+- The name Cornerfold gives an export (a download, or the entries inside a zip of pictures or pages) is now cleaned of anything that could escape a folder or break an archive — path separators, "..", control characters — taken from the opened file's name at the point it is read. In practice a browser hands over only a plain name, so this is defence in depth, not a known hole.
 
 ## [1.30.0] - 2026-12-22
 

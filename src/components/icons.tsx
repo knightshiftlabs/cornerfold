@@ -51,6 +51,7 @@ export const Plus = icon('Plus', <path d="M12 5v14 M5 12h14" />)
 export const Minus = icon('Minus', <path d="M5 12h14" />)
 export const ChevronLeft = icon('ChevronLeft', <path d="M15 5l-7 7 7 7" />)
 export const ChevronRight = icon('ChevronRight', <path d="M9 5l7 7-7 7" />)
+export const CornerDownLeft = icon('CornerDownLeft', <path d="M20 5v6a3 3 0 0 1-3 3H5 M9 10l-4 4 4 4" />)
 
 // Documents
 export const FileText = icon('FileText', <>{SHEET}<path d="M8.5 12h7 M8.5 15.5h7 M8.5 8.5h3" /></>)

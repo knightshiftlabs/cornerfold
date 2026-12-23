@@ -11,6 +11,7 @@ import { CompressDialog } from './components/CompressDialog'
 import { PasswordDialog } from './components/PasswordDialog'
 import { DropOverlay, Dock } from './components/Overlays'
 import { ToolRail } from './components/ToolRail'
+import { CommandPalette } from './components/CommandPalette'
 import { usePrefs } from './lib/prefs'
 import { openPendingRoute } from './lib/routes'
 
@@ -37,6 +38,7 @@ export default function App() {
       {hasPages && <ToolRail />}
       <main className={`overflow-x-clip ${hasPages ? (rail ? 'lg:pl-[16.5rem]' : 'lg:pl-[5.25rem]') : ''}`}>{hasPages ? <PageGrid /> : <EmptyState />}</main>
       {hasPages && <Dock />}
+      <CommandPalette />
       {dragging && <DropOverlay />}
       <CompressDialog />
       <PasswordDialog />

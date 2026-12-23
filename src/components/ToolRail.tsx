@@ -1,6 +1,7 @@
 // On wider screens, every tool stays in view beside the pages, instead of behind a menu. It folds down to its icons
 // for more room, and remembers that choice.
-import { ChevronLeft, ChevronRight } from './icons'
+import { ChevronLeft, ChevronRight, Search } from './icons'
+import { useCommand } from '../lib/command'
 import { usePrefs } from '../lib/prefs'
 import { tileStyle } from './ToolList'
 import { useToolGroups } from './toolGroups'
@@ -28,6 +29,21 @@ export function ToolRail() {
           {open ? <ChevronLeft className="size-[18px]" /> : <ChevronRight className="size-[18px]" />}
         </button>
       </div>
+      <button
+        type="button"
+        onClick={() => useCommand.getState().show()}
+        aria-label="Find a tool"
+        title="Find a tool (Ctrl K)"
+        className={`mx-2 mt-1 flex items-center rounded-[min(var(--r-ctl),12px)] py-2 text-muted outline-none hover:bg-ink hover:text-on-ink focus-visible:bg-ink focus-visible:text-on-ink ${open ? 'mx-2 gap-2 px-2.5' : 'mx-auto justify-center px-0'}`}
+      >
+        <Search className="size-[18px] shrink-0" aria-hidden="true" />
+        {open && (
+          <>
+            <span className="flex-1 text-left text-sm">Find a tool</span>
+            <kbd className="rounded border border-line px-1.5 py-0.5 text-[0.7rem] font-semibold">⌘K</kbd>
+          </>
+        )}
+      </button>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2">
         {groups.map((group) => (
           <div key={group.name} role="group" aria-label={group.name} className="pt-2">
