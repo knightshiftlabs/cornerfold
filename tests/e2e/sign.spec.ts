@@ -7,6 +7,22 @@ import type { Page } from '@playwright/test'
 const editor = (page: Page) => page.getByRole('dialog', { name: 'Fill and sign' })
 const stage = (page: Page) => editor(page).getByRole('img', { name: 'Page 1' }).locator('..')
 
+/** Everything the browser is holding for the site, beyond the app's own files. */
+async function everythingStored(page: Page) {
+  return page.evaluate(async () => {
+    const found: string[] = []
+    if (localStorage.length) found.push(`localStorage: ${localStorage.length} items`)
+    if (sessionStorage.length) found.push(`sessionStorage: ${sessionStorage.length} items`)
+    if (document.cookie) found.push('cookies')
+    const dbs = (await indexedDB.databases?.()) ?? []
+    if (dbs.length) found.push(`IndexedDB: ${dbs.map((d) => d.name).join(', ')}`)
+    // The offline cache holds only the app's own files, never anything made in the app.
+    for (const name of await caches.keys())
+      for (const req of await (await caches.open(name)).keys()) if (!new URL(req.url).pathname.match(/^\/(assets\/|fonts\/|pdfjs\/|ocr\/|tool\/[\w-]+\.html$|[\w.-]+\.(js|css|html|svg|png|webmanifest|txt)$|$)/)) found.push(`cache: ${req.url}`)
+    return found
+  })
+}
+
 async function openOn(app: import('./fixtures').App, file: string) {
   await app.open()
   await app.add(file)
@@ -161,17 +177,32 @@ test('a signature is kept nowhere the browser stores things, and is gone when th
   await drawSignature(page)
   await done(page)
   await app.exportPdf()
-  const stored = await page.evaluate(async () => {
-    const found: string[] = []
-    if (localStorage.length) found.push(`localStorage: ${localStorage.length} items`)
-    if (sessionStorage.length) found.push(`sessionStorage: ${sessionStorage.length} items`)
-    if (document.cookie) found.push('cookies')
-    const dbs = (await indexedDB.databases?.()) ?? []
-    if (dbs.length) found.push(`IndexedDB: ${dbs.map((d) => d.name).join(', ')}`)
-    // The offline cache holds only the app's own files, never anything made in the app.
-    for (const name of await caches.keys())
-      for (const req of await (await caches.open(name)).keys()) if (!new URL(req.url).pathname.match(/^\/(assets\/|fonts\/|pdfjs\/|ocr\/|tool\/[\w-]+\.html$|[\w.-]+\.(js|css|html|svg|png|webmanifest|txt)$|$)/)) found.push(`cache: ${req.url}`)
-    return found
-  })
-  expect(stored).toEqual([])
+  expect(await everythingStored(page)).toEqual([])
+})
+
+test('a signature can be kept as the person’s own file and used another day, with nothing stored by the site', async ({ page, app }) => {
+  test.setTimeout(120_000)
+  await openOn(app, 'form.pdf')
+  await editor(page).getByRole('button', { name: 'Signature', exact: true }).click()
+  const maker = page.getByRole('dialog', { name: 'Your signature' })
+  await expect(maker.getByRole('button', { name: 'Save as a file' })).toBeDisabled() // nothing made yet
+  await maker.getByRole('radio', { name: 'Type' }).click()
+  await maker.getByLabel('Your name').fill('Asha Rao')
+  const file = await app.download(() => maker.getByRole('button', { name: 'Save as a file' }).click())
+  expect(file.name).toBe('my-signature.png')
+  // Only the picture: none of the parts of a PNG that hold words, dates or details about the device.
+  expect(Buffer.from(file.bytes).toString('latin1')).not.toMatch(/tEXt|iTXt|zTXt|eXIf|tIME/)
+  await expect(maker).toBeVisible() // still here, to use it now as well
+  expect(await everythingStored(page)).toEqual([])
+
+  // Another day: a new page that knows nothing about it.
+  await openOn(app, 'form.pdf')
+  await expect(editor(page).getByRole('button', { name: /^Add signature/ })).toHaveCount(0)
+  await editor(page).getByRole('button', { name: 'Signature', exact: true }).click()
+  await maker.getByRole('radio', { name: 'Photo or file' }).click()
+  await maker.getByLabel(/signature file you saved/).setInputFiles({ name: file.name, mimeType: 'image/png', buffer: Buffer.from(file.bytes) })
+  await expect(maker.getByAltText('Your signature, with the paper removed')).toBeVisible({ timeout: 20_000 })
+  await maker.getByRole('button', { name: 'Use this signature' }).click()
+  await expect(maker).toBeHidden()
+  expect(await everythingStored(page)).toEqual([])
 })

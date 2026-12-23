@@ -9,6 +9,9 @@ import { signatureFontUrl } from './platform'
 export const SIGNATURE_NOTE =
   'This puts a picture of your signature on the page. It is not a digital signature with a certificate. That is fine for most everyday forms, but some documents need a certified signature instead, such as Aadhaar eSign or a digital signature certificate in India.'
 
+/** The name of the file a signature is saved as, when someone chooses to keep it themselves. */
+export const SIGNATURE_FILE = 'my-signature.png'
+
 /** The smallest box around everything darker than paper, with a little margin. Null when there is no ink. */
 function inkBounds(data: Uint8ClampedArray, w: number, h: number) {
   let [left, top, right, bottom] = [w, h, -1, -1]
@@ -89,6 +92,16 @@ async function photoToInk(file: Blob): Promise<MarkImage | null> {
   }
   const img = ctx.getImageData(0, 0, canvas.width, canvas.height)
   const d = img.data
+  // Already ink on a see-through background, such as a signature saved from here as a file: there is no paper to take
+  // away, and looking for it would take the ink away instead.
+  let clear = 0
+  let seen = 0
+  for (let x = 0; x < canvas.width; x += 4)
+    for (const i of [x * 4, ((canvas.height - 1) * canvas.width + x) * 4]) {
+      seen++
+      if (d[i + 3] < 24) clear++
+    }
+  if (clear > seen / 2) return inkToImage(canvas)
   const light = (i: number) => d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114
   // The paper: the typical brightness along the edges.
   const edge: number[] = []
