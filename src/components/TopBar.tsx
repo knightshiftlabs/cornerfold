@@ -21,13 +21,13 @@ export function TopBar() {
   const summary = `${pages.length} ${pages.length === 1 ? 'page' : 'pages'}${files > 1 ? ` from ${files} files` : ''}`
 
   return (
-    <header className="glass sticky top-3 z-40 mx-2 mt-3 flex h-14 items-center gap-1.5 rounded-[var(--r-bar)] px-2.5 sm:mx-5 sm:gap-3 sm:px-4">
-      {/* On phones, while pages are selected, the logo and badge step aside so the actions fit. */}
-      <a href="/" className={`rounded-lg focus-visible:outline-2 focus-visible:outline-ink ${selected ? 'max-sm:hidden' : ''}`} aria-label="Cornerfold home">
+    <header className="glass sticky top-3 z-40 mx-2 mt-3 flex h-14 items-center gap-1 rounded-[var(--r-bar)] px-2 min-[380px]:gap-1.5 min-[380px]:px-2.5 sm:mx-5 sm:gap-3 sm:px-4">
+      {/* On phones and small tablets, while pages are selected, the logo and badge step aside so the actions fit. */}
+      <a href="/" className={`rounded-lg focus-visible:outline-2 focus-visible:outline-ink ${selected ? 'max-md:hidden' : ''}`} aria-label="Cornerfold home">
         <Wordmark compact={pages.length > 0} />
       </a>
       {pages.length > 0 && (
-        <span className={selected ? 'max-sm:hidden' : 'contents'}>
+        <span className={selected ? 'max-md:hidden' : 'contents'}>
           <PrivacyBadge />
         </span>
       )}
@@ -49,17 +49,17 @@ export function TopBar() {
             <IconButton label="Undo" onClick={undo} disabled={!canUndo} className={selected ? 'max-sm:hidden' : ''}>
               <Undo2 />
             </IconButton>
-            <IconButton label="Redo" onClick={redo} disabled={!canRedo} className="hidden sm:grid">
+            <IconButton label="Redo" onClick={redo} disabled={!canRedo} className="hidden lg:grid">
               <Redo2 />
             </IconButton>
             <span className="mx-2 h-6 w-px bg-line max-sm:hidden" aria-hidden="true" />
 
             {selected > 0 ? (
               <span className="btn-on inline-flex items-center rounded-[var(--r-ctl)] py-0.5 pl-1 pr-0.5">
-                {/* On phones just the number shows, as in a phone's own selection bar; "selected" stays for screen readers. */}
+                {/* Where space is short just the number shows, as in a phone's own selection bar; "selected" stays for screen readers. */}
                 <span className="whitespace-nowrap px-1.5 text-sm font-semibold tabular-nums sm:px-2">
                   {selected}
-                  <span className="max-sm:sr-only"> selected</span>
+                  <span className="max-xl:sr-only"> selected</span>
                 </span>
                 <IconButton label="Rotate selected" onClick={() => rotateTargets(90)}>
                   <RotateCw />
@@ -72,9 +72,9 @@ export function TopBar() {
                 </IconButton>
               </span>
             ) : (
-              <Button onClick={pickFiles} aria-label="Add files" className="max-sm:px-2.5">
+              <Button onClick={pickFiles} aria-label="Add files" className="max-lg:px-2.5">
                 <Plus />
-                <span className="hidden sm:inline">Add files</span>
+                <span className="hidden lg:inline">Add files</span>
               </Button>
             )}
 
@@ -82,18 +82,19 @@ export function TopBar() {
             <IconButton label="Appearance" onClick={() => usePrefs.getState().setOpen(true)} className="max-sm:hidden">
               <SlidersHorizontal />
             </IconButton>
-            <Button onClick={() => useStore.getState().setCompressOpen(true)} disabled={!!busy} aria-label="Compress" className="max-sm:hidden">
+            {/* Below the width of the tool rail, Compress and Split are in the Tools menu: the bar has no room for them. */}
+            <Button onClick={() => useStore.getState().setCompressOpen(true)} disabled={!!busy} aria-label="Compress" className="max-lg:hidden">
               <Shrink />
               <span className="hidden sm:inline">Compress</span>
             </Button>
-            <Button onClick={splitPages} disabled={!!busy || pages.length < 2} aria-label="Split into separate PDFs" className="max-sm:hidden">
+            <Button onClick={splitPages} disabled={!!busy || pages.length < 2} aria-label="Split into separate PDFs" className="max-lg:hidden">
               <Scissors />
               Split
             </Button>
             <Button variant="primary" onClick={exportPdf} disabled={!!busy} className="ml-1">
               <ArrowDownToLine />
               Export
-              {selected ? <span className="max-sm:hidden"> {selected}</span> : null}
+              {selected ? <span className="max-xl:hidden"> {selected}</span> : null}
               <span className="hidden lg:inline">{selected ? '' : ' PDF'}</span>
             </Button>
           </>

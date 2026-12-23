@@ -22,10 +22,13 @@ test('every stored picture comes out once, at its own size, as PNG, keeping its 
   await expect(page.getByRole('button', { name: 'Clear selection' })).toHaveCount(0)
   await app.tool(/Pictures in the pages/)
   await expect(app.dialog()).toContainText('all 5 pages')
-  const out = await app.download(() => app.dialog().getByRole('button', { name: 'Save pictures' }).click())
+  // The notice is up for a few seconds only, so it is watched for from the moment the button is pressed: in slower
+  // browsers (Firefox in CI) it could come and go while the download was still being collected.
+  const [out] = await Promise.all([
+    app.download(() => app.dialog().getByRole('button', { name: 'Save pictures' }).click()),
+    expect(app.notice()).toContainText('Saved 4 pictures', { timeout: 30_000 }),
+  ])
   expect(out.name).toBe('scan-pictures.zip')
-  // The notice is up for a few seconds only, so it is read first, before the slow checks of the file's contents.
-  await expect(app.notice()).toContainText('Saved 4 pictures')
   const files = unzip(out.bytes)
   expect(Object.keys(files).sort()).toEqual(['scan-page-01-picture-1.png', 'scan-page-03-picture-1.png', 'scan-page-04-picture-1.png', 'scan-page-05-picture-1.png'])
   expect(Object.values(files).map((b) => imageSize(b).join('x'))).toEqual(['2400x3400', '2400x3400', '2400x3400', '1400x1000'])
