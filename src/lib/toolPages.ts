@@ -268,6 +268,15 @@ export const TOOL_PAGES: ToolPage[] = [
     hint: 'Choose a file, then pick the pictures to save.',
   },
   {
+    path: '/scan',
+    name: 'Scan with camera',
+    blurb: 'Point your camera at paper: it finds each page, flattens it and makes a PDF.',
+    group: 'Read and compare',
+    heading: 'Scan paper into a PDF on your device.',
+    title: 'Scan documents to PDF on your device',
+    hint: 'Hold the camera over a page and keep still. It takes the picture itself, then waits for the next page.',
+  },
+  {
     path: '/ocr',
     name: 'Read text in scans',
     blurb: 'OCR: makes scanned pages and photos searchable and copyable.',

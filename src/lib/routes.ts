@@ -14,6 +14,8 @@ export { GROUPS, type Group } from './toolPages'
 export interface Route extends ToolPage {
   /** What happens once a file is loaded. */
   open?: () => void
+  /** For a tool that makes its own pages, so it starts with no file: what its button does instead of asking for one. */
+  start?: () => void
 }
 
 const openSign = () => {
@@ -76,7 +78,12 @@ const OPENERS: Record<string, () => void> = {
   '/compare': tool('compare'),
 }
 
-export const ROUTES: Route[] = TOOL_PAGES.map((page) => ({ ...page, open: OPENERS[page.path] }))
+/** Tools that make pages rather than work on them. They start when chosen, and have nothing to open afterwards. */
+const STARTERS: Record<string, () => void> = {
+  '/scan': tool('scan'),
+}
+
+export const ROUTES: Route[] = TOOL_PAGES.map((page) => ({ ...page, open: OPENERS[page.path], start: STARTERS[page.path] }))
 
 export const routeFor = (pathname: string) => ROUTES.find((r) => r.path === pathname.replace(/\/+$/, '')) ?? null
 

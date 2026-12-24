@@ -5,6 +5,7 @@
 import pdfWorkerSource from 'pdfjs-dist/build/pdf.worker.min.mjs?raw'
 import EngineWorker from './worker.ts?worker&inline'
 import ProtectWorker from './protect.worker.ts?worker&inline'
+import ScanWorker from './scan.worker.ts?worker&inline'
 import fontDataUrl from '@fontsource/caveat/files/caveat-latin-400-normal.woff2?inline'
 import { relaxedSimd, simd } from 'wasm-feature-detect'
 
@@ -64,6 +65,7 @@ class PageData {
 export const PDFJS_DATA = { BinaryDataFactory: PageData, useWorkerFetch: false, cMapPacked: true } as unknown as Record<string, unknown>
 
 export const engineWorker = () => new EngineWorker()
+export const scanWorker = () => new ScanWorker()
 export const protectWorker = () => new ProtectWorker()
 
 export const signatureFontUrl = async () => fontDataUrl

@@ -240,6 +240,10 @@ export default async function globalSetup() {
   write('archival.pdf', readFileSync('tests/fixtures/tagged.pdf'))
   write('page-photo.jpg', await pagePhoto())
   write('white-photo.jpg', await pagePhoto(false))
+  write('page-photo-2.jpg', await pagePhoto(true, ['TAX INVOICE 4452', 'Payable within thirty days of the last delivery']))
+  write('table-photo.jpg', await pagePhoto(true, null))
+  write('card-front.jpg', await cardPhoto('front'))
+  write('card-back.jpg', await cardPhoto('back'))
   const sound = Buffer.from(await reportLike()).toString('latin1')
   // The reader copes with a file whose first bytes are gone; the writer doesn't. And one cut short, its page list with it.
   write('headless.pdf', Buffer.from('\0'.repeat(300) + sound.slice(60), 'latin1'))
@@ -355,7 +359,7 @@ async function reportLike() {
 }
 
 /** A page photographed on a wooden table, leaning away from the camera, under a lamp; or on a table as white as it is. */
-async function pagePhoto(onWood = true) {
+async function pagePhoto(onWood = true, words: [string, string] | null = ['RENT RECEIPT 7781', 'Received with thanks for the month of December.']) {
   const [W, H] = [1500, 2000]
   const flat = createCanvas(1000, 1414)
   const f = flat.getContext('2d')
@@ -363,9 +367,9 @@ async function pagePhoto(onWood = true) {
   f.fillRect(0, 0, 1000, 1414)
   f.fillStyle = '#26262a'
   f.font = 'bold 54px sans-serif'
-  f.fillText('RENT RECEIPT 7781', 100, 170)
+  f.fillText(words?.[0] ?? '', 100, 170)
   f.font = '34px sans-serif'
-  for (let i = 0; i < 20; i++) f.fillText('Received with thanks for the month of December.', 100, 290 + i * 52)
+  for (let i = 0; i < 20; i++) f.fillText(words?.[1] ?? '', 100, 290 + i * 52)
   const c = createCanvas(W, H)
   const x = c.getContext('2d')
   for (let y = 0; y < H; y += 8) {
@@ -380,7 +384,7 @@ async function pagePhoto(onWood = true) {
     const far = 1490 - up * Math.sin(lean)
     return { y: 930 + (lens * up * Math.cos(lean)) / far, half: (lens * 500) / far }
   }
-  for (let v = 0; v < 1413; v += 0.5) {
+  for (let v = 0; words && v < 1413; v += 0.5) {
     const { y, half } = place(v / 1414)
     x.drawImage(flat, 0, v, 1000, 1, 750 - half, y, half * 2, 1.4)
   }
@@ -390,6 +394,33 @@ async function pagePhoto(onWood = true) {
   x.fillStyle = lamp
   x.fillRect(0, 0, W, H)
   return c.encode('jpeg', 90)
+}
+
+/** One side of a made-up identity card on the same table, seen from above and a little turned. */
+async function cardPhoto(side: 'front' | 'back') {
+  const c = createCanvas(1500, 2000)
+  const x = c.getContext('2d')
+  for (let y = 0; y < 2000; y += 8) {
+    x.fillStyle = `rgb(${112 + ((y * 7) % 23)} ${78 + ((y * 5) % 17)} ${50 + ((y * 3) % 13)})`
+    x.fillRect(0, y, 1500, 8)
+  }
+  x.translate(750, 1000)
+  x.rotate((3 * Math.PI) / 180)
+  x.translate(-640, -404)
+  x.fillStyle = '#dfe6ea'
+  x.fillRect(0, 0, 1280, 807) // 85.6 by 54 mm
+  x.fillStyle = '#23272e'
+  x.font = 'bold 60px sans-serif'
+  x.fillText(side === 'front' ? 'SPECIMEN CARD' : 'IF FOUND, POST TO', 60, 110)
+  if (side === 'front') {
+    x.fillStyle = '#b06a4a'
+    x.fillRect(60, 200, 300, 380)
+    x.fillStyle = '#23272e'
+  }
+  x.font = '52px sans-serif'
+  const lines = side === 'front' ? ['Asha Example', '01/01/1990', '2345 6789 0124'] : ['12 Test Street', 'Sample Town', '560001']
+  lines.forEach((l, i) => x.fillText(l, side === 'front' ? 430 : 60, 270 + i * 130))
+  return c.encode('jpeg', 92)
 }
 
 /** A poor scan: grey paper with a shadow, three degrees crooked, with the scanner's dark edge down the left. */

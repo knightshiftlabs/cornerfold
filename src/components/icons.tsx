@@ -85,6 +85,8 @@ export const LayoutGrid = icon('LayoutGrid', <path d="M4 4h7v7H4z M13 4h7v7h-7z 
 export const Hash = icon('Hash', <path d="M5 9h15 M4 15h15 M10 3 8 21 M16 3l-2 18" />)
 export const Type = icon('Type', <path d="M4 7V4h16v3 M12 4v16 M9 20h6" />)
 export const Droplets = icon('Droplets', <path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z M9 14.5a3 3 0 0 0 3 3" />)
+export const Camera = icon('Camera', <path d="M3 7h4.5L9 4.5h6L16.5 7H21v12.5H3z M12 16.5a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5z" />)
+export const Lamp = icon('Lamp', <path d="M13.5 2.5 5 13.5h6.5l-1 8L19 10.5h-6.5z" />)
 export const Mask = icon('Mask', <><path d="M3 5h18v14H3z M6.5 9.5h4" /><path d="M6 13h7.5v2.5H6z" fill="currentColor" /><path d="M16 14.25h2" /></>)
 export const Signature = icon('Signature', <path d="M3 16.5c2.5-5 4.5-8 6-8.5s.5 7.5-1 8.5 2.5-4 4-4 .5 3.5 2 3.5 2.5-2 4-2 M3 20.5h18" />)
 export const Highlighter = icon('Highlighter', <path d="M8.5 12.5 16.5 4l4 4-8.5 8.5z M8.5 12.5 6.5 17.5l1 1 4.5-2 M3 21h18" />)

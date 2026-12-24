@@ -13,6 +13,7 @@ import type { Group } from '../lib/toolPages'
 import { GROUP_COLOR } from './ToolList'
 import {
   ArrowDownUp,
+  Camera,
   Crop,
   CopyPlus,
   Droplets,
@@ -96,6 +97,7 @@ export function useToolGroups(): ToolGroup[] {
       name: 'Read and compare',
       color: GROUP_COLOR['Read and compare'],
       items: [
+        { icon: Camera, label: 'Scan with camera…', hint: 'Adds paper pages to these', keywords: 'camscanner scanner photo phone paper document id card aadhaar capture picture add', disabled: busy, run: () => openTool('scan') },
         { icon: ScanText, label: 'Read text in scans…', hint: 'OCR: makes scanned pages searchable', keywords: 'ocr recognise recognize scan searchable', run: () => openTool('ocr') },
         { icon: ScanClean, label: 'Clean up scans…', hint: 'Straighten, whiten, clear dark edges', keywords: 'deskew crooked tilt shadow grey gray black white photo paper contrast', run: () => openTool('clean') },
         { icon: Flatten, label: 'Flatten a photo…', hint: 'A page photographed at an angle', keywords: 'scan camera phone perspective straighten corners crop paper scanner', run: () => openTool('flatten') },

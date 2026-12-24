@@ -138,6 +138,8 @@ export default defineConfig({
           },
         ],
         launch_handler: { client_mode: ['navigate-new', 'auto'] },
+        // Held down on a phone's home screen, the app's icon offers this.
+        shortcuts: [{ name: 'Scan with camera', short_name: 'Scan', url: '/scan', icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }] }],
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },

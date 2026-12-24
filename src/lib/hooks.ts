@@ -65,7 +65,8 @@ export function useFileDrop() {
       e.preventDefault()
       depth = 0
       setOver(false)
-      if (useStore.getState().compressOpen) return
+      // The scanner takes photos dropped or pasted while it is open.
+      if (useStore.getState().compressOpen || useStore.getState().tool === 'scan') return
       ingestFiles([...e.dataTransfer!.files])
     }
     window.addEventListener('dragenter', enter)
@@ -87,7 +88,7 @@ export function usePaste() {
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       const files = [...(e.clipboardData?.files ?? [])]
-      if (!files.length || useStore.getState().compressOpen) return
+      if (!files.length || useStore.getState().compressOpen || useStore.getState().tool === 'scan') return
       e.preventDefault()
       ingestFiles(files)
     }

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode, type RefObject } from 'react'
 import { X } from './icons'
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost'; size?: 'md' | 'lg' }
@@ -45,20 +45,22 @@ export function Wordmark({ compact = false }: { compact?: boolean }) {
   )
 }
 
-/**
- * The shell every tool panel shares: a dialog that takes focus when it opens, keeps Tab inside it, and
- * closes with Escape, its close button, or a click outside. On phones it rises from the bottom.
- */
-export function Sheet({ title, intro, onClose, children, footer, wide }: { title: string; intro?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
-  const panel = useRef<HTMLDivElement>(null)
+/** What makes a box a dialog: focus goes into it when it opens, Tab stays inside it, and Escape closes it. */
+export function useDialog(panel: RefObject<HTMLElement | null>, onClose: () => void) {
+  const close = useRef(onClose)
+  close.current = onClose
   useLayoutEffect(() => {
     const el = panel.current!
     ;(el.querySelector<HTMLElement>('[data-autofocus]') ?? el).focus()
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') return e.preventDefault(), onClose()
+      if (e.key === 'Escape') return e.preventDefault(), close.current()
       if (e.key !== 'Tab') return
-      const items = [...el.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select, textarea, a[href]')]
+      const items = [...el.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select, textarea, a[href]')].filter(
+        (i) => i === document.activeElement || (i.offsetParent !== null && getComputedStyle(i).visibility !== 'hidden'),
+      )
       if (!items.length) return
+      // The button that had focus may be gone, with the part of the dialog it was in.
+      if (!el.contains(document.activeElement)) return e.preventDefault(), items[0].focus()
       const [first, last] = [items[0], items[items.length - 1]]
       if (e.shiftKey && (document.activeElement === first || document.activeElement === el)) e.preventDefault(), last.focus()
       else if (!e.shiftKey && document.activeElement === last) e.preventDefault(), first.focus()
@@ -66,6 +68,15 @@ export function Sheet({ title, intro, onClose, children, footer, wide }: { title
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+}
+
+/**
+ * The shell every tool panel shares: a dialog that takes focus when it opens, keeps Tab inside it, and
+ * closes with Escape, its close button, or a click outside. On phones it rises from the bottom.
+ */
+export function Sheet({ title, intro, onClose, children, footer, wide }: { title: string; intro?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  const panel = useRef<HTMLDivElement>(null)
+  useDialog(panel, onClose)
 
   return (
     <div

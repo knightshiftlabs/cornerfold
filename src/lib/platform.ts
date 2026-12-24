@@ -25,6 +25,7 @@ export const PDFJS_DATA = {
 }
 
 export const engineWorker = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+export const scanWorker = () => new Worker(new URL('./scan.worker.ts', import.meta.url), { type: 'module' })
 export const protectWorker = () => new Worker(new URL('./protect.worker.ts', import.meta.url), { type: 'module' })
 
 export const signatureFontUrl = () => import('@fontsource/caveat/files/caveat-latin-400-normal.woff2?url').then((m) => m.default)

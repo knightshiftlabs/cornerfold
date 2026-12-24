@@ -62,8 +62,8 @@ the app's pages also tell the browser to refuse any text that is about to become
 (`src/lib/trusted.ts`), so a slip in the code would be stopped too. Word files are unpacked under a size limit, pictures
 over a pixel limit are refused, and jobs that hang are stopped. PDFs and Word files broken at random go through the same
 code the app uses, on every change and in larger numbers every week. New in this release, so do the parts that read
-text and pictures themselves: finding numbers and QR codes, cleaning scans, flattening photos, pages per sheet and
-Markdown. Text built to make a search crawl was tried on the number finder: 120,000 letters of each of 20 repeating
+text and pictures themselves: finding numbers and QR codes, cleaning scans, flattening photos, the scanner, pages per
+sheet and Markdown. Text built to make a search crawl was tried on the number finder: 120,000 letters of each of 20 repeating
 patterns, each done in under 4 seconds.
 
 **What people download.** Packages are pinned by fingerprint and come only from npm's registry; CI checks npm's own
@@ -73,8 +73,11 @@ Releases carry checksums, a list of every package, and GitHub's signed statement
 them. The one-file copies check each part against a fingerprint before using it, and the lite copy checks every
 language it downloads and refuses one that doesn't match.
 
-**The browser's other powers.** Camera, microphone, location, screen capture, reading the clipboard, USB and about 25
-others that Cornerfold doesn't use are switched off for the site.
+**The browser's other powers.** Microphone, location, screen capture, reading the clipboard, USB and about 25 others that
+Cornerfold doesn't use are switched off for the site. The camera was too, until Scan with camera (after 1.32.0): it is
+now allowed to cornerfold.org's own pages and no frame inside them, and the browser asks the person. The code asks for it
+in one place (`src/lib/camera.ts`), never with sound, and browser tests check that it is asked for only once the scanner
+is opened, and that every track is stopped when the scanner closes, when the tab is hidden, and once pages are added.
 
 ## Looked at and left as it is
 
