@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-25
+
 ### Added
 - Hide personal numbers. Looks through every page for Aadhaar, PAN, phone, card and bank account numbers, emails and UPI IDs, passport, voter, licence and Social Security numbers, birth dates and QR codes, and lists them by kind. You check the list, and the ones left ticked are blacked out for good. Aadhaar, card and account numbers can keep their last four digits. For scans it offers to read the page first. It can't find names or addresses, and it can miss a number, so look over the pages before you share them. It has its own page, cornerfold.org/mask-aadhaar.
 - Once a page is redacted, personal numbers in the file's own name are left out of the names of exported files.
