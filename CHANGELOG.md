@@ -8,6 +8,12 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Security
+- Text added in Cornerfold and then covered by a redaction box is now removed for good. Before, text typed with Fill and sign was drawn on top of the finished redacted page. Under a black box it couldn't be seen, but it could still be selected and copied out of the exported file. This was the case in versions 1.8.0 to 1.31.0. If you typed something on a page in Cornerfold, covered it with a redaction and shared the file, export it again and share the new one. Text that was already in the PDF was never affected.
+
+### Fixed
+- Form answers on a redacted page are kept in the export, as part of the page's picture. They used to be left out.
+
 ## [1.31.0] - 2026-12-24
 
 ### Added

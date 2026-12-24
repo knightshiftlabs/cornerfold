@@ -9,12 +9,17 @@ const cleared = vi.fn(async (..._a: unknown[]) => [{ text: 'kept', x: 10, y: 700
 const forgotten: string[][] = []
 vi.mock('../src/lib/pdf', () => ({
   pdfPageSize: async () => [595, 842],
+  openPdf: async (id: string) => void opened.push(id),
+  releaseSource: (id: string) => void released.push(id),
   renderRedacted: (...a: Parameters<typeof rendered>) => rendered(...a),
   clearWords: (...a: unknown[]) => cleared(...a),
   pageText: vi.fn(async () => 'SECRET'),
   EngineError: class extends Error {},
 }))
-vi.mock('../src/lib/engine', () => ({ forgetSources: (ids: string[]) => forgotten.push(ids), runJob: vi.fn() }))
+const jobs = vi.fn(async (..._a: unknown[]) => ({ files: [{ name: 'page', bytes: new Uint8Array([9]) }] }))
+const opened: string[] = []
+const released: string[] = []
+vi.mock('../src/lib/engine', () => ({ forgetSources: (ids: string[]) => forgotten.push(ids), runJob: (...a: unknown[]) => jobs(...a) }))
 
 let useStore: typeof import('../src/lib/store').useStore
 let withRedactions: typeof import('../src/lib/redact').withRedactions
@@ -26,6 +31,8 @@ beforeEach(async () => {
   vi.resetModules()
   rendered.mockClear()
   cleared.mockClear()
+  jobs.mockClear()
+  opened.length = released.length = 0
   forgotten.length = 0
   ;(globalThis as Record<string, unknown>).matchMedia = () => ({ matches: false })
   ;({ useStore } = await import('../src/lib/store'))
@@ -42,21 +49,54 @@ describe('flattening redacted pages before export', () => {
     expect(rendered).not.toHaveBeenCalled()
   })
 
-  it('replaces a redacted page with its picture, the same size in points, and keeps its turn and its other marks', async () => {
-    const text: Mark = { id: 't', kind: 'text', x: 0.5, y: 0.5, text: 'Approved', size: 12 }
-    const pages = [page('a', 0), page('b', 1, [box(), text], 90), page('c', 2)]
+  it('replaces a redacted page with its picture, the same size in points, and keeps its turn', async () => {
+    const pages = [page('a', 0), page('b', 1, [box()], 90), page('c', 2)]
     const out = await withRedactions(pages)
     expect(out.pages[0]).toBe(pages[0])
     expect(out.pages[2]).toBe(pages[2])
     const flat = out.pages[1]
     expect(flat.index).toBe(0)
     expect(flat.rotation).toBe(90)
-    expect(flat.marks).toEqual([text]) // the redaction is gone from the marks: it is in the pixels
+    expect(flat.marks).toBeUndefined() // the redaction is gone from the marks: it is in the pixels
+    expect(jobs).not.toHaveBeenCalled()
     const source = out.sources[flat.sourceId]
     expect(source).toMatchObject({ kind: 'image', mime: 'image/jpeg', pageCount: 1, width: 1654, height: 2339, pointSize: [595, 842] })
     expect(rendered).toHaveBeenCalledTimes(1)
     expect(rendered.mock.calls[0][1]).toBe(1) // the page asked for, from the original file
     expect(rendered.mock.calls[0][2]).toEqual([{ x: 0.1, y: 0.1, w: 0.3, h: 0.05 }])
+  })
+
+  it('puts everything added to the page into the picture, under the boxes, and never on top of it', async () => {
+    const text: Mark = { id: 't', kind: 'text', x: 0.1, y: 0.1, text: 'typed, then covered', size: 12 }
+    const out = await withRedactions([page('b', 1, [text, box()], 90)])
+    // The page is made whole first: its own content with the text drawn on it, no box, and no turn.
+    expect(jobs).toHaveBeenCalledTimes(1)
+    expect(jobs.mock.calls[0][0]).toBe('merge')
+    expect(jobs.mock.calls[0][1]).toEqual([{ id: 'b', sourceId: 's', index: 1, rotation: 0, marks: [text] }])
+    // That whole page is what gets drawn and searched for words to keep, and it is let go afterwards.
+    expect(opened).toHaveLength(1)
+    expect((rendered.mock.calls[0][0] as { id: string }).id).toBe(opened[0])
+    expect((cleared.mock.calls[0][0] as { id: string }).id).toBe(opened[0])
+    expect(released).toEqual(opened)
+    expect(out.pages[0].marks).toBeUndefined()
+    expect(out.pages[0].rotation).toBe(90)
+  })
+  it('does the same for form answers, and draws the page again when an answer changes', async () => {
+    const pages = [page('b', 1, [box()])]
+    useStore.setState({ fieldValues: { s: { Phone: '98765 43210' } } })
+    const first = await withRedactions(pages)
+    expect(jobs).toHaveBeenCalledTimes(1)
+    await withRedactions(pages)
+    expect(jobs).toHaveBeenCalledTimes(1)
+    useStore.setState({ fieldValues: { s: { Phone: '98765 00000' } } })
+    const second = await withRedactions(pages)
+    expect(jobs).toHaveBeenCalledTimes(2)
+    expect(second.pages[0].sourceId).not.toBe(first.pages[0].sourceId)
+  })
+  it('lets the whole page go even when drawing it fails', async () => {
+    rendered.mockRejectedValueOnce(new Error('out of memory'))
+    await expect(withRedactions([page('b', 1, [{ id: 'k', kind: 'tick', x: 0, y: 0, size: 9 }, box()])])).rejects.toThrow('out of memory')
+    expect(released).toEqual(opened)
   })
 
   it('does not change the files in the store: the original pages stay as they were', async () => {

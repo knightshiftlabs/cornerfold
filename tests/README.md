@@ -86,6 +86,7 @@ that installs with the other packages.
 | `special-files.spec.ts` | What Cornerfold says about XFA forms, portfolios and PDF/A files, tags after export and compression, and hidden layers on a redacted page |
 | `flatten-repair.spec.ts` | A photo at an angle flattened and read, corners placed by hand and keyboard, damaged files opened and exported, and Markdown |
 | `background.spec.ts` | Jobs finish while the tab is hidden |
+| `redact-typed.spec.ts` | Text typed on a page, form answers, and text typed on a photo are gone for good once covered by a redaction |
 | `smoke.spec.ts` | The security headers really arrive, and every page of the site loads under them |
 | `files.spec.ts` | Adding files: the picker, every image type, drag and drop, paste, files that can't be used |
 | `edit.spec.ts` | Moving pages with a mouse and with the keyboard alone, rotating, deleting, selecting, undo and redo |

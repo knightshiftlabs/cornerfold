@@ -6,7 +6,7 @@ class FakeWorker {
   onmessage: ((e: { data: unknown }) => void) | null = null
   postMessage(m: (typeof posted)[number] & { id: number }) {
     posted.push(m)
-    queueMicrotask(() => this.onmessage?.({ data: { id: m.id, ok: true, files: [] } }))
+    queueMicrotask(() => this.onmessage?.({ data: { id: m.id, ok: true, files: [{ name: 'page', bytes: new Uint8Array([1]) }] } }))
   }
   terminate() {}
 }
@@ -14,6 +14,8 @@ vi.mock('../src/lib/pdf', () => ({
   pdfPageSize: async () => [595, 842],
   renderRedacted: async () => ({ bytes: new Uint8Array([9]), width: 100, height: 100 }),
   clearWords: async () => [],
+  openPdf: async () => ({ numPages: 1 }),
+  releaseSource: () => {},
 }))
 
 let runJob: typeof import('../src/lib/engine').runJob
@@ -33,16 +35,19 @@ const redacted = { id: 'p1', sourceId: 's', index: 0, rotation: 0, marks: [{ id:
 const plain = { id: 'p2', sourceId: 's', index: 1, rotation: 0 }
 
 describe('pages with a redaction among other marks', () => {
-  it('a page with a box and a signature or text is still flattened; a page with only other marks is sent as it is', async () => {
+  it('what else was added to a redacted page goes into its picture, never on top; a page with only other marks is sent as it is', async () => {
     const text = { id: 't', kind: 'text' as const, x: 0.5, y: 0.5, text: 'ok', size: 12 }
     const mixed = { ...redacted, marks: [text, ...redacted.marks] }
     const signedOnly = { ...plain, marks: [text] }
     await runJob('merge', [mixed, signedOnly], 'out')
-    const sent = posted[0]
+    // First the page is made whole, with its text and without its box; then the export itself, where it is a bare picture.
+    expect(posted).toHaveLength(2)
+    expect(posted[0].pages.map((p) => (p.marks ?? []).map((m) => m.kind))).toEqual([['text']])
+    const sent = posted[1]
     expect(sent.pages[0].sourceId).not.toBe('s')
-    expect((sent.pages[0].marks ?? []).map((m) => m.kind)).toEqual(['text'])
+    expect(sent.pages[0].marks ?? []).toHaveLength(0)
     expect(sent.pages[1].sourceId).toBe('s')
-    expect(sent.sources.every((s) => s.id === 's' || s.kind === 'image')).toBe(true)
+    expect(posted.flatMap((j) => j.sources).every((s) => s.id === 's' || s.kind === 'image')).toBe(true)
   })
 
   it('with no redaction anywhere, nothing is flattened and the original pages go as they are', async () => {
