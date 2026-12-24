@@ -113,6 +113,24 @@ test('Save as text: page 1 gives nothing, the other pages give their words', asy
   expect(Buffer.from(saved.bytes).toString('utf8')).not.toContain('Page 1, line')
 })
 
+test('Pages per sheet and a booklet, and Markdown', async ({ app }) => {
+  await app.tool(/Pages per sheet/)
+  const sheets = await app.download(() => app.dialog().getByRole('button', { name: 'Export sheets' }).click())
+  await expectNoTraceOfPageOne(sheets.bytes, [], 'two to a sheet')
+  expect((await load(sheets.bytes)).getPageCount()).toBe(2)
+  await app.tool(/Pages per sheet/)
+  await app.dialog().getByRole('radio', { name: 'Booklet' }).click()
+  const booklet = await app.download(() => app.dialog().getByRole('button', { name: 'Export booklet' }).click())
+  await expectNoTraceOfPageOne(booklet.bytes, [], 'booklet')
+
+  await app.tool(/^Save as text/)
+  await app.dialog().getByRole('radio', { name: 'Markdown' }).click()
+  await app.dialog().getByRole('button', { name: 'Extract text' }).click()
+  const text = await app.dialog().getByLabel('The text').inputValue()
+  expect(text).toContain('Page 3, line 1')
+  expect(text).not.toContain('Page 1, line')
+})
+
 test('nothing of page 1 stays behind in the browser, or in what the file says about itself', async ({ app, page }) => {
   const out = await app.exportPdf()
   // The export has no title, author or other details, and the name of the file it came from is not inside it.

@@ -18,6 +18,7 @@ const TOOLS = [
   /Header and footer/,
   /Page numbers/,
   /Clean up scans/,
+  /Pages per sheet/,
   /Fill and sign/,
   /Document details/,
 ];

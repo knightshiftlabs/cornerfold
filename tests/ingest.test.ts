@@ -109,8 +109,8 @@ describe('files that need a warning', () => {
 
 describe('files that must be refused, each with its own explanation', () => {
   it.each([
-    ['corrupted.pdf', 'broken.pdf', /damaged, or it may not really be a PDF/],
-    ['not-a-pdf.pdf', 'fake.pdf', /damaged, or it may not really be a PDF/],
+    ['corrupted.pdf', 'broken.pdf', /damaged beyond what Cornerfold can repair, or it isn’t really a PDF/],
+    ['not-a-pdf.pdf', 'fake.pdf', /damaged beyond what Cornerfold can repair, or it isn’t really a PDF/],
   ])('%s', async (fixtureName, name, message) => {
     await ingestFiles([file(fixture(fixtureName), name)])
     expect(pageCount()).toBe(0)

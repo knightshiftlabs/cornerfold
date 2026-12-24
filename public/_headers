@@ -64,6 +64,14 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /clean-scans
   Cache-Control: public, max-age=0, must-revalidate, no-transform
+/pages-per-sheet
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/repair
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/pdf-to-markdown
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/flatten-photo
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
 /page-numbers
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /watermark

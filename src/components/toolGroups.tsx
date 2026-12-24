@@ -29,6 +29,8 @@ import {
   PanelTop,
   Redact,
   Ruler,
+  Flatten,
+  Sheets,
   ScanClean,
   ScanSearch,
   ScanText,
@@ -92,6 +94,7 @@ export function useToolGroups(): ToolGroup[] {
       items: [
         { icon: ScanText, label: 'Read text in scans…', hint: 'OCR: makes scanned pages searchable', keywords: 'ocr recognise recognize scan searchable', run: () => openTool('ocr') },
         { icon: ScanClean, label: 'Clean up scans…', hint: 'Straighten, whiten, clear dark edges', keywords: 'deskew crooked tilt shadow grey gray black white photo paper contrast', run: () => openTool('clean') },
+        { icon: Flatten, label: 'Flatten a photo…', hint: 'A page photographed at an angle', keywords: 'scan camera phone perspective straighten corners crop paper scanner', run: () => openTool('flatten') },
         { icon: GitCompareArrows, label: 'Compare two PDFs…', hint: 'What changed between versions', keywords: 'diff difference changes versions', run: () => openTool('compare') },
       ],
     },
@@ -100,7 +103,7 @@ export function useToolGroups(): ToolGroup[] {
       color: GROUP_COLOR.Convert,
       items: [
         { icon: FileImage, label: 'Save as images…', hint: 'JPG or PNG', keywords: 'jpg jpeg png picture export convert', run: () => openTool('images') },
-        { icon: Type, label: 'Save as text…', hint: 'Copy or save the words', keywords: 'txt words copy export convert', run: () => openTool('text') },
+        { icon: Type, label: 'Save as text…', hint: 'Plain, or Markdown with headings', keywords: 'txt words copy export convert', run: () => openTool('text') },
         { icon: ImageDown, label: 'Pictures in the pages…', hint: 'The photos and images stored inside', keywords: 'extract images photos', run: () => openTool('pictures') },
       ],
     },
@@ -123,6 +126,7 @@ export function useToolGroups(): ToolGroup[] {
         { icon: FilePlus2, label: 'Insert blank page', hint: selected ? 'After the selection' : 'At the end', keywords: 'empty add', disabled: busy, run: insertBlankPage },
         { icon: ScanSearch, label: 'Find blank pages', hint: 'Selects them for you to review', keywords: 'empty remove delete', disabled: busy, run: selectBlankPages },
         { icon: Crop, label: 'Trim or resize…', hint: 'Cut margins, or fit to A4, Letter and more', keywords: 'crop margins size a4 letter', run: () => openTool('layout') },
+        { icon: Sheets, label: 'Pages per sheet…', hint: '2, 4, 6 or 9 to a sheet, or a booklet', keywords: 'n-up nup booklet print handout fold brochure imposition', run: () => openTool('sheets') },
         { icon: SquareSplitHorizontal, label: 'Split by ranges or size…', keywords: 'separate extract', run: () => openTool('split') },
         { icon: Scissors, label: 'Split into single pages', keywords: 'separate', disabled: busy || pagesCount < 2, run: splitPages },
         { icon: Ruler, label: 'Page size for photos…', hint: describePaper(paper).replace(/^./, (c) => c.toUpperCase()), keywords: 'paper a4 letter image', run: () => openTool('paper') },

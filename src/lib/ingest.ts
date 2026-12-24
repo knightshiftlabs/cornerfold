@@ -88,6 +88,7 @@ export async function ingestFiles(files: File[]) {
   st.setBusy(usable.length === 1 ? 'Reading file' : `Reading ${usable.length} files`)
   const problems: string[] = []
   const signed: string[] = []
+  const repaired: string[] = []
   const archival: string[] = []
   const forms: string[] = []
   const portfolios: string[] = []
@@ -110,6 +111,7 @@ export async function ingestFiles(files: File[]) {
     sources.push(r.source)
     pages.push(...r.pages)
     if (r.signed) signed.push(r.fileName)
+    if (r.repaired) repaired.push(r.repaired)
     if (r.archival) archival.push(r.fileName)
     if (r.special) (r.special === 'form' ? forms : portfolios).push(r.fileName)
   }
@@ -119,7 +121,7 @@ export async function ingestFiles(files: File[]) {
     getWorker() // normally already running; started at load
   }
 
-  const cautions = describeCautions({ forms, portfolios, signed, archival })
+  const cautions = [...repaired.slice(0, 2), ...(repaired.length > 2 ? [`${repaired.length - 2} more files were repaired too.`] : []), ...describeCautions({ forms, portfolios, signed, archival })]
   if (problems.length) {
     st.notify([problems.length === 1 ? problems[0] : `${problems[0]} ${problems.length - 1} more couldn’t be added.`, ...cautions].join(' '), { tone: 'error' })
   } else if (cautions.length) {
@@ -144,7 +146,7 @@ export function describeCautions({ forms, portfolios, signed, archival }: Record
   ].filter((c): c is string => !!c)
 }
 
-type Read = { source: Source; pages: Page[]; signed: boolean; archival?: boolean; special?: 'form' | 'portfolio' | null; fileName: string }
+type Read = { source: Source; pages: Page[]; signed: boolean; archival?: boolean; special?: 'form' | 'portfolio' | null; repaired?: string; fileName: string }
 
 async function readFile(f: File, wordNotes: string[] = []): Promise<Read> {
   const id = uid()
@@ -175,14 +177,25 @@ async function readFile(f: File, wordNotes: string[] = []): Promise<Read> {
   if (isPdf(f)) {
     const original = new Uint8Array(await f.arrayBuffer())
     // Protected PDFs are opened with the password the person types, into a copy with no password and no restrictions.
-    const bytes = contains(original, '/Encrypt') ? await unlockFile(f.name, original) : original
-    const doc = await openPdf(id, bytes)
+    let bytes = contains(original, '/Encrypt') ? await unlockFile(f.name, original) : original
+    let repaired: string | undefined
+    const doc = await openPdf(id, bytes).catch(async (e) => {
+      // Not a PDF at all, or the reader itself didn't start: nothing to repair.
+      if (e instanceof EngineError || !contains(bytes, ' obj')) throw e
+      const { describeRepair, repairPdf } = await import('./repair')
+      const fixed = await repairPdf(bytes, (b) => openPdf(id, b))
+      if (!fixed) throw e
+      bytes = fixed.bytes
+      repaired = describeRepair(f.name, { ...fixed, pages: fixed.opened.numPages })
+      return fixed.opened
+    })
     return {
       source: { id, name: stem(f.name), kind: 'pdf', bytes, pageCount: doc.numPages },
       pages: Array.from({ length: doc.numPages }, (_, index) => ({ id: uid(), sourceId: id, index, rotation: 0 })),
       signed: contains(bytes, '/ByteRange'), // every digital signature records the byte range it covers
       archival: contains(bytes, 'pdfaid:part'), // how a file says it is PDF/A
       special: await specialKind(doc).catch(() => null),
+      repaired,
       fileName: f.name,
     }
   }
@@ -259,7 +272,7 @@ function describe(f: File, e: unknown) {
       ? `${f.name} is an iPhone photo (HEIC), which this browser can’t open. Share it as a JPEG instead, or set your iPhone camera to “Most Compatible”.`
       : `${f.name} is in an image format this browser can’t open. Try a JPEG or PNG.`
   if (e instanceof EngineError) return 'Cornerfold was updated while this tab was open. Reload the page, then add your files again.'
-  return `Couldn’t read ${f.name}. It may be damaged, or it may not really be a PDF.`
+  return `Couldn’t read ${f.name}. It is damaged beyond what Cornerfold can repair, or it isn’t really a PDF.`
 }
 
 

@@ -25,3 +25,7 @@
 /highlight /tool/highlight 200
 /header-footer /tool/header-footer 200
 /clean-scans /tool/clean-scans 200
+/pages-per-sheet /tool/pages-per-sheet 200
+/repair /tool/repair 200
+/pdf-to-markdown /tool/pdf-to-markdown 200
+/flatten-photo /tool/flatten-photo 200

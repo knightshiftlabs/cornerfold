@@ -55,6 +55,8 @@ export interface Stamps {
   watermark?: WatermarkOptions
   /** Trim margins, or fit each page to a paper size (see layout.ts). Done before anything is drawn. */
   layout?: import('./layout').Layout
+  /** Several pages on each sheet, or a booklet (see sheets.ts). Done after everything is drawn. */
+  sheets?: import('./sheets').SheetOptions
 }
 
 export function numberLabel(format: NumberFormat, n: number, total: number, bates: { prefix?: string; digits?: number } = {}) {

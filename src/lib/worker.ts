@@ -1,5 +1,7 @@
 /// <reference lib="webworker" />
 // Heavy lifting runs here so the UI never stutters while a 300-page PDF is being built.
+import { drawSheets } from './sheetDraw'
+import { rebuildPdf } from './rebuild'
 import { carryLayers, markLayers } from './layers'
 import { allTagged, carryTags, drawTagged, type Drawn } from './tags'
 import { unlockPdf } from './unlock'
@@ -394,6 +396,12 @@ self.onmessage = async (e: MessageEvent) => {
     }
     return
   }
+  if (e.data.op === 'rebuild') {
+    const { id, bytes } = e.data as { id: number; bytes: Uint8Array }
+    const rebuilt = await rebuildPdf(bytes).catch(() => null)
+    ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, rebuilt }, rebuilt ? [rebuilt.bytes.buffer] : [])
+    return
+  }
   if (e.data.op === 'layout') {
     const { id, blocks, setup } = e.data as { id: number; blocks: Block[]; setup: Setup }
     try {
@@ -437,6 +445,7 @@ self.onmessage = async (e: MessageEvent) => {
     } else if (op === 'stamp') {
       const doc = await assemble(pages, recipe)
       await applyStamps(doc, options?.stamps ?? {})
+      if (options?.stamps?.sheets) await drawSheets(doc, options.stamps.sheets)
       files = [{ name, bytes: await doc.save() }]
     } else if (op === 'compress') {
       const c = await compressorFor(pages, recipe)

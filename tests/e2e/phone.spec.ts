@@ -81,6 +81,7 @@ for (const [tool, action] of [
   [/^Save as text/, 'Extract text'],
   [/Page numbers/, 'Export with page numbers'],
   [/Clean up scans/, 'Clean up'],
+  [/Pages per sheet/, 'Export sheets'],
   [/Watermark/, 'Export with watermark'],
   [/Header and footer/, 'Export with header and footer'],
   [/Protect with password/, 'Lock and export'],

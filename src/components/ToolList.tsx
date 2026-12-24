@@ -28,6 +28,10 @@ import {
   SquareSplitHorizontal,
   Tag,
   Droplets,
+  Flatten,
+  Markdown,
+  Mend,
+  Sheets,
   Type,
 } from './icons'
 
@@ -38,6 +42,7 @@ export const ROUTE_ICONS: Record<string, ComponentType<{ className?: string }>> 
   '/rotate': RotateCw,
   '/remove-blank-pages': ScanSearch,
   '/crop': Crop,
+  '/pages-per-sheet': Sheets,
   '/sign': Signature,
   '/redact': Redact,
   '/page-numbers': Hash,
@@ -48,13 +53,16 @@ export const ROUTE_ICONS: Record<string, ComponentType<{ className?: string }>> 
   '/compress': Shrink,
   '/protect': Lock,
   '/unlock': LockOpen,
+  '/repair': Mend,
   '/word-to-pdf': FileText,
   '/jpg-to-pdf': Images,
   '/pdf-to-jpg': FileImage,
   '/pdf-to-text': Type,
+  '/pdf-to-markdown': Markdown,
   '/extract-images': ImageDown,
   '/ocr': ScanText,
   '/clean-scans': ScanClean,
+  '/flatten-photo': Flatten,
   '/compare': GitCompareArrows,
 }
 

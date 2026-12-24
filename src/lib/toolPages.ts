@@ -79,6 +79,15 @@ export const TOOL_PAGES: ToolPage[] = [
     hint: 'Choose a file, then trim its margins or pick a page size.',
   },
   {
+    path: '/pages-per-sheet',
+    name: 'Pages per sheet',
+    blurb: 'Put 2, 4, 6 or 9 pages on a sheet, or make a booklet to fold.',
+    group: 'Organise',
+    heading: 'Print several PDF pages on one sheet.',
+    title: 'Print several PDF pages per sheet on your device',
+    hint: 'Choose a PDF, then how many pages go on each sheet.',
+  },
+  {
     path: '/sign',
     name: 'Fill and sign',
     blurb: 'Fill in forms, add your signature, text, ticks and dates.',
@@ -169,6 +178,15 @@ export const TOOL_PAGES: ToolPage[] = [
     hint: 'Choose the locked PDF and type its password. Exporting saves a copy that opens without one.',
   },
   {
+    path: '/repair',
+    name: 'Repair a PDF',
+    blurb: 'Opens PDFs that are damaged or cut short, and saves the pages it can.',
+    group: 'Shrink and secure',
+    heading: 'Repair a damaged PDF without uploading it.',
+    title: 'Repair a damaged PDF on your device',
+    hint: 'Choose the damaged file. If it can be repaired, its pages open here, ready to export.',
+  },
+  {
     path: '/word-to-pdf',
     name: 'Word to PDF',
     blurb: 'Turn .docx files into PDFs, with their text kept searchable.',
@@ -205,6 +223,15 @@ export const TOOL_PAGES: ToolPage[] = [
     hint: 'Choose a file, then copy or save its text.',
   },
   {
+    path: '/pdf-to-markdown',
+    name: 'PDF to Markdown',
+    blurb: 'Save a PDF’s words with headings, lists and tables kept.',
+    group: 'Convert',
+    heading: 'Turn a PDF into Markdown on your device.',
+    title: 'PDF to Markdown on your device',
+    hint: 'Choose a PDF, then copy its Markdown or save it as a file.',
+  },
+  {
     path: '/extract-images',
     name: 'Extract pictures',
     blurb: 'Save the photos and images stored inside a PDF.',
@@ -230,6 +257,15 @@ export const TOOL_PAGES: ToolPage[] = [
     heading: 'Clean up scanned PDFs without uploading them.',
     title: 'Clean up scanned PDFs on your device',
     hint: 'Choose a scanned PDF or photos of paper, and see them before and after.',
+  },
+  {
+    path: '/flatten-photo',
+    name: 'Flatten a photo',
+    blurb: 'Turn a photo of a page, taken at an angle, into a flat page.',
+    group: 'Read and compare',
+    heading: 'Turn a photo of a page into a flat scan.',
+    title: 'Turn a photo of a page into a scan on your device',
+    hint: 'Choose photos of pages, and check the corners.',
   },
   {
     path: '/compare',
