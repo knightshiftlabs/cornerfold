@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-24
+
 ### Added
 - Flatten a photo. Turns a photo of a page, taken at an angle, into a flat page of the right shape. It finds the paper's four corners; you check them, or drag them into place when the paper can't be told from what it lies on. It can whiten the paper too, and Undo brings the photo back. It has its own page, cornerfold.org/flatten-photo.
 - Damaged PDFs are repaired when you add them. A file with a broken index, a missing start, or its end cut off is put together again from the parts still in it, and you're told what was saved and what may be missing. Files that could be shown but not exported are repaired on the way out. Locked files, and ones with no whole page left, can't be. It has its own page, cornerfold.org/repair.
