@@ -127,6 +127,12 @@ export default async function globalSetup() {
   write('portfolio.pdf', await portfolioPdf())
   write('hidden-layer.pdf', await hiddenLayerPdf())
   write('archival.pdf', readFileSync('tests/fixtures/tagged.pdf'))
+  write('page-photo.jpg', await pagePhoto())
+  write('white-photo.jpg', await pagePhoto(false))
+  const sound = Buffer.from(await reportLike()).toString('latin1')
+  // The reader copes with a file whose first bytes are gone; the writer doesn't. And one cut short, its page list with it.
+  write('headless.pdf', Buffer.from('\0'.repeat(300) + sound.slice(60), 'latin1'))
+  write('cut-short.pdf', Buffer.from(sound.replace(/1 0 obj[\s\S]*?endobj/, '').replace(/2 0 obj[\s\S]*?endobj/, '').replace(/xref[\s\S]*$/, ''), 'latin1'))
   write('crooked-scan.pdf', await crookedScanPdf())
   write('crooked-scan.jpg', await crookedScan())
   write('jpeg-kinds.pdf', await jpegKindsPdf())
@@ -222,6 +228,51 @@ async function hiddenLayerPdf() {
   const line = (y: number, words: string) => `BT /F1 14 Tf 60 ${y} Td (${words}) Tj ET`
   page.node.set(PDFName.of('Contents'), c.register(c.stream(`${line(760, 'Plan of the ground floor')} ${line(400, 'North wing')} /OC /L BDC ${line(300, 'HIDDEN-PRICE 99000')} EMC`)))
   return d.save()
+}
+
+async function reportLike() {
+  const d = await PDFDocument.create()
+  const font = await d.embedFont(StandardFonts.Helvetica)
+  for (let n = 1; n <= 3; n++) d.addPage([595, 842]).drawText(`Rescued page ${n}`, { x: 60, y: 760, size: 18, font })
+  return d.save({ useObjectStreams: false })
+}
+
+/** A page photographed on a wooden table, leaning away from the camera, under a lamp; or on a table as white as it is. */
+async function pagePhoto(onWood = true) {
+  const [W, H] = [1500, 2000]
+  const flat = createCanvas(1000, 1414)
+  const f = flat.getContext('2d')
+  f.fillStyle = '#e9e6df'
+  f.fillRect(0, 0, 1000, 1414)
+  f.fillStyle = '#26262a'
+  f.font = 'bold 54px sans-serif'
+  f.fillText('RENT RECEIPT 7781', 100, 170)
+  f.font = '34px sans-serif'
+  for (let i = 0; i < 20; i++) f.fillText('Received with thanks for the month of December.', 100, 290 + i * 52)
+  const c = createCanvas(W, H)
+  const x = c.getContext('2d')
+  for (let y = 0; y < H; y += 8) {
+    x.fillStyle = onWood ? `rgb(${112 + ((y * 7) % 23)} ${78 + ((y * 5) % 17)} ${50 + ((y * 3) % 13)})` : '#e6e4dd'
+    x.fillRect(0, y, W, 8)
+  }
+  // As a phone's camera sees it (a 26 mm lens), leaning 35 degrees away: each line of the page is nearer than the one before.
+  const lens = 0.61 * Math.hypot(W, H)
+  const lean = (35 * Math.PI) / 180
+  const place = (v: number) => {
+    const up = v * 1414 - 707
+    const far = 1490 - up * Math.sin(lean)
+    return { y: 930 + (lens * up * Math.cos(lean)) / far, half: (lens * 500) / far }
+  }
+  for (let v = 0; v < 1413; v += 0.5) {
+    const { y, half } = place(v / 1414)
+    x.drawImage(flat, 0, v, 1000, 1, 750 - half, y, half * 2, 1.4)
+  }
+  const lamp = x.createRadialGradient(400, 500, 100, 750, 1000, 1500)
+  lamp.addColorStop(0, 'rgb(0 0 0 / 0)')
+  lamp.addColorStop(1, 'rgb(0 0 0 / .4)')
+  x.fillStyle = lamp
+  x.fillRect(0, 0, W, H)
+  return c.encode('jpeg', 90)
 }
 
 /** A poor scan: grey paper with a shadow, three degrees crooked, with the scanner's dark edge down the left. */

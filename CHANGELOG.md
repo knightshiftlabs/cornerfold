@@ -9,6 +9,10 @@ This file is the source for the public page at /changes.html, which is generated
 ## [Unreleased]
 
 ### Added
+- Flatten a photo. Turns a photo of a page, taken at an angle, into a flat page of the right shape. It finds the paper's four corners; you check them, or drag them into place when the paper can't be told from what it lies on. It can whiten the paper too, and Undo brings the photo back. It has its own page, cornerfold.org/flatten-photo.
+- Damaged PDFs are repaired when you add them. A file with a broken index, a missing start, or its end cut off is put together again from the parts still in it, and you're told what was saved and what may be missing. Files that could be shown but not exported are repaired on the way out. Locked files, and ones with no whole page left, can't be. It has its own page, cornerfold.org/repair.
+- Pages per sheet. Export 2, 4, 6 or 9 pages on each sheet of paper, or a booklet to print on both sides and fold. Text stays text, and filled-in answers and notes are kept; links and bookmarks are not. It has its own page, cornerfold.org/pages-per-sheet.
+- Save as Markdown, in Save as text. Keeps headings, lists and, in files with accessibility tags, tables. In other files headings and lists are worked out from how the page looks. It has its own page, cornerfold.org/pdf-to-markdown.
 - A command palette: press Ctrl-K (⌘K on a Mac) anywhere to search every tool and run it with the keyboard. Before you've added a file it lists the tools and opens the one you pick with the file chooser; with pages open it runs the tool there. There's a "Find a tool" button in the tool rail for the mouse, too.
 - Highlight and draw. Drag across the page to highlight text, outline an area or draw freehand. Each mark can be moved, resized, copied to other pages or removed, and they are in everything you export. Words under a highlight stay readable. It has its own page, cornerfold.org/highlight.
 - Accessibility tags are kept. Exports from a tagged PDF still tell a screen reader what is a heading, a list, a table or a picture, and in what order to read. Before, every export lost this. Text, ticks and signatures you add are tagged too, and page numbers and watermarks are marked as decoration. A file is left untagged if any page came from an untagged file, a page is redacted, or form answers are locked in.
@@ -25,6 +29,7 @@ This file is the source for the public page at /changes.html, which is generated
 - Updated fonts (Funnel Sans, Hubot Sans, Caveat 5.3.1), the Word reader (mammoth 1.13.1), the Word writer (docx 9.17.0), fflate 0.8.4 and the build tool (Vite 8.4.4). The XML reader stays on 0.8: version 0.9 refuses some real Word files.
 
 ### Fixed
+- Long jobs go on when you switch to another tab. Cleaning scans, reading text, saving images and applying redactions stopped while Cornerfold's tab was hidden, and only went on when you came back to it.
 - A signature picture with a see-through background can be used. Before, it was turned away with "No signature found".
 - Dialogs are solid instead of frosted glass, so the pages behind no longer show through their words, and their button bar no longer stands out as a strip of another colour.
 - Hidden layers stay hidden. In a PDF with layers, such as a drawing with notes switched off, everything Cornerfold exported showed the hidden layers too. They now stay as the author left them, and the layers can still be switched on and off in readers that support it.

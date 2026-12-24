@@ -25,6 +25,11 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `scanClean.test.ts` | Cleaning scans, on made-up pages: tilt found to a fifth of a degree, paper whitened with colours and headings kept, dark edges cleared, photos left untouched |
 | `layers.test.ts` | Layers a PDF's author hid stay hidden in every export, and layers of pages left out aren't named in it |
 | `tags.test.ts` | Accessibility tags on a real tagged file: the export reads the same to a screen reader, follows a new page order, names nothing from a page left out, and gives up safely on a broken tree |
+| `flattenPhoto.test.ts` | Finding a sheet of paper in a photo, its true shape, and pulling it flat; saying it can't tell rather than guessing |
+| `repair.test.ts` | Damaged PDFs put together again: no index, no start, junk in front, parts cut off, and every possible cut of a file |
+| `sheets.test.ts` | Pages per sheet and booklets: the arithmetic, and the finished file with turned pages and filled-in forms |
+| `markdown.test.ts` | Markdown from tags, and from how a page looks |
+| `frames.test.ts` | Drawing goes on in a tab that gets no frames, runs each step once, and can be called off |
 | `markup.test.ts` | Highlights, outlines and freehand lines, and headers and footers: the geometry and what reaches the PDF |
 | `openWith.test.ts` | Files opened from the computer's own file menus |
 | `bombs.test.ts` | Deliberately malicious files: images that claim to be enormous, data that unpacks far beyond what it declares, fake page counts, absurd nesting, loops in form fields |
@@ -79,6 +84,8 @@ that installs with the other packages.
 | --- | --- |
 | `clean-scans.spec.ts` | Clean up scans in the browser: a crooked grey scan comes out straight and white and can be undone; pages with text or a redaction are left alone |
 | `special-files.spec.ts` | What Cornerfold says about XFA forms, portfolios and PDF/A files, tags after export and compression, and hidden layers on a redacted page |
+| `flatten-repair.spec.ts` | A photo at an angle flattened and read, corners placed by hand and keyboard, damaged files opened and exported, and Markdown |
+| `background.spec.ts` | Jobs finish while the tab is hidden |
 | `smoke.spec.ts` | The security headers really arrive, and every page of the site loads under them |
 | `files.spec.ts` | Adding files: the picker, every image type, drag and drop, paste, files that can't be used |
 | `edit.spec.ts` | Moving pages with a mouse and with the keyboard alone, rotating, deleting, selecting, undo and redo |

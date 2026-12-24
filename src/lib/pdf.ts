@@ -1,4 +1,5 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
+import { keepDrawing } from './frames'
 // Bundled and served from our own origin: no CDN, no third-party request.
 import { PDFJS_DATA, pdfjsWorker } from './platform'
 import type { Source } from './store'
@@ -22,6 +23,7 @@ let fullWorker: import('pdfjs-dist').PDFWorker | null = null
 export function loadPdfEngine() {
   engine ??= import('pdfjs-dist').then(
     (m) => {
+      keepDrawing()
       const worker = pdfjsWorker()
       const full = pdfjsWorker()
       engineFailed = new Promise((_, reject) => {
@@ -426,6 +428,39 @@ export async function pageText(source: Source, index: number) {
   page.cleanup()
   const { textFromItems } = await import('./text')
   return textFromItems(content.items.filter((i): i is typeof i & { str: string; transform: number[] } => 'str' in i) as never)
+}
+
+/** One page's text with where it stands, how big and how bold it is, and its tags: what Markdown is made from. */
+export async function pagePieces(source: Source, index: number): Promise<import('./markdown').PagePieces> {
+  if (source.kind !== 'pdf') return { pieces: [] }
+  const doc = await docs.get(source.id)
+  if (!doc) throw new Error('Document not loaded')
+  const page = await doc.getPage(index + 1)
+  try {
+    const vp = page.getViewport({ scale: 1 })
+    const content = await page.getTextContent({ includeMarkedContent: true })
+    if (!content.items.some((i) => 'str' in i && i.str.trim())) return { pieces: [] }
+    // The names of fonts, which say whether they are bold, come with the page's drawing.
+    await page.getOperatorList()
+    const bold = new Map<string, boolean>()
+    const isBold = (font: string) => {
+      if (!bold.has(font)) bold.set(font, page.commonObjs.has(font) && /bold|black|heavy|semibold/i.test((page.commonObjs.get(font) as { name?: string } | null)?.name ?? ''))
+      return bold.get(font)!
+    }
+    const pieces: import('./markdown').Piece[] = []
+    const open: (string | undefined)[] = []
+    for (const i of content.items as unknown as { type?: string; id?: string; str?: string; transform: number[]; width: number; fontName: string }[]) {
+      if (i.type?.startsWith('beginMarkedContent')) open.push(i.id ?? undefined)
+      else if (i.type === 'endMarkedContent') open.pop()
+      else if (i.str) {
+        const [x, y] = vp.convertToViewportPoint(i.transform[4], i.transform[5])
+        pieces.push({ str: i.str, x, y, width: i.width, size: Math.hypot(i.transform[2], i.transform[3]), bold: isBold(i.fontName), id: open.filter(Boolean).at(-1) })
+      }
+    }
+    return { pieces, tree: (await page.getStructTree().catch(() => null)) as import('./markdown').Tag | null }
+  } finally {
+    page.cleanup()
+  }
 }
 
 let measuring: CanvasRenderingContext2D | null | undefined

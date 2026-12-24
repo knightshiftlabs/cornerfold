@@ -8,6 +8,7 @@ import { PDFDocument } from '@cantoo/pdf-lib'
 import { installBrowserImageApis } from '../helpers/canvas'
 import { annotatedPdf, formPdf, inheritedRotationPdf, mixedSizesPdf, textPdf } from '../helpers/fixtures'
 import { createCanvas } from '@napi-rs/canvas'
+import { rebuildPdf } from '../../src/lib/rebuild'
 import { classifyUnhandled } from '../helpers/fuzzErrors'
 
 const ITERATIONS = Number(process.env.FUZZ_ITERATIONS ?? 400)
@@ -134,6 +135,13 @@ it(`survives ${ITERATIONS} corrupted PDFs (seed ${SEED})`, async () => {
       tally.pdfjsRejected++
     } finally {
       await doc?.loadingTask.destroy().catch(() => {})
+    }
+    // Repairing a damaged file ends in a file that opens, or in nothing.
+    try {
+      const mended = await within(rebuildPdf(input.slice()))
+      if (mended && (await PDFDocument.load(mended.bytes, { updateMetadata: false })).getPageCount() !== mended.pages) fail(i, input, 'a repaired file lost pages')
+    } catch (e) {
+      fail(i, input, (e as Error).message === 'HANG' ? 'repair hung' : `repair failed: ${(e as Error).message}`)
     }
     // 2. The engine that builds exports and compresses.
     let pages = 0

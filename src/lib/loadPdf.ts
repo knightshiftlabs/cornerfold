@@ -44,7 +44,7 @@ export async function loadPdf(bytes: Uint8Array, options: LoadOptions = {}) {
  * plain-ASCII words of the file's structure are searched for. TextDecoder('latin1') is really windows-1252, which
  * turns some bytes into characters above 255 and so makes a string twice the file's size.
  */
-function asciiText(bytes: Uint8Array) {
+export function asciiText(bytes: Uint8Array) {
   const parts: string[] = []
   const CHUNK = 0x8000
   const buf = new Uint8Array(CHUNK)

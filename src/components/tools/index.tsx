@@ -1,6 +1,6 @@
 // The tool panels. Loaded only when a tool is first opened, so they cost nothing on the first screen.
 import { useMemo, useState } from 'react'
-import { collectText, exportProtected, exportStamped, saveImages, savePictures } from '../../lib/exporters'
+import { collectMarkdown, collectText, exportProtected, exportStamped, saveImages, savePictures } from '../../lib/exporters'
 import { BATES_DIGITS, MAX_BAND, MAX_PREFIX, SLOTS, bandText, bandsEmpty, fillBand, labelsFor, type Band, type BandOptions, type NumberFormat, type NumberOptions, type NumberPosition, type Slot, type WatermarkOptions } from '../../lib/stampText'
 import { download } from '../../lib/actions'
 import { describePaper, placeImage, type Paper } from '../../lib/paper'
@@ -16,6 +16,9 @@ import FillSign from './FillSign'
 import Compare from './Compare'
 import OcrPanel from './Ocr'
 import CleanScansPanel from './CleanScans'
+import { describeSheets, planSheets, type PerSheet, type SheetOptions } from '../../lib/sheets'
+import { takeMarkdownIntent } from '../../lib/routes'
+import FlattenPhotoPanel from './FlattenPhoto'
 
 export default function Tools() {
   const tool = useStore((s) => s.tool)
@@ -36,6 +39,8 @@ export default function Tools() {
   if (tool === 'compare') return <Compare />
   if (tool === 'ocr') return <OcrPanel />
   if (tool === 'clean') return <CleanScansPanel />
+  if (tool === 'sheets') return <SheetsPanel />
+  if (tool === 'flatten') return <FlattenPhotoPanel />
   return null
 }
 
@@ -337,15 +342,16 @@ function TextPanel() {
   const scope = useScope()
   const [state, setState] = useState<'idle' | 'reading' | Awaited<ReturnType<typeof collectText>>>('idle')
   const [copied, setCopied] = useState(false)
+  const [as, setAs] = useState<'text' | 'markdown'>(() => (takeMarkdownIntent() ? 'markdown' : 'text'))
   const read = async () => {
     setState('reading')
-    setState(await collectText())
+    setState(await (as === 'markdown' ? collectMarkdown() : collectText()))
   }
   const result = typeof state === 'object' ? state : null
   return (
     <Sheet
       title="Extract text"
-      intro={`Copies the text from ${scope.label}, so you can paste it or save it as a text file.`}
+      intro={`Copies the text from ${scope.label}, so you can paste it or save it as a file.`}
       onClose={close}
       footer={
         result ? (
@@ -358,8 +364,8 @@ function TextPanel() {
             >
               {copied ? 'Copied' : 'Copy'}
             </Button>
-            <Button variant="primary" onClick={() => download(new TextEncoder().encode(result.text), result.name, 'text/plain;charset=utf-8')}>
-              Save as .txt
+            <Button variant="primary" onClick={() => download(new TextEncoder().encode(result.text), result.name, as === 'markdown' ? 'text/markdown;charset=utf-8' : 'text/plain;charset=utf-8')}>
+              {as === 'markdown' ? 'Save as .md' : 'Save as .txt'}
             </Button>
           </>
         ) : (
@@ -384,7 +390,13 @@ function TextPanel() {
           <textarea readOnly value={result.text} aria-label="The text" className="mt-3 h-64 w-full resize-y rounded-2xl border border-line bg-paper p-3 font-mono text-xs outline-none focus:border-ink" />
         </div>
       ) : (
-        <p className="text-sm text-muted">Only text that is really in the PDF can be read, not text inside photos or scans.</p>
+        <div className="space-y-4 text-sm">
+          <Choices<'text' | 'markdown'> label="Save as" value={as} onChange={setAs} options={[{ value: 'text', label: 'Plain text' }, { value: 'markdown', label: 'Markdown' }]} />
+          <p className="text-muted">
+            {as === 'markdown' ? 'Keeps headings, lists and tables, for notes, wikis and AI tools. Files with accessibility tags come out best; in others, headings and lists are worked out from how the page looks, and tables come out as lines of text. ' : ''}
+            Only text that is really in the PDF can be read, not text inside photos or scans.
+          </p>
+        </div>
       )}
     </Sheet>
   )
@@ -843,6 +855,85 @@ function LayoutPanel() {
             <p className="text-sm text-muted">Each page is scaled to fit the paper, keeping its shape, and centred. Landscape pages get landscape paper. A page of a different shape gets white space on two sides.</p>
           </>
         )}
+      </div>
+    </Sheet>
+  )
+}
+
+/** One side of the finished paper, with the pages' numbers where they will be. */
+function SheetPicture({ count, options }: { count: number; options: SheetOptions }) {
+  const plan = planSheets(count, [595, 842], options)
+  const [w, h] = plan.size
+  return (
+    <div className="flex flex-wrap items-end justify-center gap-4 rounded-xl border border-line bg-desk-2 p-4" aria-hidden="true">
+      {plan.sides.slice(0, 2).map((side, s) => (
+        <svg key={s} viewBox={`0 0 ${w} ${h}`} className={w > h ? 'w-40' : 'h-40'}>
+          <rect width={w} height={h} fill="#fff" />
+          {plan.cells.map((c, i) =>
+            side[i] === null ? null : (
+              <g key={i}>
+                <rect x={c.x} y={h - c.y - c.height} width={c.width} height={c.height} fill="#f1ede3" stroke="#b9b2a2" strokeWidth="3" />
+                <text x={c.x + c.width / 2} y={h - c.y - c.height / 2} textAnchor="middle" dominantBaseline="central" fontSize={Math.min(c.width, c.height) * 0.4} fontWeight="700" fill="#17202c">
+                  {side[i]! + 1}
+                </text>
+              </g>
+            ),
+          )}
+        </svg>
+      ))}
+    </div>
+  )
+}
+
+function SheetsPanel() {
+  const close = useStore((s) => s.closeTool)
+  const scope = useScope()
+  const [kind, setKind] = useState<SheetOptions['kind']>('pages')
+  const [per, setPer] = useState<PerSheet>(2)
+  const [paper, setPaper] = useState<PaperName>('a4')
+  const [frame, setFrame] = useState(false)
+  const options: SheetOptions = { kind, per, paper, frame }
+  const go = () => {
+    close()
+    void exportStamped({ sheets: options })
+  }
+  return (
+    <Sheet
+      title="Pages per sheet"
+      intro={`Exports ${scope.label} for printing, several to a sheet or as a booklet. Your pages here stay as they are.`}
+      onClose={close}
+      footer={
+        <>
+          <Button onClick={close}>Cancel</Button>
+          <Button variant="primary" onClick={go}>
+            {kind === 'booklet' ? 'Export booklet' : 'Export sheets'}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-5 text-sm">
+        <Choices<SheetOptions['kind']> label="What to make" value={kind} onChange={setKind} options={[{ value: 'pages', label: 'Several to a sheet' }, { value: 'booklet', label: 'Booklet' }]} />
+        <SheetPicture count={scope.count} options={options} />
+        <p role="status" className="text-center text-muted">
+          {describeSheets(scope.count, options)}
+        </p>
+        {kind === 'pages' && (
+          <div>
+            <p className="mb-1.5 font-semibold">Pages on each side</p>
+            <Choices label="Pages on each side" value={String(per)} onChange={(v) => setPer(Number(v) as PerSheet)} options={['2', '4', '6', '9'].map((v) => ({ value: v, label: v }))} />
+          </div>
+        )}
+        <div>
+          <p className="mb-1.5 font-semibold">Paper</p>
+          <Choices<PaperName> label="Paper" value={paper} onChange={setPaper} options={(Object.keys(PAPERS) as PaperName[]).map((k) => ({ value: k, label: PAPERS[k].label }))} />
+        </div>
+        <label className="flex items-center gap-3">
+          <input type="checkbox" checked={frame} onChange={(e) => setFrame(e.currentTarget.checked)} className="size-5 shrink-0 accent-[var(--ink)]" />
+          <span className="font-semibold">Thin line round each page</span>
+        </label>
+        <p className="text-muted">
+          {kind === 'booklet' ? 'Print on both sides, flipping on the short edge, then fold the stack in half. ' : ''}Links, bookmarks and form fields don’t come along; what is filled in does.
+        </p>
       </div>
     </Sheet>
   )
