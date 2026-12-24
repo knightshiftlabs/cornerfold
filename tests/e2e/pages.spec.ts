@@ -56,10 +56,10 @@ test.describe('the site pages', () => {
     await expect.poll(() => open.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(coral)
   })
 
-  test('with nothing chosen, the pages are Night, whatever the device says', async ({ page }) => {
+  test('with nothing chosen, the pages match the device, like the app', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
     await visit(page, '/about.html')
-    await expect(html(page)).toHaveAttribute('data-theme', 'dark')
+    await expect(html(page)).toHaveAttribute('data-theme', 'light')
   })
 
   test('with Auto chosen, the pages follow the device, dark or light', async ({ page }) => {

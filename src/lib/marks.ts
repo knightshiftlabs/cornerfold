@@ -12,6 +12,11 @@ export type Mark =
   | { id: string; kind: 'tick' | 'cross'; x: number; y: number; /** In points. */ size: number }
   /** An area to black out for good. It is never drawn as a mark: exporting burns it into the page picture (lib/redact.ts). */
   | { id: string; kind: 'redact'; x: number; y: number; w: number; h: number }
+  /** Markup for reviewing: a highlighter over text, which stays readable under it, or an outline around an area. */
+  | { id: string; kind: 'highlight'; x: number; y: number; w: number; h: number }
+  | { id: string; kind: 'outline'; x: number; y: number; w: number; h: number }
+  /** A freehand line. Its points are fractions of its own box, so moving or resizing it only changes the box. */
+  | { id: string; kind: 'pen'; x: number; y: number; w: number; h: number; points: [number, number][] }
 
 /** A picture used by image marks, such as a drawn signature: a PNG with see-through background. */
 export interface MarkImage {
@@ -23,6 +28,30 @@ export interface MarkImage {
 
 /** A form field's answer: text, or whether a box is ticked. Radio buttons and lists hold the chosen option. */
 export type FieldValue = string | boolean
+
+/** The review pen: its colour, for lines and outlines, and its thickness in points. */
+export const PEN_RED: [number, number, number] = [0.82, 0.16, 0.14]
+export const PEN_WIDTH = 2
+export const HIGHLIGHT: [number, number, number] = [1, 0.87, 0.25]
+export const cssColor = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(v * 255)).join(' ')})`
+
+/** The area between two corners, whichever way it was dragged, kept on the page. */
+export function areaBetween(a: [number, number], b: [number, number]) {
+  const [ax, ay, bx, by] = [clamp01(a[0]), clamp01(a[1]), clamp01(b[0]), clamp01(b[1])]
+  return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay) }
+}
+
+/** A freehand line from the points it passed through on the page: its box, and the points as fractions of that box. */
+export function penStroke(path: readonly [number, number][]) {
+  const on = path.map(([x, y]): [number, number] => [clamp01(x), clamp01(y)])
+  const xs = on.map((p) => p[0])
+  const ys = on.map((p) => p[1])
+  const [x, y] = [Math.min(...xs), Math.min(...ys)]
+  // Never a box of no size, so a dead straight line can still be divided into fractions, selected and resized.
+  const w = Math.max(0.002, Math.max(...xs) - x)
+  const h = Math.max(0.002, Math.max(...ys) - y)
+  return { x, y, w, h, points: on.map(([px, py]): [number, number] => [(px - x) / w, (py - y) / h]) }
+}
 
 /** The line height used for several lines of text, as a multiple of the size. */
 export const LINE_HEIGHT = 1.25

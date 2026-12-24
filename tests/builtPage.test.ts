@@ -84,7 +84,7 @@ describe('the How it’s built page', () => {
 
   it('runs the redaction test on every way out it names, and the weekly mutation testing it describes', () => {
     const spec = read('tests/e2e/redact-everywhere.spec.ts')
-    for (const way of ['Export', 'Split into separate PDFs', 'Split by ranges', 'Compress', 'Protect with password', 'Page numbers', 'Watermark', 'Trim or resize', '/^Save as images/', '/^Save as text/']) expect(spec).toContain(way)
+    for (const way of ['Export', 'Split into separate PDFs', 'Split by ranges', 'Compress', 'Protect with password', 'Page numbers', 'Header and footer', 'Watermark', 'Trim or resize', '/^Save as images/', '/^Save as text/']) expect(spec).toContain(way)
     expect(read('tests/e2e/redacted.ts')).toContain('enumerateIndirectObjects') // every object, used or not
     const stryker = JSON.parse(read('stryker.config.json'))
     expect(stryker.thresholds.break).toBe(85)

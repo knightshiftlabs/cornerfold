@@ -5,6 +5,7 @@
 
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 import { LABEL_MARK, readLists, readStyleNumbering, writeLabels } from './wordNumbering'
+import { boundedZip, ZipTooLargeError } from './safeZip'
 import JSZip from 'jszip'
 import mammoth from 'mammoth'
 
@@ -604,8 +605,10 @@ export class NotWordError extends Error {}
 export async function readWord(bytes: Uint8Array): Promise<{ blocks: Block[]; setup: Setup }> {
   let zip: JSZip
   try {
+    bytes = boundedZip(bytes)
     zip = await JSZip.loadAsync(bytes)
-  } catch {
+  } catch (e) {
+    if (e instanceof ZipTooLargeError) throw e
     throw new NotWordError()
   }
   if (!zip.file('word/document.xml')) throw new NotWordError()

@@ -725,14 +725,15 @@ describe('the large preview', () => {
   })
 })
 
-describe('the toolbar on phones', () => {
-  // jsdom can't lay out a page, so the widths are checked in a real browser. This guards the cause of the
-  // old bug: a plain `hidden` class loses to the buttons' own display style, so Split always showed on phones.
-  it('hides buttons on phones in a way that wins over their own display style', async () => {
+describe('the toolbar on phones and tablets', () => {
+  // jsdom can't lay out a page, so the widths are checked in a real browser (tests/e2e/toolbar-fit.spec.ts). This
+  // guards the cause of an old bug: a plain `hidden` class loses to the buttons' own display style, so Split always
+  // showed on phones. Below the width of the tool rail, both are in the Tools menu.
+  it('hides buttons below the tool rail’s width in a way that wins over their own display style', async () => {
     await addFourPages()
     for (const label of ['Compress', 'Split into separate PDFs']) {
       const classes = $(`header button[aria-label="${label}"]`)!.className.split(/\s+/)
-      expect(classes, label).toContain('max-sm:hidden')
+      expect(classes, label).toContain('max-lg:hidden')
       expect(classes, label).not.toContain('hidden')
     }
   })
@@ -741,10 +742,10 @@ describe('the toolbar on phones', () => {
     await addFourPages()
     useStore.getState().deselect()
     await tick()
-    expect($('header a[aria-label="Cornerfold home"]')!.className).not.toContain('max-sm:hidden')
+    expect($('header a[aria-label="Cornerfold home"]')!.className).not.toContain('max-md:hidden')
     useStore.getState().selectOnly(['p1'])
     await tick()
-    expect($('header a[aria-label="Cornerfold home"]')!.className).toContain('max-sm:hidden')
+    expect($('header a[aria-label="Cornerfold home"]')!.className).toContain('max-md:hidden')
     expect($('header button[aria-label="Undo"]')!.className).toContain('max-sm:hidden')
     useStore.getState().deselect()
   })

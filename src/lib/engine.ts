@@ -4,9 +4,10 @@ import { useStore, type Page, type Source } from './store'
 import type { UnlockResult } from './unlock'
 import type { Block, Notes, Setup } from './wordRead'
 import type { PlacedWord } from './ocrLayer'
+import type { Rebuilt } from './rebuild'
 
 type OutFile = { name: string; bytes: Uint8Array }
-export type JobResult = { word?: { bytes: Uint8Array; notes: Notes }; layered?: Uint8Array; files: OutFile[]; stats?: { original: number; size: number; met: boolean }; unlock?: UnlockResult; info?: { parts: number; oversize: number } }
+export type JobResult = { word?: { bytes: Uint8Array; notes: Notes }; layered?: Uint8Array; rebuilt?: Rebuilt | null; files: OutFile[]; stats?: { original: number; size: number; met: boolean }; unlock?: UnlockResult; info?: { parts: number; oversize: number } }
 import type { Stamps } from './stampText'
 export type JobOptions = { preset?: 'light' | 'balanced' | 'smallest'; target?: number; groups?: number[][]; maxBytes?: number; stamps?: Stamps }
 type Waiter = { resolve: (r: JobResult) => void; reject: (e: Error) => void; timer?: ReturnType<typeof setTimeout> }
@@ -47,12 +48,12 @@ export function getWorker() {
   if (worker) return worker
   worker = engineWorker()
   worker.onmessage = (e) => {
-    const { id, ok, files, stats, info, unlock, word, layered, error } = e.data
+    const { id, ok, files, stats, info, unlock, word, layered, rebuilt, error } = e.data
     const w = waiting.get(id)
     if (!w) return
     clearTimeout(w.timer)
     waiting.delete(id)
-    if (ok) w.resolve({ files, stats, info, unlock, word, layered })
+    if (ok) w.resolve({ files, stats, info, unlock, word, layered, rebuilt })
     else w.reject(new Error(error))
   }
   // A crash, or a message the engine could not read, ends every job that is waiting, and the next job starts a fresh engine.
@@ -81,10 +82,45 @@ export async function runJob(op: 'merge' | 'split' | 'compress' | 'blank' | 'sta
   if (pages.some((p) => p.marks?.some((m) => m.kind === 'redact'))) {
     const flat = await (await import('./redact')).withRedactions(pages)
     throwIfCancelled()
-    return send(op, flat.pages, name, flat.sources, options)
+    return sendOrRepair(op, flat.pages, name, () => ({ ...useStore.getState().sources, ...flat.sources }), options)
   }
-  return send(op, pages, name, useStore.getState().sources, options)
+  return sendOrRepair(op, pages, name, () => useStore.getState().sources, options)
 }
+
+/** Errors that mean a file could be shown but not read well enough to write a new one from it. */
+const DAMAGED = /parse|invalid object|xref|cannot read propert|expected instance of|undefined is not/i
+
+/**
+ * A damaged file can be shown (the reader is forgiving) and still fail on export (the writer is not). When that happens
+ * its files are rebuilt (rebuild.ts), kept in place of the damaged ones, and the job is tried once more.
+ */
+async function sendOrRepair(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp', pages: Page[], name: string, sources: () => Record<string, Source>, options?: JobOptions): Promise<JobResult> {
+  try {
+    return await send(op, pages, name, sources(), options)
+  } catch (e) {
+    if (!(e instanceof Error) || !DAMAGED.test(e.message)) throw e
+    const mended: Record<string, Source> = {}
+    for (const id of new Set(pages.map((p) => p.sourceId))) {
+      const source = useStore.getState().sources[id]
+      if (source?.kind !== 'pdf') continue
+      const fixed = await rebuildInWorker(source.bytes).catch(() => null)
+      if (fixed?.pages === source.pageCount) mended[id] = { ...source, bytes: fixed.bytes } // pages are known by their number
+    }
+    throwIfCancelled()
+    if (!Object.keys(mended).length) throw e
+    forgetSources(Object.keys(mended))
+    const all = { ...sources(), ...mended }
+    const result = await send(op, pages, name, all, options).catch(() => {
+      forgetSources(Object.keys(mended))
+      throw e
+    })
+    useStore.setState((s) => ({ sources: { ...s.sources, ...Object.fromEntries(Object.entries(mended).filter(([id]) => s.sources[id])) } }))
+    return result
+  }
+}
+
+/** Pages made from pictures that aren't in the store (pages just cleaned), put together into one PDF. */
+export const mergeWith = (pages: Page[], sources: Record<string, Source>, name: string) => (throwIfCancelled(), send('merge', pages, name, sources))
 
 function send(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp', pages: Page[], name: string, sources: Record<string, Source>, options?: JobOptions): Promise<JobResult> {
   const w = getWorker()
@@ -149,6 +185,18 @@ export function layoutInWorker(blocks: Block[], setup: Setup): Promise<{ bytes: 
       waiting.delete(id)
       reject(e instanceof Error ? e : new Error(String(e)))
     }
+  })
+}
+
+/** A damaged PDF put together again; null when no page of it can be found. */
+export function rebuildInWorker(bytes: Uint8Array): Promise<Rebuilt | null> {
+  const w = getWorker()
+  const id = ++seq
+  const copy = bytes.slice()
+  return new Promise((resolve, reject) => {
+    waiting.set(id, { resolve: (r) => resolve(r.rebuilt ?? null), reject })
+    arm(id, copy.length)
+    w.postMessage({ id, op: 'rebuild', bytes: copy }, [copy.buffer])
   })
 }
 

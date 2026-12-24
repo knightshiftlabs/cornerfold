@@ -8,6 +8,43 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-24
+
+### Added
+- Flatten a photo. Turns a photo of a page, taken at an angle, into a flat page of the right shape. It finds the paper's four corners; you check them, or drag them into place when the paper can't be told from what it lies on. It can whiten the paper too, and Undo brings the photo back. It has its own page, cornerfold.org/flatten-photo.
+- Damaged PDFs are repaired when you add them. A file with a broken index, a missing start, or its end cut off is put together again from the parts still in it, and you're told what was saved and what may be missing. Files that could be shown but not exported are repaired on the way out. Locked files, and ones with no whole page left, can't be. It has its own page, cornerfold.org/repair.
+- Pages per sheet. Export 2, 4, 6 or 9 pages on each sheet of paper, or a booklet to print on both sides and fold. Text stays text, and filled-in answers and notes are kept; links and bookmarks are not. It has its own page, cornerfold.org/pages-per-sheet.
+- Save as Markdown, in Save as text. Keeps headings, lists and, in files with accessibility tags, tables. In other files headings and lists are worked out from how the page looks. It has its own page, cornerfold.org/pdf-to-markdown.
+- A command palette: press Ctrl-K (⌘K on a Mac) anywhere to search every tool and run it with the keyboard. Before you've added a file it lists the tools and opens the one you pick with the file chooser; with pages open it runs the tool there. There's a "Find a tool" button in the tool rail for the mouse, too.
+- Highlight and draw. Drag across the page to highlight text, outline an area or draw freehand. Each mark can be moved, resized, copied to other pages or removed, and they are in everything you export. Words under a highlight stay readable. It has its own page, cornerfold.org/highlight.
+- Accessibility tags are kept. Exports from a tagged PDF still tell a screen reader what is a heading, a list, a table or a picture, and in what order to read. Before, every export lost this. Text, ticks and signatures you add are tagged too, and page numbers and watermarks are marked as decoration. A file is left untagged if any page came from an untagged file, a page is redacted, or form answers are locked in.
+- Cornerfold says so when a file is more than it can show: an XFA form that only Adobe Reader can open, a PDF portfolio (the page is only its cover), or a PDF/A archive copy (an export is an ordinary PDF).
+- Clean up scans. Straightens crooked pages, turns grey or shadowed paper white, takes out speckle and clears the dark strips a scanner leaves at the edges, with colours kept or in black and white. You see one page before and after, and Undo brings the originals back. Pages with text, links, form fields or marks of their own are left as they are, and so are photos that aren't of paper. Like everything else, it runs on your device. It has its own page, cornerfold.org/clean-scans.
+- Header and footer. Put your own text at the top and bottom of every page: left, centre and right, with the page number, the date or the file name filled in for you. It has its own page, cornerfold.org/header-footer.
+- Save your signature as a file. A signature you draw or type can be saved to your own folder and added again another day under Photo or file. Cornerfold itself still keeps no copy: signatures are forgotten when you close the tab, as before.
+- "Open with Cornerfold". Once installed as an app in Chrome or Edge on a computer, Cornerfold is offered when you open PDFs, Word files and pictures from your folders. The file goes straight from your disk to the app.
+- A redaction box can be drawn by dragging across what it should cover. A single click still places one of the usual size.
+
+### Changed
+- Compare two PDFs no longer mistakes moved text for changed text. When an edit pushes lines onto the next page, or the same document is laid out on another paper size, it reports the words that really changed and counts the pages where only the page breaks moved. It also ignores words hyphenated at a line end and joined letters such as "ﬁ", and can compare much longer pages word by word.
+- Cornerfold now matches your device's light or dark setting out of the box, and switches with it live. The theme option for this is renamed from "Auto" to "Match device". If you've already picked a theme, it's kept; this only changes what a new visitor, or anyone who never chose one, starts with.
+- Updated fonts (Funnel Sans, Hubot Sans, Caveat 5.3.1), the Word reader (mammoth 1.13.1), the Word writer (docx 9.17.0), fflate 0.8.4 and the build tool (Vite 8.4.4). The XML reader stays on 0.8: version 0.9 refuses some real Word files.
+
+### Fixed
+- Long jobs go on when you switch to another tab. Cleaning scans, reading text, saving images and applying redactions stopped while Cornerfold's tab was hidden, and only went on when you came back to it.
+- A signature picture with a see-through background can be used. Before, it was turned away with "No signature found".
+- Dialogs are solid instead of frosted glass, so the pages behind no longer show through their words, and their button bar no longer stands out as a strip of another colour.
+- Hidden layers stay hidden. In a PDF with layers, such as a drawing with notes switched off, everything Cornerfold exported showed the hidden layers too. They now stay as the author left them, and the layers can still be switched on and off in readers that support it.
+- In a long dialog, the words scrolling behind the button bar no longer show again below it.
+- On tablets and small laptops (about 640 to 1,023 pixels wide), the top bar no longer runs off the right edge and hides Export. At those widths Compress and Split are in the Tools menu, and Add files and the privacy badge show just their icons. With pages selected, the selection count drops the word "selected" until there is room for it.
+
+### Security
+- A PDF whose index claims billions of entries, by damage or on purpose, no longer keeps the export engine busy until its time limit.
+- When a page of a PDF with hidden layers is redacted, the words on those hidden layers no longer come back as invisible text in the export. New tests check that a redacted export has no title, author or bookmarks, and that nothing of the page is left in the browser's storage.
+- A Word file that would unpack to far more than is safe (a "zip bomb") is now refused with a message. Before, a small file made this way could use up the memory of the tab that opened it. PDFs already had this protection.
+- Word files are now fuzzed like PDFs, with thousands of randomly broken files, and new browser tests open files made to attack the page: scripts in names, form fields and Word text.
+- The name Cornerfold gives an export (a download, or the entries inside a zip of pictures or pages) is now cleaned of anything that could escape a folder or break an archive (path separators, "..", control characters), taken from the opened file's name at the point it is read. In practice a browser hands over only a plain name, so this is defence in depth, not a known hole.
+
 ## [1.30.0] - 2026-12-22
 
 ### Added

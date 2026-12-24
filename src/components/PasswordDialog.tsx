@@ -47,7 +47,7 @@ function Panel({ prompt }: { prompt: Prompt }) {
         aria-labelledby="lock-title"
         aria-describedby="lock-body"
         aria-busy={busy}
-        className="toast-in-up w-full max-w-md glass rounded-t-[var(--r-panel)] p-5 outline-none sm:rounded-[var(--r-panel)] sm:p-7"
+        className="toast-in-up w-full max-w-md solid rounded-t-[var(--r-panel)] p-5 outline-none sm:rounded-[var(--r-panel)] sm:p-7"
       >
         <div className="flex items-start gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-full bg-desk-2 text-link">

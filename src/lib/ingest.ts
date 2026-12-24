@@ -1,3 +1,5 @@
+import { specialKind } from './pdfKind'
+import { ZipTooLargeError } from './safeZip'
 import type { UnlockResult } from './unlock'
 import { useStore, type Page, type Source } from './store'
 import { EngineError, openPdf } from './pdf'
@@ -17,7 +19,24 @@ const WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 const isWord = (f: File) => f.type === WORD || /\.docx$/i.test(f.name)
 /** Word's older format (.doc, before 2007), which can't be read here. */
 const isOldWord = (f: File) => f.type === 'application/msword' || /\.doc$/i.test(f.name)
-const stem = (name: string) => name.replace(/\.[^.]+$/, '') || 'file'
+/**
+ * A file's name without its extension, made safe to reuse in the names of the files Cornerfold hands back (a download,
+ * or the entries inside a zip). A browser's File.name is normally just a base name, but a crafted one could carry a
+ * path ("../../x") or characters that break an archive or a save dialog, and that name flows into every export. So the
+ * separators, the parts that walk up a tree, the control characters and the characters some systems forbid in a name
+ * are taken out here, once, at the door. Letters of any language and digits are kept, so an everyday name in any script
+ * is left as it is.
+ */
+export const stem = (name: string) =>
+  name
+    .replace(/\.[^.]+$/, '') // drop the extension
+    .replace(/[/\\]/g, ' ') // path separators: never part of one name
+    .replace(/[\x00-\x1f\x7f<>:"|?*]/g, '') // control characters, and ones Windows forbids in a name
+    .replace(/\.+/g, (d) => (d.length > 1 ? '' : d)) // "..", and longer runs, can walk up a tree; a single dot is fine
+    .replace(/\s+/g, ' ')
+    .replace(/^[.\s]+|[.\s]+$/g, '') // a leading dot hides the file; a trailing dot or space is dropped by Windows
+    .slice(0, 100)
+    .trimEnd() || 'file'
 
 class UnlockDeclined extends Error {} // the person chose to skip a locked file
 class UnsupportedProtectionError extends Error {}
@@ -69,6 +88,10 @@ export async function ingestFiles(files: File[]) {
   st.setBusy(usable.length === 1 ? 'Reading file' : `Reading ${usable.length} files`)
   const problems: string[] = []
   const signed: string[] = []
+  const repaired: string[] = []
+  const archival: string[] = []
+  const forms: string[] = []
+  const portfolios: string[] = []
   const declined: string[] = []
   /** What a Word file lost on the way, said once its pages are in. */
   const wordNotes: string[] = []
@@ -88,6 +111,9 @@ export async function ingestFiles(files: File[]) {
     sources.push(r.source)
     pages.push(...r.pages)
     if (r.signed) signed.push(r.fileName)
+    if (r.repaired) repaired.push(r.repaired)
+    if (r.archival) archival.push(r.fileName)
+    if (r.special) (r.special === 'form' ? forms : portfolios).push(r.fileName)
   }
   if (pages.length) {
     stage(pages.map((p) => p.id))
@@ -95,13 +121,11 @@ export async function ingestFiles(files: File[]) {
     getWorker() // normally already running; started at load
   }
 
+  const cautions = [...repaired.slice(0, 2), ...(repaired.length > 2 ? [`${repaired.length - 2} more files were repaired too.`] : []), ...describeCautions({ forms, portfolios, signed, archival })]
   if (problems.length) {
-    st.notify(problems.length === 1 ? problems[0] : `${problems[0]} ${problems.length - 1} more couldn’t be added.`, { tone: 'error' })
-  } else if (signed.length) {
-    st.notify(
-      `${signed.length === 1 ? `${signed[0]} is` : `${signed.length} of these files are`} digitally signed. Any change, even compressing, will make the signature invalid, though the pages will look the same.`,
-      { tone: 'error' },
-    )
+    st.notify([problems.length === 1 ? problems[0] : `${problems[0]} ${problems.length - 1} more couldn’t be added.`, ...cautions].join(' '), { tone: 'error' })
+  } else if (cautions.length) {
+    st.notify(cautions.join(' '), { tone: 'error' })
   } else if (declined.length) {
     st.notify(`${declined.length === 1 ? declined[0] : `${declined.length} files`} ${declined.length === 1 ? 'was' : 'were'} skipped because ${declined.length === 1 ? 'it’s' : 'they’re'} still locked.`)
   } else if (skipped.length) {
@@ -111,7 +135,20 @@ export async function ingestFiles(files: File[]) {
   }
 }
 
-async function readFile(f: File, wordNotes: string[] = []): Promise<{ source: Source; pages: Page[]; signed: boolean; fileName: string }> {
+/** What to know before working on files that are more than their pages, the most serious first. */
+export function describeCautions({ forms, portfolios, signed, archival }: Record<'forms' | 'portfolios' | 'signed' | 'archival', string[]>): string[] {
+  const are = (names: string[], one: string, many: string) => (names.length === 1 ? `${names[0]} ${one}` : `${names.length} of these files ${many}`)
+  return [
+    forms.length && `${are(forms, 'is an XFA form, which', 'are XFA forms, which')} only Adobe Acrobat or Reader can show. The page you see here is a stand-in: open the form in Adobe Reader and print it to PDF first.`,
+    portfolios.length && `${are(portfolios, 'is a PDF portfolio', 'are PDF portfolios')}: the page here is only its cover. The documents attached to it stay attached, but Cornerfold doesn’t open them.`,
+    signed.length && `${are(signed, 'is', 'are')} digitally signed. Any change, even compressing, will make the signature invalid, though the pages will look the same.`,
+    archival.length && `${are(archival, 'is marked as PDF/A', 'are marked as PDF/A')}, for archiving. What you export is an ordinary PDF, so keep the original if you need that.`,
+  ].filter((c): c is string => !!c)
+}
+
+type Read = { source: Source; pages: Page[]; signed: boolean; archival?: boolean; special?: 'form' | 'portfolio' | null; repaired?: string; fileName: string }
+
+async function readFile(f: File, wordNotes: string[] = []): Promise<Read> {
   const id = uid()
   if (!f.size) throw new EmptyError()
   if (isOldWord(f) && !isWord(f)) throw new OldWordError()
@@ -122,7 +159,8 @@ async function readFile(f: File, wordNotes: string[] = []): Promise<{ source: So
     let read
     try {
       read = await readWord(new Uint8Array(await f.arrayBuffer()))
-    } catch {
+    } catch (e) {
+      if (e instanceof ZipTooLargeError) throw e
       throw new BadWordError()
     }
     const converted = await layoutInWorker(read.blocks, read.setup)
@@ -139,12 +177,25 @@ async function readFile(f: File, wordNotes: string[] = []): Promise<{ source: So
   if (isPdf(f)) {
     const original = new Uint8Array(await f.arrayBuffer())
     // Protected PDFs are opened with the password the person types, into a copy with no password and no restrictions.
-    const bytes = contains(original, '/Encrypt') ? await unlockFile(f.name, original) : original
-    const doc = await openPdf(id, bytes)
+    let bytes = contains(original, '/Encrypt') ? await unlockFile(f.name, original) : original
+    let repaired: string | undefined
+    const doc = await openPdf(id, bytes).catch(async (e) => {
+      // Not a PDF at all, or the reader itself didn't start: nothing to repair.
+      if (e instanceof EngineError || !contains(bytes, ' obj')) throw e
+      const { describeRepair, repairPdf } = await import('./repair')
+      const fixed = await repairPdf(bytes, (b) => openPdf(id, b))
+      if (!fixed) throw e
+      bytes = fixed.bytes
+      repaired = describeRepair(f.name, { ...fixed, pages: fixed.opened.numPages })
+      return fixed.opened
+    })
     return {
       source: { id, name: stem(f.name), kind: 'pdf', bytes, pageCount: doc.numPages },
       pages: Array.from({ length: doc.numPages }, (_, index) => ({ id: uid(), sourceId: id, index, rotation: 0 })),
       signed: contains(bytes, '/ByteRange'), // every digital signature records the byte range it covers
+      archival: contains(bytes, 'pdfaid:part'), // how a file says it is PDF/A
+      special: await specialKind(doc).catch(() => null),
+      repaired,
       fileName: f.name,
     }
   }
@@ -212,6 +263,7 @@ export function describeFileProblem(f: File, e: unknown) {
 function describe(f: File, e: unknown) {
   if (e instanceof EmptyError) return `${f.name} is empty.`
   if (e instanceof OldWordError) return `${f.name} is in Word’s older .doc format, which Cornerfold can’t read. Open it in Word and save it as .docx, then add it again.`
+  if (e instanceof ZipTooLargeError) return `${f.name} unpacks to far more than a Word file should, more than is safe to open here, so it was not opened.`
   if (e instanceof BadWordError) return `Couldn’t read ${f.name} as a Word document. It may be damaged, or saved by a program that writes .docx differently.`
   if (e instanceof ImageTooLargeError) return `${f.name} is ${Math.round(e.pixels / 1e6)} megapixels, more than Cornerfold can open safely here (the limit is ${Math.round(e.limit / 1e6)}). Make it smaller first and add it again.`
   if (e instanceof UnsupportedProtectionError) return `${f.name} uses a kind of protection Cornerfold can’t open, such as one that needs a certificate.`
@@ -220,7 +272,7 @@ function describe(f: File, e: unknown) {
       ? `${f.name} is an iPhone photo (HEIC), which this browser can’t open. Share it as a JPEG instead, or set your iPhone camera to “Most Compatible”.`
       : `${f.name} is in an image format this browser can’t open. Try a JPEG or PNG.`
   if (e instanceof EngineError) return 'Cornerfold was updated while this tab was open. Reload the page, then add your files again.'
-  return `Couldn’t read ${f.name}. It may be damaged, or it may not really be a PDF.`
+  return `Couldn’t read ${f.name}. It is damaged beyond what Cornerfold can repair, or it isn’t really a PDF.`
 }
 
 

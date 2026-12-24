@@ -30,6 +30,14 @@ export const takeRedactIntent = () => {
   return v
 }
 
+let wantsMarkdown = false
+/** True once if the link was /pdf-to-markdown, so the text panel opens with Markdown chosen. */
+export const takeMarkdownIntent = () => {
+  const v = wantsMarkdown
+  wantsMarkdown = false
+  return v
+}
+
 const OPENERS: Record<string, () => void> = {
   '/split': tool('split'),
   // Loaded when used: it draws pages, which the start page doesn't need.
@@ -41,6 +49,8 @@ const OPENERS: Record<string, () => void> = {
       openSign()
     },
   '/page-numbers': tool('numbers'),
+  '/header-footer': tool('bands'),
+  '/highlight': openSign,
   '/watermark': tool('watermark'),
   '/metadata': tool('details'),
   '/compress': () => useStore.getState().setCompressOpen(true),
@@ -49,6 +59,13 @@ const OPENERS: Record<string, () => void> = {
   '/pdf-to-text': tool('text'),
   '/extract-images': tool('pictures'),
   '/ocr': tool('ocr'),
+  '/clean-scans': tool('clean'),
+  '/flatten-photo': tool('flatten'),
+  '/pages-per-sheet': tool('sheets'),
+  '/pdf-to-markdown': () => {
+    wantsMarkdown = true
+    useStore.getState().openTool('text')
+  },
   '/compare': tool('compare'),
 }
 

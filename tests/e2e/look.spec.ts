@@ -10,9 +10,13 @@ const html = (page: import('@playwright/test').Page) => page.locator('html')
 const stored = (page: import('@playwright/test').Page) => page.evaluate((k) => localStorage.getItem(k), KEY)
 
 test.describe('theme', () => {
-  test('is Night, the dark theme, out of the box, even on a light device', async ({ page, app }) => {
+  test('matches the device out of the box: light on a light device, dark on a dark one', async ({ page, app }) => {
     await page.emulateMedia({ colorScheme: 'light' })
     await app.open()
+    await expect(html(page)).toHaveAttribute('data-theme', 'light')
+    test.skip(!(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches === false)), 'this browser ignores the emulated colour scheme')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.reload()
     await expect(html(page)).toHaveAttribute('data-theme', 'dark')
   })
 

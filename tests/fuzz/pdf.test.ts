@@ -2,12 +2,13 @@
 // Rejecting a broken file is fine. Hanging, crashing, or turning an accepted file into a broken
 // export is not. Failing inputs are saved to tests/fuzz/failures/ so they can be replayed.
 import { beforeAll, expect, it } from 'vitest'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { unzipSync } from 'fflate'
 import { PDFDocument } from '@cantoo/pdf-lib'
 import { installBrowserImageApis } from '../helpers/canvas'
 import { annotatedPdf, formPdf, inheritedRotationPdf, mixedSizesPdf, textPdf } from '../helpers/fixtures'
 import { createCanvas } from '@napi-rs/canvas'
+import { rebuildPdf } from '../../src/lib/rebuild'
 import { classifyUnhandled } from '../helpers/fuzzErrors'
 
 const ITERATIONS = Number(process.env.FUZZ_ITERATIONS ?? 400)
@@ -89,7 +90,9 @@ beforeAll(async () => {
     x.fillRect((k * 37) % 700, (k * 53) % 900, 40, 40)
   }
   img.addPage([595, 842]).drawImage(await img.embedJpg(await c.encode('jpeg', 90)), { x: 0, y: 0, width: 595, height: 842 })
-  seeds.push(await textPdf(2), await formPdf(), await annotatedPdf(), await mixedSizesPdf(), await inheritedRotationPdf(), await img.save(), await img.save({ useObjectStreams: false }))
+  // A tagged file, written out in the open so that the corruption reaches its tree of tags.
+  const tagged = await PDFDocument.load(readFileSync('tests/fixtures/tagged.pdf'))
+  seeds.push(await tagged.save({ useObjectStreams: false }), await textPdf(2), await formPdf(), await annotatedPdf(), await mixedSizesPdf(), await inheritedRotationPdf(), await img.save(), await img.save({ useObjectStreams: false }))
 })
 
 it(`survives ${ITERATIONS} corrupted PDFs (seed ${SEED})`, async () => {
@@ -132,6 +135,13 @@ it(`survives ${ITERATIONS} corrupted PDFs (seed ${SEED})`, async () => {
       tally.pdfjsRejected++
     } finally {
       await doc?.loadingTask.destroy().catch(() => {})
+    }
+    // Repairing a damaged file ends in a file that opens, or in nothing.
+    try {
+      const mended = await within(rebuildPdf(input.slice()))
+      if (mended && (await PDFDocument.load(mended.bytes, { updateMetadata: false })).getPageCount() !== mended.pages) fail(i, input, 'a repaired file lost pages')
+    } catch (e) {
+      fail(i, input, (e as Error).message === 'HANG' ? 'repair hung' : `repair failed: ${(e as Error).message}`)
     }
     // 2. The engine that builds exports and compresses.
     let pages = 0

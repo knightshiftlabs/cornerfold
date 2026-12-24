@@ -15,7 +15,10 @@ const TOOLS = [
   /^Save as text/,
   /Protect with password/,
   /Watermark/,
+  /Header and footer/,
   /Page numbers/,
+  /Clean up scans/,
+  /Pages per sheet/,
   /Fill and sign/,
   /Document details/,
 ];

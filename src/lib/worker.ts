@@ -1,5 +1,9 @@
 /// <reference lib="webworker" />
 // Heavy lifting runs here so the UI never stutters while a 300-page PDF is being built.
+import { drawSheets } from './sheetDraw'
+import { rebuildPdf } from './rebuild'
+import { carryLayers, markLayers } from './layers'
+import { allTagged, carryTags, drawTagged, type Drawn } from './tags'
 import { unlockPdf } from './unlock'
 import { DEFAULT_PAPER, placeImage, type Paper } from './paper'
 import { applyStamps, type Stamps } from './stamp'
@@ -135,6 +139,7 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
   for (const [sid, indices] of wanted) {
     const src = await sourceFor(sid, recipe)
     docsUsed.set(sid, src)
+    markLayers(src) // so that a hidden layer is still hidden in the new file
     const copied = await out.copyPages(src, indices)
     indices.forEach((ix, i) => {
       const k = `${sid}:${ix}`
@@ -151,6 +156,9 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
     return marking
   }
   const placed: Placed[] = []
+  // Answers locked into the page, and pages turned into pictures by a redaction, have no tags to match, so those files get none.
+  const taggable = !recipe.flatten && !pages.some((p) => p.sourceId.startsWith('redacted-')) && allTagged(pages.map((p) => (docsUsed.has(p.sourceId) ? { doc: docsUsed.get(p.sourceId)!, index: p.index } : undefined)))
+  const drawn: Drawn[] = []
   for (const p of pages) {
     const s = sources.get(p.sourceId)!
     let page: PDFPage
@@ -171,7 +179,14 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
       placed.push({ page })
     }
     // Marks go on before Cornerfold's own turn, so they turn with the page's content.
-    if (p.marks?.length) await drawMarks(page, p.marks, await ctx())
+    if (p.marks?.length) {
+      if (taggable) {
+        for (const m of p.marks) {
+          const d = await drawTagged(page, m, async () => drawMarks(page, [m], await ctx()))
+          if (d) drawn.push(d)
+        }
+      } else await drawMarks(page, p.marks, await ctx())
+    }
     if (normalize(p.rotation)) page.setRotation(degrees(normalize(page.getRotation().angle + p.rotation)))
   }
   // Links, bookmarks, page labels and attached files, rebuilt for the pages that are here. A redacted page arrives
@@ -180,8 +195,10 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
   await rebuildForm(out, [...wanted.keys()])
   pruneFields(out)
   if (recipe.flatten) out.getForm().flatten()
+  carryTags(out, taggable ? placed : [], drawn)
   // Nothing from a page that isn't in this file stays in it, even where nothing points to it any more.
   dropUnreachable(out)
+  carryLayers(out)
   return out
 }
 
@@ -379,6 +396,12 @@ self.onmessage = async (e: MessageEvent) => {
     }
     return
   }
+  if (e.data.op === 'rebuild') {
+    const { id, bytes } = e.data as { id: number; bytes: Uint8Array }
+    const rebuilt = await rebuildPdf(bytes).catch(() => null)
+    ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, rebuilt }, rebuilt ? [rebuilt.bytes.buffer] : [])
+    return
+  }
   if (e.data.op === 'layout') {
     const { id, blocks, setup } = e.data as { id: number; blocks: Block[]; setup: Setup }
     try {
@@ -422,6 +445,7 @@ self.onmessage = async (e: MessageEvent) => {
     } else if (op === 'stamp') {
       const doc = await assemble(pages, recipe)
       await applyStamps(doc, options?.stamps ?? {})
+      if (options?.stamps?.sheets) await drawSheets(doc, options.stamps.sheets)
       files = [{ name, bytes: await doc.save() }]
     } else if (op === 'compress') {
       const c = await compressorFor(pages, recipe)

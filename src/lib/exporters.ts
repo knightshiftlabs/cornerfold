@@ -4,7 +4,7 @@ import { baseName, download, message, targets } from './actions'
 import { throwIfCancelled } from './cancel'
 import { runJob } from './engine'
 import { checkZipBudget } from './exportBudget'
-import { pagePictures, pageText, renderPageImage } from './pdf'
+import { pagePictures, pagePieces, pageText, renderPageImage } from './pdf'
 import { hasRedactions } from './marks'
 import { useStore } from './store'
 import { combineText } from './text'
@@ -136,6 +136,21 @@ export async function collectText() {
   return { ...combineText(parts), total: list.length, name: `${baseName(list)}.txt` }
 }
 
+/** The same pages as Markdown: headings, lists and tables kept. Redacted pages give nothing, as above. */
+export async function collectMarkdown(): Promise<Awaited<ReturnType<typeof collectText>>> {
+  const st = useStore.getState()
+  const list = targets()
+  const { toMarkdown } = await import('./markdown')
+  const pages: Awaited<ReturnType<typeof pagePieces>>[] = []
+  const failed: number[] = []
+  for (const [i, p] of list.entries()) {
+    if (hasRedactions(p.marks)) continue
+    await pagePieces(st.sources[p.sourceId], p.index).then((x) => pages.push(x), () => failed.push(i + 1))
+  }
+  const withText = pages.filter((p) => p.pieces.length).length
+  return { text: toMarkdown(pages), withText, without: list.length - withText - failed.length, failed, total: list.length, name: `${baseName(list)}.md` }
+}
+
 /** Exports (the selection, or all) locked with a password. Redactions and filled-in answers are applied first, as for any export. */
 export async function exportProtected(options: ProtectOptions) {
   const st = useStore.getState()
@@ -159,12 +174,12 @@ export async function exportProtected(options: ProtectOptions) {
   }
 }
 
-/** Exports (the selection, or all) with page numbers or a watermark drawn on, or trimmed or resized. The pages here are not changed. */
+/** Exports (the selection, or all) with page numbers, a watermark, or a header and footer drawn on, trimmed or resized, or several to a sheet. The pages here are not changed. */
 export async function exportStamped(stamps: Stamps) {
   const st = useStore.getState()
   const list = targets()
   if (st.busy || !list.length) return
-  const what = stamps.layout ? (stamps.layout.kind === 'trim' ? 'trimmed' : 'resized') : stamps.watermark ? 'watermarked' : 'numbered'
+  const what = stamps.sheets ? (stamps.sheets.kind === 'booklet' ? 'booklet' : `${stamps.sheets.per}-per-sheet`) : stamps.layout ? (stamps.layout.kind === 'trim' ? 'trimmed' : 'resized') : stamps.watermark ? 'watermarked' : stamps.bands ? 'header-footer' : 'numbered'
   const name = `${baseName(list)}-${what}.pdf`
   st.setBusy('Exporting')
   try {

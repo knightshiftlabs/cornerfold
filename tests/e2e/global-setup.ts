@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createCanvas } from '@napi-rs/canvas'
-import { PDFDocument, StandardFonts, rgb } from '@cantoo/pdf-lib'
+import { PDFDocument, PDFName, PDFString, StandardFonts, rgb } from '@cantoo/pdf-lib'
 import { manyPagesPdf, mixedSizesPdf, photoJpeg, scanPdf } from '../helpers/fixtures'
 import { lockedPdf } from '../helpers/lockedSamples'
 import { sampleDocx } from '../helpers/word'
@@ -123,6 +123,18 @@ export default async function globalSetup() {
   write('report.docx', await sampleDocx())
   write('scripts.docx', await sampleDocx({ extra: ['हिन्दी में एक वाक्य, जो खोजा जा सकता है।', '这是一段中文文字，没有空格。', 'مرحبا بالعالم'] }))
   write('scanned-letter.pdf', await scannedLetterPdf())
+  write('xfa-form.pdf', await xfaPdf())
+  write('portfolio.pdf', await portfolioPdf())
+  write('hidden-layer.pdf', await hiddenLayerPdf())
+  write('archival.pdf', readFileSync('tests/fixtures/tagged.pdf'))
+  write('page-photo.jpg', await pagePhoto())
+  write('white-photo.jpg', await pagePhoto(false))
+  const sound = Buffer.from(await reportLike()).toString('latin1')
+  // The reader copes with a file whose first bytes are gone; the writer doesn't. And one cut short, its page list with it.
+  write('headless.pdf', Buffer.from('\0'.repeat(300) + sound.slice(60), 'latin1'))
+  write('cut-short.pdf', Buffer.from(sound.replace(/1 0 obj[\s\S]*?endobj/, '').replace(/2 0 obj[\s\S]*?endobj/, '').replace(/xref[\s\S]*$/, ''), 'latin1'))
+  write('crooked-scan.pdf', await crookedScanPdf())
+  write('crooked-scan.jpg', await crookedScan())
   write('jpeg-kinds.pdf', await jpegKindsPdf())
   // Scans in other scripts, drawn once by a browser with the fonts they need (see tests/fixtures/scans).
   for (const name of ['hindi', 'chinese', 'russian']) write(`scan-${name}.png`, readFileSync(join('tests/fixtures/scans', `${name}.png`)))
@@ -176,6 +188,119 @@ async function jpegKindsPdf() {
     }
   x.putImageData(px, 0, 0)
   d.addPage([600, 600]).drawImage(await d.embedJpg(await c.encode('jpeg', 98)), { x: 0, y: 0, width: 600, height: 600 })
+  return d.save()
+}
+
+/** A form only Adobe's own reader can show: elsewhere, a single page that says so. */
+async function xfaPdf() {
+  const d = await PDFDocument.create()
+  const font = await d.embedFont(StandardFonts.Helvetica)
+  d.addPage([595, 842]).drawText('Please wait...', { x: 60, y: 760, size: 16, font })
+  const c = d.context
+  const part = (s: string) => c.register(c.stream(s))
+  d.catalog.set(PDFName.of('AcroForm'), c.obj({
+    Fields: [],
+    XFA: [
+      PDFString.of('template'), part('<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="f"/></template>'),
+      PDFString.of('datasets'), part('<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"/>'),
+    ],
+  }))
+  return d.save()
+}
+/** A cover page with the real document attached. */
+async function portfolioPdf() {
+  const d = await PDFDocument.create()
+  const font = await d.embedFont(StandardFonts.Helvetica)
+  d.addPage([595, 842]).drawText('For the best experience, open this PDF portfolio in Acrobat.', { x: 60, y: 760, size: 12, font })
+  await d.attach(Buffer.from('the real document'), 'inside.txt', { mimeType: 'text/plain' })
+  d.catalog.set(PDFName.of('Collection'), d.context.obj({ Type: 'Collection', View: 'D' }))
+  return d.save()
+}
+/** A plan with a line everyone sees, and a price on a layer the author switched off. */
+async function hiddenLayerPdf() {
+  const d = await PDFDocument.create()
+  const c = d.context
+  const page = d.addPage([595, 842])
+  const layer = c.register(c.obj({ Type: 'OCG', Name: PDFString.of('Prices') }))
+  d.catalog.set(PDFName.of('OCProperties'), c.obj({ OCGs: [layer], D: { OFF: [layer] } }))
+  const font = c.register(c.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' }))
+  page.node.set(PDFName.of('Resources'), c.obj({ Font: { F1: font }, Properties: { L: layer } }))
+  const line = (y: number, words: string) => `BT /F1 14 Tf 60 ${y} Td (${words}) Tj ET`
+  page.node.set(PDFName.of('Contents'), c.register(c.stream(`${line(760, 'Plan of the ground floor')} ${line(400, 'North wing')} /OC /L BDC ${line(300, 'HIDDEN-PRICE 99000')} EMC`)))
+  return d.save()
+}
+
+async function reportLike() {
+  const d = await PDFDocument.create()
+  const font = await d.embedFont(StandardFonts.Helvetica)
+  for (let n = 1; n <= 3; n++) d.addPage([595, 842]).drawText(`Rescued page ${n}`, { x: 60, y: 760, size: 18, font })
+  return d.save({ useObjectStreams: false })
+}
+
+/** A page photographed on a wooden table, leaning away from the camera, under a lamp; or on a table as white as it is. */
+async function pagePhoto(onWood = true) {
+  const [W, H] = [1500, 2000]
+  const flat = createCanvas(1000, 1414)
+  const f = flat.getContext('2d')
+  f.fillStyle = '#e9e6df'
+  f.fillRect(0, 0, 1000, 1414)
+  f.fillStyle = '#26262a'
+  f.font = 'bold 54px sans-serif'
+  f.fillText('RENT RECEIPT 7781', 100, 170)
+  f.font = '34px sans-serif'
+  for (let i = 0; i < 20; i++) f.fillText('Received with thanks for the month of December.', 100, 290 + i * 52)
+  const c = createCanvas(W, H)
+  const x = c.getContext('2d')
+  for (let y = 0; y < H; y += 8) {
+    x.fillStyle = onWood ? `rgb(${112 + ((y * 7) % 23)} ${78 + ((y * 5) % 17)} ${50 + ((y * 3) % 13)})` : '#e6e4dd'
+    x.fillRect(0, y, W, 8)
+  }
+  // As a phone's camera sees it (a 26 mm lens), leaning 35 degrees away: each line of the page is nearer than the one before.
+  const lens = 0.61 * Math.hypot(W, H)
+  const lean = (35 * Math.PI) / 180
+  const place = (v: number) => {
+    const up = v * 1414 - 707
+    const far = 1490 - up * Math.sin(lean)
+    return { y: 930 + (lens * up * Math.cos(lean)) / far, half: (lens * 500) / far }
+  }
+  for (let v = 0; v < 1413; v += 0.5) {
+    const { y, half } = place(v / 1414)
+    x.drawImage(flat, 0, v, 1000, 1, 750 - half, y, half * 2, 1.4)
+  }
+  const lamp = x.createRadialGradient(400, 500, 100, 750, 1000, 1500)
+  lamp.addColorStop(0, 'rgb(0 0 0 / 0)')
+  lamp.addColorStop(1, 'rgb(0 0 0 / .4)')
+  x.fillStyle = lamp
+  x.fillRect(0, 0, W, H)
+  return c.encode('jpeg', 90)
+}
+
+/** A poor scan: grey paper with a shadow, three degrees crooked, with the scanner's dark edge down the left. */
+async function crookedScan() {
+  const c = createCanvas(1275, 1650) // US Letter at 150 dots to the inch
+  const x = c.getContext('2d')
+  const shade = x.createLinearGradient(0, 0, 1275, 0)
+  shade.addColorStop(0, '#a8a69e')
+  shade.addColorStop(1, '#d8d6ce')
+  x.fillStyle = shade
+  x.fillRect(0, 0, 1275, 1650)
+  x.save()
+  x.translate(637, 825)
+  x.rotate((3 * Math.PI) / 180)
+  x.translate(-637, -825)
+  x.fillStyle = '#2a2a2a'
+  x.font = 'bold 46px sans-serif'
+  x.fillText('MINUTES OF THE MEETING', 160, 230)
+  x.font = '27px sans-serif'
+  for (let i = 0; i < 24; i++) x.fillText('The committee met at noon and agreed on the budget for spring.', 160, 330 + i * 46)
+  x.restore()
+  x.fillStyle = '#0c0c0c'
+  x.fillRect(0, 0, 34, 1650)
+  return c.encode('jpeg', 88)
+}
+async function crookedScanPdf() {
+  const d = await PDFDocument.create()
+  d.addPage([612, 792]).drawImage(await d.embedJpg(await crookedScan()), { x: 0, y: 0, width: 612, height: 792 })
   return d.save()
 }
 

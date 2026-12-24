@@ -110,7 +110,7 @@ function Panel() {
         aria-modal="true"
         aria-labelledby="compress-title"
         onClick={(e) => e.stopPropagation()}
-        className="toast-in-up max-h-[92dvh] w-full max-w-lg overflow-y-auto glass rounded-t-[var(--r-panel)] p-5 outline-none sm:rounded-[var(--r-panel)] sm:p-7"
+        className="toast-in-up max-h-[92dvh] w-full max-w-lg overflow-y-auto solid rounded-t-[var(--r-panel)] p-5 outline-none sm:rounded-[var(--r-panel)] sm:p-7"
       >
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">

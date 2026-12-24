@@ -174,7 +174,7 @@ function CardFace({ page, number, selected, lifted }: { page: Page; number: numb
   return (
     <div className={`card ${selected ? 'is-selected' : ''} ${lifted ? 'is-lifted' : ''}`}>
       <div className="sheet-box">
-        <Thumb page={page} />
+        <Thumb key={`${page.sourceId}:${page.index}`} page={page} />
       </div>
       {selected && (
         <span className="sel-badge" aria-hidden="true">
@@ -192,6 +192,7 @@ function CardFace({ page, number, selected, lifted }: { page: Page; number: numb
   )
 }
 
+/** A page's picture. Its `key` is the picture's source, so a page whose picture is replaced (Clean up scans) shows the new one. */
 function Thumb({ page }: { page: Page }) {
   const source = useStore((s) => s.sources[page.sourceId])
   const [url, setUrl] = useState<string | null>(() => peekThumb(page.sourceId, page.index))

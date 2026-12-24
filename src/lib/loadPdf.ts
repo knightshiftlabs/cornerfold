@@ -4,7 +4,7 @@
 // objects on purpose (it needs them to append updates of its own), so a page that still points at one would come
 // back in the export with the deleted content on it. Loading through here applies the file's own deletions first,
 // so what is exported is what the person saw.
-import { PDFArray, PDFContext, PDFDict, PDFDocument, PDFName, PDFNumber, PDFObjectParser, PDFRawStream } from '@cantoo/pdf-lib'
+import { PDFArray, PDFContext, PDFDict, PDFDocument, PDFName, PDFNumber, PDFObjectParser, PDFRawStream, PDFXRefStreamParser } from '@cantoo/pdf-lib'
 import { unzlibSync } from 'fflate'
 
 type LoadOptions = Parameters<typeof PDFDocument.load>[1]
@@ -26,6 +26,11 @@ PDFRawStream.prototype.clone = function (this: PDFRawStream, context) {
   return PDFRawStream.of(this.dict.clone(context), this.contents, this.transform)
 }
 
+// The library also lists every entry of an index stream while reading a file, and then uses none of them. It takes the
+// number and size of the entries from the file as they are, so a damaged or hostile one saying "a hundred billion"
+// kept it counting until the job's time limit. Leaving the list out changes nothing else.
+PDFXRefStreamParser.prototype['parseEntries' as never] = (() => []) as never
+
 /** PDFDocument.load, then the file's own deletions applied (see above). */
 export async function loadPdf(bytes: Uint8Array, options: LoadOptions = {}) {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false, ...options })
@@ -39,7 +44,7 @@ export async function loadPdf(bytes: Uint8Array, options: LoadOptions = {}) {
  * plain-ASCII words of the file's structure are searched for. TextDecoder('latin1') is really windows-1252, which
  * turns some bytes into characters above 255 and so makes a string twice the file's size.
  */
-function asciiText(bytes: Uint8Array) {
+export function asciiText(bytes: Uint8Array) {
   const parts: string[] = []
   const CHUNK = 0x8000
   const buf = new Uint8Array(CHUNK)
@@ -130,6 +135,7 @@ export function xrefStreamEntries(stream: PDFRawStream): { num: number; free: bo
   let data = filters.length ? unzlibSync(stream.getContents()) : stream.getContents()
   const W = dict.lookup(PDFName.of('W'), PDFArray).asArray().map((w) => (w as PDFNumber).asNumber())
   const width = W.reduce((a, b) => a + b, 0)
+  if (width < 1 || W.some((w) => !Number.isInteger(w) || w < 0)) return []
   const parms = dict.lookup(PDFName.of('DecodeParms'))
   const predictor = parms instanceof PDFDict ? num(parms, 'Predictor') ?? 1 : 1
   if (predictor >= 10) data = unpredictPng(data, parms instanceof PDFDict ? num(parms, 'Columns') ?? width : width)
@@ -156,6 +162,7 @@ export function xrefStreamEntries(stream: PDFRawStream): { num: number; free: bo
 
 /** Undoes the PNG predictors (a filter byte before each row): none, sub, up, average and Paeth. */
 function unpredictPng(data: Uint8Array, columns: number) {
+  if (!Number.isInteger(columns) || columns < 1) return new Uint8Array(0)
   const stride = columns + 1
   const rows = Math.floor(data.length / stride)
   const out = new Uint8Array(rows * columns)

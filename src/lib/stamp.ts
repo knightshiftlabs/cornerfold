@@ -1,7 +1,8 @@
 // Page numbers and watermarks, drawn onto pages as they are seen: on a turned page, "bottom centre" is the
 // bottom of the page on screen, and the text reads upright.
+import { asArtifact } from './tags'
 import { StandardFonts, degrees, rgb, type PDFDocument, type PDFFont, type PDFPage } from '@cantoo/pdf-lib'
-import { labelsFor, seenSize, toPageSpace, turnOf, type NumberOptions, type Stamps, type WatermarkOptions } from './stampText'
+import { SLOTS, bandText, bandsEmpty, labelsFor, seenSize, toPageSpace, turnOf, type BandOptions, type NumberOptions, type Stamps, type WatermarkOptions } from './stampText'
 import { fitToPaper, trimLeavesEnough, trimmedBox, type Layout } from './layout'
 import { drawDeviceText, measure, needsDevice } from './scriptText'
 
@@ -36,6 +37,26 @@ async function drawNumber(doc: PDFDocument, page: PDFPage, font: PDFFont, label:
   const sy = o.position.startsWith('bottom') ? margin : h - margin - o.size * 0.72
   const at = toPageSpace(box, turn, sx, sy)
   await text.draw(page, at, o.size, INK, turn)
+}
+
+/** The header and footer: each place's text, made smaller when it would run into its neighbour or off the page. */
+async function drawBands(doc: PDFDocument, page: PDFPage, font: PDFFont, o: BandOptions, n: number, total: number) {
+  const box = page.getCropBox()
+  const turn = turnOf(page.getRotation().angle)
+  const [w, h] = seenSize(box, turn)
+  const margin = Math.max(18, Math.min(w, h) * 0.045)
+  for (const where of ['header', 'footer'] as const) {
+    const used = SLOTS.filter((s) => o[where][s].trim())
+    const room = used.length > 1 ? (w - 2 * margin) / 3 - 6 : w - 2 * margin
+    for (const slot of used) {
+      const text = writer(doc, font, bandText(o[where][slot].trim(), n, total))
+      const size = Math.min(o.size, (o.size * room) / Math.max(1, text.width(o.size)))
+      const width = text.width(size)
+      const sx = slot === 'left' ? margin : slot === 'right' ? w - margin - width : (w - width) / 2
+      const sy = where === 'footer' ? margin : h - margin - size * 0.72
+      await text.draw(page, toPageSpace(box, turn, sx, sy), size, INK, turn)
+    }
+  }
 }
 
 async function drawWatermark(doc: PDFDocument, page: PDFPage, font: PDFFont, o: WatermarkOptions) {
@@ -83,11 +104,16 @@ function applyLayout(page: PDFPage, layout: Layout, n: number) {
 export async function applyStamps(doc: PDFDocument, stamps: Stamps) {
   const pages = doc.getPages()
   if (stamps.layout) pages.forEach((page, i) => applyLayout(page, stamps.layout!, i + 1))
-  if (!stamps.numbers && !stamps.watermark?.text.trim()) return
+  const bands = stamps.bands && !bandsEmpty(stamps.bands) ? stamps.bands : null
+  if (!stamps.numbers && !stamps.watermark?.text.trim() && !bands) return
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const labels = stamps.numbers ? labelsFor(pages.length, stamps.numbers) : []
   for (const [i, page] of pages.entries()) {
-    if (stamps.watermark?.text.trim()) await drawWatermark(doc, page, font, stamps.watermark)
-    if (stamps.numbers && labels[i]) await drawNumber(doc, page, font, labels[i]!, stamps.numbers)
+    // Marked as decoration, so a screen reader doesn't read the watermark and the page number into every page's text.
+    await asArtifact(page, async () => {
+      if (stamps.watermark?.text.trim()) await drawWatermark(doc, page, font, stamps.watermark)
+      if (bands && !(bands.skipFirst && i === 0)) await drawBands(doc, page, font, bands, i + 1, pages.length)
+      if (stamps.numbers && labels[i]) await drawNumber(doc, page, font, labels[i]!, stamps.numbers)
+    })
   }
 }
