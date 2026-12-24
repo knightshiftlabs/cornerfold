@@ -214,6 +214,27 @@ export async function drawPage(source: Source, index: number, rotation: number, 
   }
 }
 
+/** Part of a PDF page as pixels, drawn as if the whole page were `longPx` pixels on its longest side. */
+export async function drawPart(source: Source, index: number, part: Box, longPx: number): Promise<ImageData> {
+  const doc = await fullDoc(source.id)
+  if (!doc) throw new Error('Document not loaded')
+  const page = await doc.getPage(index + 1)
+  const base = page.getViewport({ scale: 1 })
+  const scale = longPx / Math.max(base.width, base.height)
+  const [w, h] = [base.width * scale, base.height * scale]
+  const [x, y] = [Math.floor(part.x * w), Math.floor(part.y * h)]
+  const canvas = document.createElement('canvas')
+  try {
+    canvas.width = Math.max(1, Math.ceil((part.x + part.w) * w) - x)
+    canvas.height = Math.max(1, Math.ceil((part.y + part.h) * h) - y)
+    await page.render({ canvas, viewport: page.getViewport({ scale, offsetX: -x, offsetY: -y }) }).promise
+    page.cleanup()
+    return canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+  } finally {
+    canvas.width = canvas.height = 0
+  }
+}
+
 let active = 0
 const queue: (() => void)[] = []
 /**

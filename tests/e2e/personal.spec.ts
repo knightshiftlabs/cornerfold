@@ -1,5 +1,6 @@
 // Hide personal numbers, end to end: what it lists, what it covers, and that what it covered is gone from the file.
 import { test, expect } from './fixtures'
+import { CODE_MIDDLES } from './global-setup'
 import { inkAt, seenText } from './pdf'
 import type { Page } from '@playwright/test'
 import { PDFDocument, StandardFonts, type PDFFont } from '@cantoo/pdf-lib'
@@ -94,6 +95,26 @@ test('a scan is read first when asked, and its numbers are covered like any othe
   expect(one).not.toMatch(/2345|6789|0124|asha/)
   const at = (x: number, line: number): [number, number] => [x / 1654, (185 + line * 140) / 1100]
   expect(await inkAt(bytes, [at(360, 1), at(500, 1), at(620, 1), at(300, 2), at(600, 2)], 1, true)).toEqual([true, true, true, true, true])
+})
+
+test('QR codes are found and covered however they were put on the page', async ({ app }) => {
+  const { page } = app
+  await openPanel(app, 'codes.pdf', 6)
+  await expect(status(page)).toHaveText('5 found.', { timeout: 60_000 })
+  await cover(page)
+  const { bytes } = await app.exportPdf()
+  for (const [i, middle] of CODE_MIDDLES.entries()) {
+    const text = (await words(bytes))[i]
+    if (!middle) {
+      expect(text).toContain('No code here')
+      continue
+    }
+    const [x, y] = middle
+    const [w, h] = i === 1 ? [842, 595] : [595, 842]
+    // Black through and through from the middle out to where each side of the code nearly ends.
+    const around = [[0, 0], [38, 0], [-38, 0], [0, 38], [0, -38]].map(([dx, dy]): [number, number] => [x + dx / w, y + dy / h])
+    expect(await inkAt(bytes, i === 2 ? around.slice(0, 1) : around, i + 1, true), `page ${i + 1}`).not.toContain(false)
+  }
 })
 
 test('text typed in Cornerfold is looked through too, and a number in the file’s name is left out of the export’s', async ({ app }) => {

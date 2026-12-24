@@ -1,7 +1,7 @@
 // Finding things on a page to cover them: words someone typed in, or personal numbers and QR codes. Kept apart from
 // pdf.ts so that none of it is in the first download; it arrives with Fill and sign.
 import type { PDFPageProxy } from 'pdfjs-dist'
-import { cleanMaxPx, drawPage, loadedDoc, loadPdfEngine, measureText } from './pdf'
+import { cleanMaxPx, drawPage, drawPart, loadedDoc, loadPdfEngine, measureText } from './pdf'
 import type { Page, Source } from './store'
 import { LINE_HEIGHT, type Mark } from './marks'
 import { boxFromPhoto, type Box } from './redactGeometry'
@@ -37,10 +37,7 @@ interface Finder<H extends Hit> {
 const asPiece = (str: string): Piece => ({ str, transform: [10, 0, 0, 10, 0, 0], width: 10 * str.length, height: 10 })
 const anywhere: ToFraction = (x, y) => [0.5 + x / 1e6, 0.5 - y / 1e6]
 
-interface Look {
-  may: (page: PDFPageProxy, pieces: readonly Piece[]) => Promise<boolean>
-  at: (picture: Raster) => void
-}
+const WHOLE: Box = { x: 0, y: 0, w: 1, h: 1 }
 
 /** A page to look at: which one of its file, and what was added to it in Cornerfold. */
 export type Spot = Pick<Page, 'index' | 'marks'>
@@ -61,12 +58,13 @@ function inTyped<H extends Hit>(marks: readonly Mark[] | undefined, [pw, ph]: re
 /**
  * What a finder picks out of one page, as boxes ready to be redacted. `hasText` says whether the page has any words to
  * search at all: a scan or a photo has none, however many can be read on it by eye. What is typed in a form field or a
- * note is searched too, and covered whole. `look` sees the page's picture, for what isn't words (QR codes), if it may.
+ * note is searched too, and covered whole. `look` is shown the parts of the page's picture that
+ * could hold a QR code, which isn't words.
  */
-async function pageFinds<H extends Hit>(source: Source, { index, marks }: Spot, find: Finder<H>, answers: Record<string, unknown>, paper: Paper, look?: Look): Promise<{ hasText: boolean; hits: H[] }> {
+async function pageFinds<H extends Hit>(source: Source, { index, marks }: Spot, find: Finder<H>, answers: Record<string, unknown>, paper: Paper, look?: (picture: Raster, part: Box) => void): Promise<{ hasText: boolean; hits: H[] }> {
   if (source.kind !== 'pdf') {
     const { page } = placeImage((source.width ?? 1) * 0.75, (source.height ?? 1) * 0.75, paper)
-    if (look) await drawPage(source, index, 0, Math.min(cleanMaxPx(), Math.max(source.width ?? 1, source.height ?? 1)), 'image/jpeg', (ctx, w, h) => look.at(ctx.getImageData(0, 0, w, h)))
+    if (look) await drawPage(source, index, 0, Math.min(cleanMaxPx(), Math.max(source.width ?? 1, source.height ?? 1)), 'image/jpeg', (ctx, w, h) => look(ctx.getImageData(0, 0, w, h), WHOLE))
     return { hasText: false, hits: inTyped(marks, page, find) }
   }
   const doc = await loadedDoc(source.id)
@@ -84,23 +82,17 @@ async function pageFinds<H extends Hit>(source: Source, { index, marks }: Spot, 
       return [vx / vp.width, vy / vp.height]
     }
     const hits = hasText ? find.onPage(pieces, toFraction) : []
-    const looking = look && (await look.may(page, pieces))
-    if (looking || hits.some((h) => h.upright)) {
+    if (hits.some((h) => h.upright)) {
       // Look at the page itself, so no box ends halfway through a letter.
-      let raster: Raster | null = null
-      await drawPage(source, index, 0, looking ? cleanMaxPx() : 2000, 'image/jpeg', (ctx, width, height) => {
-        raster = ctx.getImageData(0, 0, width, height)
-      })
-      if (raster) {
-        for (const h of hits) {
-          if (!h.upright) continue
-          const last = h.boxes.length - 1
-          h.boxes = h.boxes.map((b, i) => snapToInk(b, raster!, { left: i === 0 && h.startsWord ? 'word' : 'letter', right: i === last && h.endsWord ? 'word' : 'letter' }))
-        }
-        find.fit?.(hits, raster)
-        if (looking) look.at(raster)
+      const raster = await drawPart(source, index, WHOLE, 2000)
+      for (const h of hits) {
+        if (!h.upright) continue
+        const last = h.boxes.length - 1
+        h.boxes = h.boxes.map((b, i) => snapToInk(b, raster, { left: i === 0 && h.startsWord ? 'word' : 'letter', right: i === last && h.endsWord ? 'word' : 'letter' }))
       }
+      find.fit?.(hits, raster)
     }
+    if (look) for (const part of await placesForCodes(page, pieces, vp)) look(await drawPart(source, index, part, cleanMaxPx()), part)
     for (const { label, text, box } of boxed) for (const h of find.inField(label, text)) hits.push({ ...h, boxes: [box], upright: false })
     hits.push(...inTyped(marks, [vp.width, vp.height], find))
     return { hasText, hits }
@@ -130,23 +122,68 @@ export interface PersonalHit extends Hit {
   masked?: Pick<Hit, 'text' | 'after' | 'boxes'>
 }
 
+type Matrix = readonly number[]
+const times = (a: Matrix, b: Matrix) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]]
+/** Room left round a picture, so that a code's own clear edge is in view, and pictures cut into strips count as one. */
+const ROOM = 0.012
+
 /**
- * Whether anything on the page could be a QR code: a picture, a pattern, or a lot of drawing. Pages of plain text, most
- * of most documents, can't hold one, and drawing them large enough to look takes the better part of a second each.
+ * The parts of a page that could hold a QR code: where its pictures are, or all of it when it has patterns or a lot of
+ * drawing, or anything whose place can't be told. Nothing on a page of plain text, as most pages of most documents are:
+ * drawing them all large enough to look at takes the better part of a second each.
  */
-async function mayHoldCode(page: PDFPageProxy, pieces: readonly Piece[]) {
-  if (pieces.some((p) => /[\u2580-\u259f\ue000-\uf8ff]/.test(p.str))) return true // drawn in letters: blocks, or a font of its own
+async function placesForCodes(page: PDFPageProxy, pieces: readonly Piece[], vp: { width: number; height: number; transform: Matrix }): Promise<Box[]> {
+  if (pieces.some((p) => /[\u2580-\u259f\ue000-\uf8ff]/.test(p.str))) return [WHOLE] // drawn in letters: blocks, or a font of its own
   const { OPS } = await loadPdfEngine()
   const { fnArray, argsArray } = await page.getOperatorList()
-  const telling = new Set<number>([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject, OPS.paintImageXObjectRepeat, OPS.paintImageMaskXObjectRepeat, OPS.paintImageMaskXObjectGroup, OPS.paintInlineImageXObjectGroup, OPS.paintSolidColorImageMask, OPS.shadingFill, OPS.setFillColorN, OPS.setCharWidth, OPS.setCharWidthAndBounds])
+  const pictures = new Set<number>([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject])
+  const anywhere = new Set<number>([OPS.paintImageXObjectRepeat, OPS.paintImageMaskXObjectRepeat, OPS.paintImageMaskXObjectGroup, OPS.paintInlineImageXObjectGroup, OPS.paintSolidColorImageMask, OPS.shadingFill, OPS.setFillColorN, OPS.setCharWidth, OPS.setCharWidthAndBounds])
+  let at: Matrix = vp.transform
+  const kept: Matrix[] = []
+  let odd = 0 // inside a group or a note, whose contents are placed in ways of their own
   let drawn = 0
+  const boxes: Box[] = []
   for (let i = 0; i < fnArray.length; i++) {
-    if (telling.has(fnArray[i])) return true
-    // The smallest code has about a hundred bars and squares. Each path counts for at least one, however it is stored.
-    if (fnArray[i] === OPS.constructPath) drawn += Math.max(12, ...(argsArray[i] as unknown[]).map(numbersIn))
-    if (drawn > 600) return true
+    const [op, args] = [fnArray[i], argsArray[i] as unknown[]]
+    if (op === OPS.save) kept.push(at)
+    else if (op === OPS.restore || op === OPS.paintFormXObjectEnd) at = kept.pop() ?? at
+    else if (op === OPS.transform) at = times(at, args as unknown as Matrix)
+    else if (op === OPS.paintFormXObjectBegin) {
+      kept.push(at)
+      if (args[0]) at = times(at, args[0] as Matrix)
+    } else if (op === OPS.beginGroup || op === OPS.beginAnnotation) odd++
+    else if (op === OPS.endGroup || op === OPS.endAnnotation) odd--
+    else if (anywhere.has(op)) return [WHOLE]
+    else if (pictures.has(op)) {
+      if (odd) return [WHOLE]
+      // A picture fills the square from 0, 0 to 1, 1, put in its place by the matrix.
+      const xs = [at[4], at[0] + at[4], at[2] + at[4], at[0] + at[2] + at[4]].map((x) => x / vp.width)
+      const ys = [at[5], at[1] + at[5], at[3] + at[5], at[1] + at[3] + at[5]].map((y) => y / vp.height)
+      const [x0, y0] = [Math.max(0, Math.min(...xs) - ROOM), Math.max(0, Math.min(...ys) - ROOM)]
+      const [x1, y1] = [Math.min(1, Math.max(...xs) + ROOM), Math.min(1, Math.max(...ys) + ROOM)]
+      if (!(x1 - x0 < 1.1 && y1 - y0 < 1.1)) return [WHOLE] // a number that isn't one
+      if (x1 > x0 && y1 > y0) boxes.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
+    } else if (op === OPS.constructPath) {
+      // The smallest code has about a hundred bars and squares. Each path counts for at least one, however it is stored.
+      drawn += Math.max(12, ...args.map(numbersIn))
+      if (drawn > 600) return [WHOLE]
+    }
   }
-  return false
+  // Pictures that touch are looked at together.
+  const parts: Box[] = []
+  for (let b of boxes) {
+    for (let k = parts.length - 1; k >= 0; k--) {
+      const p = parts[k]
+      if (p.x > b.x + b.w || b.x > p.x + p.w || p.y > b.y + b.h || b.y > p.y + p.h) continue
+      const [x, y] = [Math.min(p.x, b.x), Math.min(p.y, b.y)]
+      b = { x, y, w: Math.max(p.x + p.w, b.x + b.w) - x, h: Math.max(p.y + p.h, b.y + b.h) - y }
+      parts.splice(k, 1)
+      k = parts.length // it has grown, so any of the others may touch it now
+    }
+    parts.push(b)
+    if (parts.length > 40) return [WHOLE]
+  }
+  return parts
 }
 const numbersIn = (a: unknown): number => (Array.isArray(a) ? a.reduce((n: number, x) => n + numbersIn(x), 0) : ArrayBuffer.isView(a) ? (a as Float32Array).length : typeof a === 'number' ? 1 : 0)
 
@@ -183,7 +220,7 @@ export async function personalMatches(source: Source, spot: Spot, kinds: Readonl
     },
     answers,
     paper,
-    { may: mayHoldCode, at: (picture) => (codes = findQrCodes(picture)) },
+    (picture, part) => codes.push(...findQrCodes(picture).map((b) => ({ x: part.x + b.x * part.w, y: part.y + b.y * part.h, w: b.w * part.w, h: b.h * part.h }))),
   )
   const hits = said.flatMap(({ at, part, ...h }): PersonalHit[] => {
     if (part) return []

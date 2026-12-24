@@ -33,7 +33,7 @@ body. A daily check compares the live site with a fresh build, byte for byte, he
 **Redaction.** A page with a box becomes a picture before any export sees it, in one place that every export passes
 through (`src/lib/engine.ts`). The browser tests take a redacted page out through every export there is and search the
 results: the text a reader sees, every object in the file, used or not, and the raw bytes. Every week the redaction code
-is changed in about 300 small ways, and the tests must notice at least 85% of them.
+is changed in more than 500 small ways, and the tests must notice at least 85% of them.
 
 **Hostile files.** Names, document details, form fields and Word text are only ever shown as text. New in this release,
 the app's pages also tell the browser to refuse any text that is about to become HTML or a script
