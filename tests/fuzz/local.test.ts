@@ -16,6 +16,8 @@ import { toMarkdown, type PagePieces, type Tag } from '../../src/lib/markdown'
 import { findPersonal, KINDS, luhn, nameWithoutNumbers, verhoeff, type Kind } from '../../src/lib/personal'
 import { findQrCodes } from '../../src/lib/qrFind'
 import { cleanPixels } from '../../src/lib/scanClean'
+import { lookAt, makePage } from '../../src/lib/scanPage'
+import { HOLD_MS, steadyHand } from '../../src/lib/scanSteady'
 import { bookletSides, planSheets, type PerSheet } from '../../src/lib/sheets'
 import { qrLike } from '../helpers/qr'
 
@@ -199,6 +201,42 @@ it('a flattened photo has a sane size for any four corners a hand could drag', (
     expect(trueShape(c, w, h)).toBeGreaterThan(0)
     const size = flatSize(c, w, h, 3600, t.pick(['auto', 'a4', 'letter']))
     for (const v of Object.values(size).flat()) if (typeof v === 'number') expect(Number.isFinite(v) && v > 0, JSON.stringify(size)).toBe(true)
+  })
+})
+
+it('the scanner makes a page of any picture, with its corners anywhere, and never one that is larger than it was asked for', () => {
+  rounds(0.15, (t) => {
+    const [width, height] = [t.int(1, 220), t.int(1, 220)]
+    const picture = { data: Uint8ClampedArray.from({ length: width * height * 4 }, () => (t.r() < 0.5 ? t.int(200, 255) : t.int(0, 255))), width, height }
+    const seen = lookAt(picture)
+    expect(!seen.corners).toBe(!seen.print)
+    const any = inOrder(Array.from({ length: 4 }, (): Point => [t.r(), t.r()])) as Corners
+    const corners = seen.corners ?? (isSheet(any) ? any : null)
+    const longest = t.int(20, 400)
+    const page = timed(2000, () => makePage(picture, { corners, paper: t.pick(['auto', 'a4', 'letter', 'card']), look: t.pick(['colour', 'grey', 'mono', 'photo']), turns: t.int(-5, 5), longest }))
+    expect(page.data.length).toBe(page.width * page.height * 4)
+    expect(Math.max(page.width, page.height)).toBeLessThanOrEqual(longest)
+    for (const v of [page.width, page.height, ...page.points]) expect(Number.isFinite(v) && v > 0, String(v)).toBe(true)
+  })
+})
+
+it('the scanner never takes two pictures without the paper having been still between them, whatever the camera shows', () => {
+  rounds(1, (t) => {
+    const hand = steadyHand()
+    const at = (dx: number, dy: number, half: number): Corners => [[0.5 - half + dx, 0.5 - half + dy], [0.5 + half + dx, 0.5 - half + dy], [0.5 + half + dx, 0.5 + half + dy], [0.5 - half + dx, 0.5 + half + dy]]
+    let [now, taken] = [0, -Infinity]
+    let place = at(0, 0, 0.3)
+    for (let i = 0; i < 120; i++) {
+      now += t.int(20, 500)
+      if (t.r() < 0.15) place = at(t.r() * 0.4 - 0.2, t.r() * 0.4 - 0.2, 0.05 + t.r() * 0.4)
+      const print = t.r() < 0.2 ? null : Float32Array.from({ length: 20 }, () => t.r() - 0.5)
+      const { aim, progress } = hand.see({ corners: t.r() < 0.1 ? null : place, print, at: now })
+      expect(progress >= 0 && progress <= 1).toBe(true)
+      if (aim !== 'shoot') continue
+      expect(now - taken).toBeGreaterThanOrEqual(HOLD_MS)
+      taken = now
+      hand.took(place, print)
+    }
   })
 })
 

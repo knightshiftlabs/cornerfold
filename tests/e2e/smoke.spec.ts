@@ -12,7 +12,9 @@ test('the app opens under the real security headers', async ({ page, app }) => {
   expect(headers['x-content-type-options']).toBe('nosniff')
   expect(headers['cross-origin-opener-policy']).toBe('same-origin')
   expect(headers['origin-agent-cluster']).toBe('?1')
-  for (const off of ['camera', 'microphone', 'clipboard-read', 'display-capture', 'usb']) expect(headers['permissions-policy']).toContain(`${off}=()`)
+  // The camera is for Scan with camera, and only for our own pages. The browser still asks first.
+  expect(headers['permissions-policy']).toContain('camera=(self)')
+  for (const off of ['microphone', 'clipboard-read', 'display-capture', 'usb']) expect(headers['permissions-policy']).toContain(`${off}=()`)
   await app.open()
   await expect(page).toHaveTitle(/Cornerfold/)
 })

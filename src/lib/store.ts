@@ -32,7 +32,7 @@ export interface Page {
 }
 
 /** The tools that open a panel of their own. */
-export type Tool = 'select' | 'split' | 'paper' | 'preview' | 'images' | 'text' | 'numbers' | 'bands' | 'watermark' | 'sign' | 'protect' | 'details' | 'layout' | 'pictures' | 'compare' | 'ocr' | 'clean' | 'flatten' | 'sheets' | 'word' | 'excel'
+export type Tool = 'select' | 'split' | 'paper' | 'preview' | 'images' | 'text' | 'numbers' | 'bands' | 'watermark' | 'sign' | 'protect' | 'details' | 'layout' | 'pictures' | 'compare' | 'ocr' | 'clean' | 'flatten' | 'sheets' | 'word' | 'excel' | 'scan'
 
 export const newId = () => crypto.randomUUID()
 

@@ -1,0 +1,682 @@
+// Scan with camera: point it at a page, and it finds the paper, takes the picture when you hold still, and goes on to the
+// next one. The pages are pulled flat and whitened, can be put right afterwards, and join the document like any others.
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { openCamera, problemOf, CameraError, type Camera, type CameraProblem } from '../../lib/camera'
+import type { Corners } from '../../lib/flattenPhoto'
+import { ImageTooLargeError } from '../../lib/imageLimits'
+import type { ScanLook, ScanPaper } from '../../lib/scanPage'
+import { addScans, cardSheet, frameOf, startScan, type MadeShot, type Scan } from '../../lib/scanRun'
+import { steadyHand, type Aim } from '../../lib/scanSteady'
+import { newId, useStore } from '../../lib/store'
+import { Segmented } from '../controls'
+import { Camera as CameraIcon, Check, ChevronLeft, ChevronRight, Images, Lamp, LoaderCircle, Plus, RotateCw, Trash2, X } from '../icons'
+import { Button, IconButton, useDialog } from '../ui'
+import { CornerEditor, START } from './CornerEditor'
+
+type Kind = 'page' | 'card'
+interface Shot {
+  id: string
+  kind: Kind
+  photo: Blob
+  /** Where the sheet is, or null to keep the whole picture. */
+  corners: Corners | null
+  turns: number
+  made?: MadeShot & { url: string; key: string }
+  problem?: string
+}
+type View = { at: 'camera' } | { at: 'pages' } | { at: 'page'; id: string; corners?: { url: string; now: Corners } }
+
+/** How often the video is looked at while aiming. Each look waits for the last, so a slow phone just looks less often. */
+const LOOK_EVERY_MS = 110
+/** Fewer dots an inch than this, and small print is hard to read. */
+const LOW_DPI = 150
+
+const PROBLEMS: Record<CameraProblem, string> = {
+  denied: 'Your browser isn’t allowed to use the camera here. You can allow it in the browser’s settings for this site, then try again.',
+  none: 'No camera was found on this device.',
+  busy: 'The camera is being used by another app. Close that one, then try again.',
+  unsupported: 'This browser can’t show the camera here.',
+}
+const SAY: Record<Kind, Record<Aim, string>> = {
+  page: { looking: 'Point the camera at a page', closer: 'Come a little closer', moving: 'Hold still', holding: 'Hold still', shoot: 'Hold still', taken: 'Got it. Bring in the next page', same: 'You have this page. Press the button to take it again' },
+  card: { looking: 'Point the camera at the card', closer: 'Come a little closer', moving: 'Hold still', holding: 'Hold still', shoot: 'Hold still', taken: 'Got it. Now the other side', same: 'You have this side. Now turn the card over' },
+}
+const dpiOf = (m: MadeShot) => Math.round(m.height / (m.points[1] / 72))
+const pagesWord = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'}`
+
+/**
+ * The phone's own Back (a button on Android, a swipe on iPhone) goes one step back inside the scanner, rather than leaving
+ * the site with the scans in it. While the scanner is open the browser's history has one extra entry, for Back to use up.
+ */
+function useBackStep(step: () => void) {
+  const latest = useRef(step)
+  latest.current = step
+  useEffect(() => {
+    const path = location.pathname
+    let open = true
+    let held = false
+    const hold = () => {
+      history.pushState({ scanning: true }, '')
+      held = true
+    }
+    hold()
+    const onPop = () => {
+      held = false
+      latest.current()
+      setTimeout(() => open && hold())
+    }
+    window.addEventListener('popstate', onPop)
+    return () => {
+      open = false
+      window.removeEventListener('popstate', onPop)
+      // Once pages have been added the address has moved on (routes.ts), and there is nothing to take back.
+      if (held && location.pathname === path) history.back()
+    }
+  }, [])
+}
+
+export default function ScanCamera() {
+  const close = useStore((s) => s.closeTool)
+  const [view, setView] = useState<View>({ at: 'camera' })
+  const [kind, setKind] = useState<Kind>('page')
+  const [shots, setShots] = useState<Shot[]>([])
+  const [look, setLook] = useState<ScanLook>('colour')
+  const [paper, setPaper] = useState<Exclude<ScanPaper, 'card'>>('auto')
+  const [problem, setProblem] = useState<CameraProblem | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [hidden, setHidden] = useState(document.hidden)
+  const [camera, setCamera] = useState<Camera | null>(null)
+  const [size, setSize] = useState<[number, number] | null>(null)
+  const [outline, setOutline] = useState<Corners | null>(null)
+  const [aim, setAim] = useState<{ aim: Aim; progress: number }>({ aim: 'looking', progress: 0 })
+  const [auto, setAuto] = useState(true)
+  const [light, setLight] = useState(false)
+  const [taking, setTaking] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  const root = useRef<HTMLDivElement>(null)
+  const video = useRef<HTMLVideoElement>(null)
+  const files = useRef<HTMLInputElement>(null)
+  const phone = useRef<HTMLInputElement>(null)
+  const session = useRef<Scan | null>(null)
+  const hand = useRef(steadyHand())
+  const seen = useRef<{ corners: Corners | null; print: Float32Array | null }>({ corners: null, print: null })
+  const busy = useRef(false)
+  /** What the loop below needs to know, without starting it afresh each time one of them changes. */
+  const now = useRef({ auto, kind, shots, camera })
+  now.current = { auto, kind, shots, camera }
+  const scan = () => (session.current ??= startScan())
+
+  useEffect(() => {
+    const onHide = () => setHidden(document.hidden)
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      session.current?.end()
+      for (const s of now.current.shots) if (s.made) URL.revokeObjectURL(s.made.url)
+    }
+  }, [])
+
+  // The camera is on only while the scanner is open and the tab can be seen.
+  useEffect(() => {
+    if (hidden) return
+    let wanted = true
+    let mine: Camera | null = null
+    setProblem(null)
+    openCamera(() => {
+      setProblem('busy')
+      setCamera(null)
+    }).then(
+      (c) => {
+        if (!wanted) return c.stop()
+        mine = c
+        setCamera(c)
+        const v = video.current!
+        v.srcObject = c.stream
+        void v.play().catch(() => {}) // it also has autoplay; whichever comes first
+      },
+      (e) => wanted && setProblem(e instanceof CameraError ? e.problem : problemOf(e)),
+    )
+    return () => {
+      wanted = false
+      mine?.stop()
+      setCamera(null)
+      setLight(false)
+      setOutline(null)
+      if (video.current) video.current.srcObject = null
+    }
+  }, [attempt, hidden])
+
+  // While pages are being looked over nothing is taken from the camera, though it stays ready to go on.
+  const aiming = view.at === 'camera' && !!camera && !leaving
+  useEffect(() => {
+    camera?.stream.getVideoTracks().forEach((t) => (t.enabled = view.at === 'camera'))
+  }, [camera, view.at])
+
+  // Another app, or the phone's own camera screen, may have taken the camera. Coming back to this one asks for it again.
+  useEffect(() => {
+    if (view.at === 'camera' && problem === 'busy' && shots.length) setAttempt((n) => n + 1)
+  }, [view.at])
+
+  // What went wrong is said on the screen it went wrong on; over the camera it gives the line back to the aiming words.
+  useEffect(() => {
+    if (view.at === 'camera') setNotice(null)
+  }, [view.at])
+  useEffect(() => {
+    if (!notice || view.at !== 'camera') return
+    const t = setTimeout(() => setNotice(null), 5000)
+    return () => clearTimeout(t)
+  }, [notice, view.at])
+
+  useEffect(() => {
+    if (!aiming) return
+    void video.current?.play().catch(() => {}) // a phone may have paused it meanwhile
+    let wanted = true
+    let timer: ReturnType<typeof setTimeout>
+    const step = async () => {
+      const v = video.current
+      if (v && v.readyState >= 2 && v.videoWidth && !busy.current) {
+        const s = await scan().look(v).catch(() => null)
+        if (!wanted) return
+        if (s && !busy.current) {
+          seen.current = s
+          setOutline(s.corners)
+          const r = hand.current.see({ ...s, at: performance.now() })
+          setAim((a) => (a.aim === r.aim && a.progress === r.progress ? a : r))
+          if (r.aim === 'shoot' && now.current.auto) await shoot()
+        }
+      }
+      if (wanted) timer = setTimeout(() => void step(), LOOK_EVERY_MS)
+    }
+    void step()
+    return () => {
+      wanted = false
+      clearTimeout(timer)
+    }
+  }, [aiming])
+
+  /** Takes a picture of what the camera sees now. */
+  const shoot = async () => {
+    const [v, c] = [video.current, now.current.camera]
+    if (busy.current || !v?.videoWidth || !c) return
+    busy.current = true
+    setTaking(true)
+    const live = seen.current
+    try {
+      // The video's frame first: it is this very moment, held still. Then a full-size picture, where the browser has one.
+      const frame = await frameOf(v)
+      navigator.vibrate?.(25)
+      const still = await c.still(Math.max(v.videoWidth, v.videoHeight))
+      const larger = still && (await scan().find(still).catch(() => null))
+      const useStill = !!larger && (!!larger.corners || !live.corners)
+      const corners = useStill ? larger.corners : ((await scan().find(frame)).corners ?? live.corners)
+      hand.current.took(live.corners, live.print)
+      setAim({ aim: 'taken', progress: 1 })
+      add([{ photo: useStill ? still : frame, corners }])
+    } catch (e) {
+      setNotice(`Couldn’t take that picture: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      busy.current = false
+      setTaking(false)
+    }
+  }
+
+  const add = (taken: { photo: Blob; corners: Corners | null }[]) => {
+    setNotice(null)
+    const k = now.current.kind
+    const next = [...now.current.shots, ...taken.map((t): Shot => ({ id: newId(), kind: k, turns: 0, ...t }))]
+    now.current.shots = next
+    setShots(next)
+    // Both sides of a card are all there is to scan.
+    if (k === 'card' && next.filter((s) => s.kind === 'card').length % 2 === 0) setView({ at: 'pages' })
+  }
+
+  const fromFiles = async (list: FileList | null) => {
+    const taken: { photo: Blob; corners: Corners | null }[] = []
+    const failed: string[] = []
+    setTaking(true)
+    for (const f of [...(list ?? [])]) {
+      try {
+        taken.push({ photo: f, corners: (await scan().find(f)).corners })
+      } catch (e) {
+        failed.push(e instanceof ImageTooLargeError ? `${f.name} is too large to open safely here.` : `${f.name} couldn’t be opened as a photo.`)
+      }
+    }
+    setTaking(false)
+    if (taken.length) {
+      add(taken)
+      setView({ at: 'pages' })
+    }
+    if (failed.length) setNotice(failed.length === 1 ? failed[0] : `${failed[0]} ${failed.length - 1} more couldn’t be opened either.`)
+  }
+
+  // Each photo is made into a page, and made again when its corners, its turn or the look of the pages change.
+  const wantedKey = (s: Shot) => JSON.stringify([s.corners, s.turns, look, s.kind === 'card' ? 'card' : paper])
+  const making = useRef(new Map<string, string>())
+  useEffect(() => {
+    for (const s of shots) {
+      const key = wantedKey(s)
+      if (s.made?.key === key || making.current.get(s.id) === key) continue
+      making.current.set(s.id, key)
+      const still = () => making.current.get(s.id) === key && now.current.shots.some((x) => x.id === s.id)
+      const put = (change: Partial<Shot>) => setShots((all) => all.map((x) => (x.id === s.id ? { ...x, ...change } : x)))
+      // Whitening is for paper: on a card it would bleach the photo and the colours, so those are kept unless grey is asked for.
+      const job = { corners: s.corners, turns: s.turns, paper: s.kind === 'card' ? ('card' as const) : paper, look: s.kind === 'card' && look === 'colour' ? ('photo' as const) : look }
+      scan()
+        .make(s.photo, job)
+        .then(
+          (m) => {
+            if (!still()) return
+            const old = now.current.shots.find((x) => x.id === s.id)?.made?.url
+            put({ made: { ...m, url: URL.createObjectURL(m.picture), key }, problem: undefined })
+            if (old) setTimeout(() => URL.revokeObjectURL(old), 1000)
+          },
+          (e) => still() && put({ problem: e instanceof Error ? e.message : String(e) }),
+        )
+        .finally(() => making.current.get(s.id) === key && making.current.delete(s.id))
+    }
+  }, [shots, look, paper])
+
+  const change = (id: string, to: Partial<Shot>) => setShots((all) => all.map((s) => (s.id === id ? { ...s, ...to } : s)))
+  const remove = (id: string) => {
+    const s = shots.find((x) => x.id === id)
+    if (s?.made) URL.revokeObjectURL(s.made.url)
+    const left = shots.filter((x) => x.id !== id)
+    now.current.shots = left
+    setShots(left)
+    setView(left.length ? { at: 'pages' } : { at: 'camera' })
+    hand.current.again()
+  }
+  const move = (id: string, by: number) =>
+    setShots((all) => {
+      const at = all.findIndex((s) => s.id === id)
+      const to = at + by
+      if (to < 0 || to >= all.length) return all
+      const next = [...all]
+      ;[next[at], next[to]] = [next[to], next[at]]
+      return next
+    })
+
+  const ready = shots.filter((s) => s.made && s.made.key === wantedKey(s))
+  const allReady = shots.length > 0 && ready.length === shots.length
+  /** How many pages the scans will make: two sides of a card share one. */
+  const cards = shots.filter((s) => s.kind === 'card').length
+  const count = shots.length - cards + Math.ceil(cards / 2)
+
+  const finish = async () => {
+    setAdding(true)
+    setNotice(null)
+    try {
+      const made: MadeShot[] = []
+      let sides: MadeShot[] = []
+      const together = async () => {
+        if (sides.length) made.push(await cardSheet(sides))
+        sides = []
+      }
+      for (const s of shots) {
+        if (s.kind === 'page') {
+          await together()
+          made.push(s.made!)
+        } else if (sides.push(s.made!) === 2) await together()
+      }
+      await together()
+      await addScans(made)
+      const st = useStore.getState()
+      close()
+      st.notify(`Added ${pagesWord(made.length)}. They’re only in this tab until you save them.`, { action: { label: 'Make them searchable', run: () => useStore.getState().openTool('ocr') } })
+    } catch (e) {
+      setAdding(false)
+      setNotice(`Couldn’t add the pages: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
+  const back = () => {
+    if (adding) return
+    if (leaving) return setLeaving(false)
+    if (view.at === 'page') return setView(view.corners ? { at: 'page', id: view.id } : { at: 'pages' })
+    if (shots.length) return setLeaving(true)
+    close()
+  }
+  useDialog(root, back)
+  useBackStep(back)
+
+  // Each screen takes the focus from the one before it, whose buttons are gone.
+  const shown = leaving ? 'leaving' : view.at
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) return void (first.current = false)
+    const box = root.current!
+    ;(box.querySelector<HTMLElement>(`[data-focus="${shown}"]`) ?? box).focus()
+  }, [shown])
+
+  // Photos can be dropped on the scanner, or pasted into it.
+  const take = useRef(fromFiles)
+  take.current = fromFiles
+  useEffect(() => {
+    const onDrop = (e: DragEvent) => void (e.dataTransfer?.files.length && take.current(e.dataTransfer.files))
+    const onPaste = (e: ClipboardEvent) => void (e.clipboardData?.files.length && take.current(e.clipboardData.files))
+    window.addEventListener('drop', onDrop)
+    window.addEventListener('paste', onPaste)
+    return () => {
+      window.removeEventListener('drop', onDrop)
+      window.removeEventListener('paste', onPaste)
+    }
+  }, [])
+
+  const toggleLight = async () => {
+    try {
+      await camera!.setLight(!light)
+      setLight(!light)
+    } catch {
+      setNotice('The light couldn’t be switched on.')
+    }
+  }
+  const chooseKind = (k: Kind) => {
+    setKind(k)
+    hand.current.again()
+    setAim({ aim: 'looking', progress: 0 })
+  }
+  const pickers = (
+    <>
+      <input ref={phone} type="file" accept="image/*" capture="environment" className="hidden" aria-hidden="true" tabIndex={-1} onChange={(e) => (void fromFiles(e.currentTarget.files), (e.currentTarget.value = ''))} />
+      <input ref={files} type="file" accept="image/*" multiple className="hidden" aria-hidden="true" tabIndex={-1} onChange={(e) => (void fromFiles(e.currentTarget.files), (e.currentTarget.value = ''))} />
+    </>
+  )
+  const current = view.at === 'page' ? shots.find((s) => s.id === view.id) : undefined
+  const lastMade = [...shots].reverse().find((s) => s.made)
+
+  return (
+    <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Scan with camera" className="fixed inset-0 z-50 flex flex-col bg-black text-white outline-none">
+      {pickers}
+      {/* The camera's screen stays in place under the others, so that going back to it is instant. On a phone held sideways
+          the buttons go beside the picture, not under it. */}
+      <div className={`flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:flex-row ${view.at === 'camera' ? '' : 'invisible absolute inset-0'}`}>
+        <div className="flex shrink-0 items-center gap-2 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] [@media(max-height:500px)]:flex-col [@media(max-height:500px)]:pl-[max(0.75rem,env(safe-area-inset-left))]">
+          <DarkButton label="Close" onClick={back}>
+            <X />
+          </DarkButton>
+          <span className="ml-auto [@media(max-height:500px)]:mt-auto" />
+          {camera?.hasLight && (
+            <DarkButton label="Light" pressed={light} onClick={() => void toggleLight()}>
+              <Lamp />
+            </DarkButton>
+          )}
+          <button type="button" aria-pressed={auto} onClick={() => setAuto(!auto)} className={`h-10 rounded-full border px-4 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#ffc83d] ${auto ? 'border-[#ffc83d] bg-[#ffc83d] text-black' : 'border-white/40'}`}>
+            Auto {auto ? 'on' : 'off'}
+          </button>
+        </div>
+        <div className="relative min-h-0 flex-1 overflow-hidden">
+          <video
+            ref={video}
+            autoPlay
+            muted
+            playsInline
+            aria-label="What the camera sees"
+            className={`absolute inset-0 h-full w-full object-contain ${problem ? 'hidden' : ''}`}
+            onLoadedMetadata={(e) => setSize([e.currentTarget.videoWidth, e.currentTarget.videoHeight])}
+            onResize={(e) => setSize([e.currentTarget.videoWidth, e.currentTarget.videoHeight])}
+          />
+          {size && outline && !problem && (
+            <svg viewBox={`0 0 ${size[0]} ${size[1]}`} aria-hidden="true" data-outline="" className="pointer-events-none absolute inset-0 h-full w-full">
+              <path
+                d={`M${outline.map(([x, y]) => `${x * size[0]} ${y * size[1]}`).join('L')}Z`}
+                fill={aim.aim === 'holding' || aim.aim === 'taken' ? 'rgb(255 200 61 / .22)' : 'none'}
+                stroke="#ffc83d"
+                strokeWidth="3"
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+          )}
+          {taking && <div aria-hidden="true" className="scan-flash pointer-events-none absolute inset-0 bg-white" />}
+          {problem ? (
+            <div className="absolute inset-0 grid place-content-center justify-items-center gap-4 p-6 text-center">
+              <CameraIcon className="size-9 text-white/60" />
+              <p role="alert" className="max-w-[38ch]">
+                {PROBLEMS[problem]}
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {problem !== 'unsupported' && <LightButton onClick={() => setAttempt(attempt + 1)}>Try again</LightButton>}
+                <LightButton onClick={() => phone.current!.click()} className="[@media(pointer:fine)]:hidden">
+                  Use the phone’s camera app
+                </LightButton>
+                <LightButton onClick={() => files.current!.click()}>Choose photos</LightButton>
+              </div>
+            </div>
+          ) : !camera ? (
+            <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 p-6 text-center text-white/80">
+              <LoaderCircle className="spin size-6" aria-hidden="true" />
+              <p className="max-w-[34ch]">Your browser may ask to use the camera. What it sees stays on this device.</p>
+            </div>
+          ) : null}
+        </div>
+        <div className="shrink-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 [@media(max-height:500px)]:flex [@media(max-height:500px)]:w-64 [@media(max-height:500px)]:flex-col [@media(max-height:500px)]:justify-center [@media(max-height:500px)]:pr-[max(1rem,env(safe-area-inset-right))]">
+          <p role="status" aria-live="polite" className="mb-3 min-h-6 text-center font-semibold">
+            {notice ?? (!camera || problem ? '' : taking ? 'Taking it' : !auto && (aim.aim === 'holding' || aim.aim === 'shoot') ? 'Ready. Press the button' : kind === 'card' && cards % 2 === 1 && aim.aim === 'looking' ? 'Now the other side of the card' : SAY[kind][aim.aim])}
+          </p>
+          <div className="mb-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            <div className="scan-seg">
+              <Segmented label="What to scan" value={kind} onChange={chooseKind} options={[{ value: 'page', label: 'Pages' }, { value: 'card', label: 'ID card, both sides' }]} />
+            </div>
+          </div>
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 [@media(max-height:500px)]:gap-2">
+            <div className="justify-self-start">
+              {shots.length > 0 ? (
+                <button type="button" onClick={() => setView({ at: 'pages' })} aria-label={`Look over ${pagesWord(shots.length)}`} className="relative grid h-16 w-12 place-items-center rounded-md border-2 border-white/80 bg-white/10 outline-none focus-visible:ring-2 focus-visible:ring-[#ffc83d]">
+                  {lastMade ? <img src={lastMade.made!.url} alt="" className="h-full w-full rounded-[3px] bg-white object-cover" /> : <LoaderCircle className="spin size-4" aria-hidden="true" />}
+                  <span className="absolute -right-2.5 -top-2.5 grid h-6 min-w-6 place-items-center rounded-full bg-[#ffc83d] px-1.5 text-xs font-bold tabular-nums text-black">{shots.length}</span>
+                </button>
+              ) : (
+                <DarkButton label="Choose photos" onClick={() => files.current!.click()}>
+                  <Images />
+                </DarkButton>
+              )}
+            </div>
+            <button
+              type="button"
+              data-autofocus
+              data-focus="camera"
+              aria-label="Take the picture"
+              disabled={!camera || taking}
+              onClick={() => void shoot()}
+              className="relative grid size-[4.75rem] place-items-center rounded-full outline-none transition-transform duration-100 focus-visible:ring-4 focus-visible:ring-[#ffc83d] active:scale-95 disabled:opacity-40"
+            >
+              <svg viewBox="0 0 76 76" aria-hidden="true" className="absolute inset-0 -rotate-90">
+                <circle cx="38" cy="38" r="35" fill="none" stroke="rgb(255 255 255 / .45)" strokeWidth="4" />
+                {auto && aim.aim === 'holding' && <circle cx="38" cy="38" r="35" fill="none" stroke="#ffc83d" strokeWidth="4" pathLength={1} strokeDasharray={`${aim.progress} 1`} />}
+              </svg>
+              <span className="size-[3.6rem] rounded-full bg-white" />
+            </button>
+            <div className="justify-self-end">
+              {shots.length > 0 ? (
+                <button type="button" onClick={() => setView({ at: 'pages' })} className="h-11 rounded-full bg-[#ffc83d] px-5 font-semibold text-black [@media(max-height:500px)]:px-3.5 outline-none focus-visible:ring-2 focus-visible:ring-white">
+                  Done
+                </button>
+              ) : problem ? null : (
+                <button type="button" onClick={() => phone.current!.click()} className="max-w-28 text-right text-sm font-semibold underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-[#ffc83d] [@media(pointer:fine)]:hidden">
+                  Use the phone’s camera app
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {view.at === 'pages' && (
+        <Review title={shots.length ? `${pagesWord(count)} scanned` : 'Nothing scanned yet'} onBack={() => setView({ at: 'camera' })} backLabel="Scan more">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+            <div className="mx-auto max-w-4xl space-y-5">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                <Segmented<ScanLook> label="Look" value={look} onChange={setLook} options={[{ value: 'colour', label: 'Colour' }, { value: 'grey', label: 'Grey' }, { value: 'mono', label: 'Black and white' }, { value: 'photo', label: 'As taken' }]} />
+                {shots.length > cards && <Segmented label="Page size" value={paper} onChange={setPaper} options={[{ value: 'auto', label: 'Automatic size' }, { value: 'a4', label: 'A4' }, { value: 'letter', label: 'Letter' }]} />}
+              </div>
+              <ol className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+                {shots.map((s, i) => (
+                  <li key={s.id}>
+                    <button type="button" onClick={() => setView({ at: 'page', id: s.id })} aria-label={`${s.kind === 'card' ? 'Card side' : 'Page'} ${i + 1}: put it right`} className="group block w-full rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ink">
+                      <Picture shot={s} fresh={s.made?.key === wantedKey(s)} />
+                      <span className="mt-1.5 flex items-baseline justify-between gap-2 text-sm">
+                        <span className="font-semibold tabular-nums">{s.kind === 'card' ? `Side ${i + 1}` : i + 1}</span>
+                        <span className="text-muted">{!s.corners ? 'Check the corners' : s.made && dpiOf(s.made) < LOW_DPI ? 'Low detail' : ''}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+                <li>
+                  <button type="button" onClick={() => files.current!.click()} className="grid aspect-[1/1.414] w-full place-content-center justify-items-center gap-2 rounded-lg border-2 border-dashed border-line text-sm font-semibold text-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-ink">
+                    <Plus className="size-6" />
+                    Add photos
+                  </button>
+                </li>
+              </ol>
+              {cards > 0 && <p className="text-sm text-muted">The two sides of a card go on one A4 page, at their real size. To cover its numbers, use Hide personal numbers once it’s added.</p>}
+            </div>
+          </div>
+          <Foot notice={notice}>
+            <Button onClick={() => setLeaving(true)} disabled={adding}>
+              Throw away
+            </Button>
+            <Button variant="primary" disabled={!allReady || adding} onClick={() => void finish()}>
+              {adding || !allReady ? <LoaderCircle className="spin" aria-hidden="true" /> : <Check />}
+              {allReady ? `Add ${pagesWord(count)}` : 'Getting them ready'}
+            </Button>
+          </Foot>
+        </Review>
+      )}
+
+      {view.at === 'page' && current && (
+        <Review title={current.kind === 'card' ? 'Card' : `Page ${shots.indexOf(current) + 1} of ${shots.length}`} onBack={() => setView({ at: 'pages' })} backLabel="All pages">
+          <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto overscroll-contain p-4 text-sm">
+            {view.corners ? (
+              <div className="grid justify-items-center gap-3">
+                <CornerEditor url={view.corners.url} alt="The photo as taken" corners={view.corners.now} onChange={(c) => setView({ ...view, corners: { ...view.corners!, now: c } })} />
+                <p className="text-muted">Drag the four corners onto the corners of the paper.</p>
+              </div>
+            ) : (
+              <div className="grid justify-items-center gap-3">
+                <Picture shot={current} fresh={current.made?.key === wantedKey(current)} large />
+                {current.made && dpiOf(current.made) < LOW_DPI && (
+                  <p className="max-w-[52ch] text-center text-muted">
+                    About {dpiOf(current.made)} dots an inch, so small print may be hard to read. Come closer, or take it with the phone’s own camera app and add the photo.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+          <Foot notice={current.problem ? `This page couldn’t be made: ${current.problem}` : notice}>
+            {view.corners ? (
+              <>
+                <Button onClick={() => setView({ at: 'page', id: current.id })}>Cancel</Button>
+                <Button
+                  onClick={() => {
+                    change(current.id, { corners: null })
+                    setView({ at: 'page', id: current.id })
+                  }}
+                >
+                  Whole photo
+                </Button>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    change(current.id, { corners: view.corners!.now })
+                    setView({ at: 'page', id: current.id })
+                  }}
+                >
+                  <Check />
+                  Use these corners
+                </Button>
+              </>
+            ) : (
+              <>
+                <IconButton label="Move earlier" disabled={shots[0] === current} onClick={() => move(current.id, -1)}>
+                  <ChevronLeft />
+                </IconButton>
+                <IconButton label="Move later" disabled={shots[shots.length - 1] === current} onClick={() => move(current.id, 1)}>
+                  <ChevronRight />
+                </IconButton>
+                <IconButton label="Turn" onClick={() => change(current.id, { turns: (current.turns + 1) % 4 })}>
+                  <RotateCw />
+                </IconButton>
+                <IconButton label="Delete this page" onClick={() => remove(current.id)}>
+                  <Trash2 />
+                </IconButton>
+                <Button className="border border-line" onClick={() => setView({ at: 'page', id: current.id, corners: { url: URL.createObjectURL(current.photo), now: current.corners ?? START } })}>
+                  Corners
+                </Button>
+              </>
+            )}
+          </Foot>
+        </Review>
+      )}
+
+      {leaving && (
+        <div className="absolute inset-0 z-10 grid place-items-center bg-black/60 p-5" onMouseDown={(e) => e.target === e.currentTarget && setLeaving(false)}>
+          <div role="alertdialog" aria-labelledby="scan-leave" className="solid w-full max-w-sm rounded-[var(--r-panel)] p-5 text-fg">
+            <h2 id="scan-leave" className="display text-xl">
+              Throw away {pagesWord(shots.length)}?
+            </h2>
+            <p className="mt-1.5 text-sm text-muted">Nothing you’ve scanned is saved anywhere, so it can’t be brought back.</p>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button onClick={close}>Throw away</Button>
+              <Button variant="primary" data-focus="leaving" onClick={() => setLeaving(false)}>
+                Keep scanning
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const DarkButton = ({ label, pressed, onClick, children }: { label: string; pressed?: boolean; onClick: () => void; children: ReactNode }) => (
+  <button type="button" aria-label={label} title={label} aria-pressed={pressed} onClick={onClick} className={`grid size-11 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#ffc83d] [&_svg]:size-5 ${pressed ? 'bg-[#ffc83d] text-black' : 'bg-white/15'}`}>
+    {children}
+  </button>
+)
+const LightButton = ({ onClick, className = '', children }: { onClick: () => void; className?: string; children: ReactNode }) => (
+  <button type="button" onClick={onClick} className={`h-11 rounded-full bg-white px-5 font-semibold text-black outline-none focus-visible:ring-2 focus-visible:ring-[#ffc83d] ${className}`}>
+    {children}
+  </button>
+)
+
+function Review({ title, onBack, backLabel, children }: { title: string; onBack: () => void; backLabel: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-desk-2 text-fg">
+      <div className="flex shrink-0 items-center gap-3 border-b border-line bg-desk px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-6">
+        <Button onClick={onBack} className="!px-2.5">
+          <ChevronLeft />
+          {backLabel}
+        </Button>
+        <h2 className="ml-auto truncate font-semibold tabular-nums">{title}</h2>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+const Foot = ({ notice, children }: { notice: string | null; children: ReactNode }) => (
+  <div className="shrink-0 border-t border-line bg-desk px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-6">
+    {notice && (
+      <p role="alert" className="mb-2 text-sm font-medium">
+        {notice}
+      </p>
+    )}
+    <div className="flex flex-wrap items-center justify-end gap-2">{children}</div>
+  </div>
+)
+
+function Picture({ shot, fresh, large }: { shot: Shot; fresh: boolean; large?: boolean }) {
+  return (
+    <span className={`relative grid place-items-center overflow-hidden rounded-lg border border-line bg-paper ${large ? 'min-h-40 min-w-40' : shot.kind === 'card' ? 'aspect-[1.586]' : 'aspect-[1/1.414]'}`}>
+      {shot.made && <img src={shot.made.url} alt={large ? 'The page as it will be added' : ''} className={large ? 'block max-h-[62dvh] max-w-full [@media(max-height:500px)]:max-h-[50dvh]' : 'h-full w-full object-contain'} />}
+      {!fresh && !shot.problem && (
+        <span className="absolute inset-0 grid place-items-center bg-black/10">
+          <LoaderCircle className="spin size-5 text-[var(--on-paper)]" aria-hidden="true" />
+        </span>
+      )}
+    </span>
+  )
+}
