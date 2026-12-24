@@ -2,7 +2,7 @@
 // Rejecting a broken file is fine. Hanging, crashing, or turning an accepted file into a broken
 // export is not. Failing inputs are saved to tests/fuzz/failures/ so they can be replayed.
 import { beforeAll, expect, it } from 'vitest'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { unzipSync } from 'fflate'
 import { PDFDocument } from '@cantoo/pdf-lib'
 import { installBrowserImageApis } from '../helpers/canvas'
@@ -89,7 +89,9 @@ beforeAll(async () => {
     x.fillRect((k * 37) % 700, (k * 53) % 900, 40, 40)
   }
   img.addPage([595, 842]).drawImage(await img.embedJpg(await c.encode('jpeg', 90)), { x: 0, y: 0, width: 595, height: 842 })
-  seeds.push(await textPdf(2), await formPdf(), await annotatedPdf(), await mixedSizesPdf(), await inheritedRotationPdf(), await img.save(), await img.save({ useObjectStreams: false }))
+  // A tagged file, written out in the open so that the corruption reaches its tree of tags.
+  const tagged = await PDFDocument.load(readFileSync('tests/fixtures/tagged.pdf'))
+  seeds.push(await tagged.save({ useObjectStreams: false }), await textPdf(2), await formPdf(), await annotatedPdf(), await mixedSizesPdf(), await inheritedRotationPdf(), await img.save(), await img.save({ useObjectStreams: false }))
 })
 
 it(`survives ${ITERATIONS} corrupted PDFs (seed ${SEED})`, async () => {

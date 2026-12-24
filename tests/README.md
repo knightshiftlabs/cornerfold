@@ -24,6 +24,7 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `safeZip.test.ts` | Word files built as zip bombs: refused by their stated size, and never given more room than they state when they lie about it |
 | `scanClean.test.ts` | Cleaning scans, on made-up pages: tilt found to a fifth of a degree, paper whitened with colours and headings kept, dark edges cleared, photos left untouched |
 | `layers.test.ts` | Layers a PDF's author hid stay hidden in every export, and layers of pages left out aren't named in it |
+| `tags.test.ts` | Accessibility tags on a real tagged file: the export reads the same to a screen reader, follows a new page order, names nothing from a page left out, and gives up safely on a broken tree |
 | `markup.test.ts` | Highlights, outlines and freehand lines, and headers and footers: the geometry and what reaches the PDF |
 | `openWith.test.ts` | Files opened from the computer's own file menus |
 | `bombs.test.ts` | Deliberately malicious files: images that claim to be enormous, data that unpacks far beyond what it declares, fake page counts, absurd nesting, loops in form fields |
@@ -77,6 +78,7 @@ that installs with the other packages.
 | File | What it checks |
 | --- | --- |
 | `clean-scans.spec.ts` | Clean up scans in the browser: a crooked grey scan comes out straight and white and can be undone; pages with text or a redaction are left alone |
+| `special-files.spec.ts` | What Cornerfold says about XFA forms, portfolios and PDF/A files, tags after export and compression, and hidden layers on a redacted page |
 | `smoke.spec.ts` | The security headers really arrive, and every page of the site loads under them |
 | `files.spec.ts` | Adding files: the picker, every image type, drag and drop, paste, files that can't be used |
 | `edit.spec.ts` | Moving pages with a mouse and with the keyboard alone, rotating, deleting, selecting, undo and redo |
@@ -138,5 +140,7 @@ The manual checklist in the torture-test pack covers these. Run it before any re
 file handling.
 
 ## Benchmarks
+
+`npm run bench:accuracy` measures how many words OCR gets right on pages whose words are known. Results: `docs/ACCURACY.md`.
 
 `tests/bench/` (run with `npm run bench`, not part of `npm test`) times the main jobs in real Chrome on generated files of real sizes, and records the browser's memory. Its limits are loose (about five times normal), so it only fails when something becomes many times slower. Results: `docs/PERFORMANCE.md`.

@@ -55,6 +55,16 @@ What each column means:
 
 Two runs on the same machine agreed to within about 0.3 s per step.
 
+**On something slower.** The same run with the page's processor slowed 4 times and 4 GB of memory reported, as a cheap
+phone might (`DEVICE_MEMORY=4 CPU_SLOWDOWN=4 npm run bench`), 24 December 2026. The slowing covers the page, not its
+workers, so this is a hint and not a phone:
+
+| Files | Open | Export | Split | Compress | Most memory |
+|---|---|---|---|---|---|
+| 500 pages of text | 6.1 s | 2.4 s | 2.0 s | 2.4 s | 1,195 MB |
+| 20 full-page photos | 2.6 s | 0.9 s | 0.6 s | 4.5 s | 1,531 MB |
+| 60 full-page photos | 5.4 s | 1.8 s | 0.8 s | 12.3 s | 1,740 MB |
+
 **Not measured yet:** fitting a file under a size limit (it compresses several times to find the right level, and is
 the slowest job: over a minute for two photo pages on a slow machine), phones, Firefox and Safari.
 

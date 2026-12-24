@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createCanvas } from '@napi-rs/canvas'
-import { PDFDocument, StandardFonts, rgb } from '@cantoo/pdf-lib'
+import { PDFDocument, PDFName, PDFString, StandardFonts, rgb } from '@cantoo/pdf-lib'
 import { manyPagesPdf, mixedSizesPdf, photoJpeg, scanPdf } from '../helpers/fixtures'
 import { lockedPdf } from '../helpers/lockedSamples'
 import { sampleDocx } from '../helpers/word'
@@ -123,6 +123,10 @@ export default async function globalSetup() {
   write('report.docx', await sampleDocx())
   write('scripts.docx', await sampleDocx({ extra: ['हिन्दी में एक वाक्य, जो खोजा जा सकता है।', '这是一段中文文字，没有空格。', 'مرحبا بالعالم'] }))
   write('scanned-letter.pdf', await scannedLetterPdf())
+  write('xfa-form.pdf', await xfaPdf())
+  write('portfolio.pdf', await portfolioPdf())
+  write('hidden-layer.pdf', await hiddenLayerPdf())
+  write('archival.pdf', readFileSync('tests/fixtures/tagged.pdf'))
   write('crooked-scan.pdf', await crookedScanPdf())
   write('crooked-scan.jpg', await crookedScan())
   write('jpeg-kinds.pdf', await jpegKindsPdf())
@@ -178,6 +182,45 @@ async function jpegKindsPdf() {
     }
   x.putImageData(px, 0, 0)
   d.addPage([600, 600]).drawImage(await d.embedJpg(await c.encode('jpeg', 98)), { x: 0, y: 0, width: 600, height: 600 })
+  return d.save()
+}
+
+/** A form only Adobe's own reader can show: elsewhere, a single page that says so. */
+async function xfaPdf() {
+  const d = await PDFDocument.create()
+  const font = await d.embedFont(StandardFonts.Helvetica)
+  d.addPage([595, 842]).drawText('Please wait...', { x: 60, y: 760, size: 16, font })
+  const c = d.context
+  const part = (s: string) => c.register(c.stream(s))
+  d.catalog.set(PDFName.of('AcroForm'), c.obj({
+    Fields: [],
+    XFA: [
+      PDFString.of('template'), part('<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="f"/></template>'),
+      PDFString.of('datasets'), part('<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"/>'),
+    ],
+  }))
+  return d.save()
+}
+/** A cover page with the real document attached. */
+async function portfolioPdf() {
+  const d = await PDFDocument.create()
+  const font = await d.embedFont(StandardFonts.Helvetica)
+  d.addPage([595, 842]).drawText('For the best experience, open this PDF portfolio in Acrobat.', { x: 60, y: 760, size: 12, font })
+  await d.attach(Buffer.from('the real document'), 'inside.txt', { mimeType: 'text/plain' })
+  d.catalog.set(PDFName.of('Collection'), d.context.obj({ Type: 'Collection', View: 'D' }))
+  return d.save()
+}
+/** A plan with a line everyone sees, and a price on a layer the author switched off. */
+async function hiddenLayerPdf() {
+  const d = await PDFDocument.create()
+  const c = d.context
+  const page = d.addPage([595, 842])
+  const layer = c.register(c.obj({ Type: 'OCG', Name: PDFString.of('Prices') }))
+  d.catalog.set(PDFName.of('OCProperties'), c.obj({ OCGs: [layer], D: { OFF: [layer] } }))
+  const font = c.register(c.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' }))
+  page.node.set(PDFName.of('Resources'), c.obj({ Font: { F1: font }, Properties: { L: layer } }))
+  const line = (y: number, words: string) => `BT /F1 14 Tf 60 ${y} Td (${words}) Tj ET`
+  page.node.set(PDFName.of('Contents'), c.register(c.stream(`${line(760, 'Plan of the ground floor')} ${line(400, 'North wing')} /OC /L BDC ${line(300, 'HIDDEN-PRICE 99000')} EMC`)))
   return d.save()
 }
 

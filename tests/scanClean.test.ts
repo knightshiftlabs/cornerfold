@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanPixels, findPaper, type CleanOptions, type Pixels } from '../src/lib/scanClean'
+import { cleanPixels, findPaper, speckle, type CleanOptions, type Pixels } from '../src/lib/scanClean'
 
 const ALL: CleanOptions = { straighten: true, whiten: true, edges: true, look: 'colour' }
 const W = 850
@@ -96,6 +96,33 @@ describe('whitening', () => {
     cleanPixels(p, { ...ALL, look: 'grey' })
     const [r, g, b] = px(p, 120, 135)
     expect([g, b]).toEqual([r, r])
+  })
+})
+
+describe('speckle', () => {
+  const noisy = (amount: number) => {
+    let seed = 5
+    const base = writing(0)
+    return page((x, y) => {
+      seed = (seed * 48271) % 2147483647
+      const n = (seed / 2147483647 - 0.5) * 2 * amount
+      return base(x, y).map((v) => v + n) as Rgb
+    })
+  }
+  it('is taken off the paper, with the ink still dark', () => {
+    const p = noisy(90)
+    cleanPixels(p, ALL)
+    let marks = 0
+    for (let y = 40; y < 110; y++) for (let x = 40; x < 800; x++) if (px(p, x, y)[0] < 200) marks++
+    expect(marks).toBeLessThan(20)
+    expect(Math.max(...px(p, 121, 135))).toBeLessThan(130)
+  })
+  it('a good scan is not softened', () => {
+    const p = page(writing(0))
+    cleanPixels(p, ALL)
+    expect(px(p, 119, 135)).toEqual(px(p, 119, 136))
+    expect(speckle(page(writing(0)))).toBeLessThan(1)
+    expect(speckle(noisy(90))).toBeGreaterThan(20)
   })
 })
 

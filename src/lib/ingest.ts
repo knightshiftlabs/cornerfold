@@ -1,3 +1,4 @@
+import { specialKind } from './pdfKind'
 import { ZipTooLargeError } from './safeZip'
 import type { UnlockResult } from './unlock'
 import { useStore, type Page, type Source } from './store'
@@ -87,6 +88,9 @@ export async function ingestFiles(files: File[]) {
   st.setBusy(usable.length === 1 ? 'Reading file' : `Reading ${usable.length} files`)
   const problems: string[] = []
   const signed: string[] = []
+  const archival: string[] = []
+  const forms: string[] = []
+  const portfolios: string[] = []
   const declined: string[] = []
   /** What a Word file lost on the way, said once its pages are in. */
   const wordNotes: string[] = []
@@ -106,6 +110,8 @@ export async function ingestFiles(files: File[]) {
     sources.push(r.source)
     pages.push(...r.pages)
     if (r.signed) signed.push(r.fileName)
+    if (r.archival) archival.push(r.fileName)
+    if (r.special) (r.special === 'form' ? forms : portfolios).push(r.fileName)
   }
   if (pages.length) {
     stage(pages.map((p) => p.id))
@@ -113,13 +119,11 @@ export async function ingestFiles(files: File[]) {
     getWorker() // normally already running; started at load
   }
 
+  const cautions = describeCautions({ forms, portfolios, signed, archival })
   if (problems.length) {
-    st.notify(problems.length === 1 ? problems[0] : `${problems[0]} ${problems.length - 1} more couldn’t be added.`, { tone: 'error' })
-  } else if (signed.length) {
-    st.notify(
-      `${signed.length === 1 ? `${signed[0]} is` : `${signed.length} of these files are`} digitally signed. Any change, even compressing, will make the signature invalid, though the pages will look the same.`,
-      { tone: 'error' },
-    )
+    st.notify([problems.length === 1 ? problems[0] : `${problems[0]} ${problems.length - 1} more couldn’t be added.`, ...cautions].join(' '), { tone: 'error' })
+  } else if (cautions.length) {
+    st.notify(cautions.join(' '), { tone: 'error' })
   } else if (declined.length) {
     st.notify(`${declined.length === 1 ? declined[0] : `${declined.length} files`} ${declined.length === 1 ? 'was' : 'were'} skipped because ${declined.length === 1 ? 'it’s' : 'they’re'} still locked.`)
   } else if (skipped.length) {
@@ -129,7 +133,20 @@ export async function ingestFiles(files: File[]) {
   }
 }
 
-async function readFile(f: File, wordNotes: string[] = []): Promise<{ source: Source; pages: Page[]; signed: boolean; fileName: string }> {
+/** What to know before working on files that are more than their pages, the most serious first. */
+export function describeCautions({ forms, portfolios, signed, archival }: Record<'forms' | 'portfolios' | 'signed' | 'archival', string[]>): string[] {
+  const are = (names: string[], one: string, many: string) => (names.length === 1 ? `${names[0]} ${one}` : `${names.length} of these files ${many}`)
+  return [
+    forms.length && `${are(forms, 'is an XFA form, which', 'are XFA forms, which')} only Adobe Acrobat or Reader can show. The page you see here is a stand-in: open the form in Adobe Reader and print it to PDF first.`,
+    portfolios.length && `${are(portfolios, 'is a PDF portfolio', 'are PDF portfolios')}: the page here is only its cover. The documents attached to it stay attached, but Cornerfold doesn’t open them.`,
+    signed.length && `${are(signed, 'is', 'are')} digitally signed. Any change, even compressing, will make the signature invalid, though the pages will look the same.`,
+    archival.length && `${are(archival, 'is marked as PDF/A', 'are marked as PDF/A')}, for archiving. What you export is an ordinary PDF, so keep the original if you need that.`,
+  ].filter((c): c is string => !!c)
+}
+
+type Read = { source: Source; pages: Page[]; signed: boolean; archival?: boolean; special?: 'form' | 'portfolio' | null; fileName: string }
+
+async function readFile(f: File, wordNotes: string[] = []): Promise<Read> {
   const id = uid()
   if (!f.size) throw new EmptyError()
   if (isOldWord(f) && !isWord(f)) throw new OldWordError()
@@ -164,6 +181,8 @@ async function readFile(f: File, wordNotes: string[] = []): Promise<{ source: So
       source: { id, name: stem(f.name), kind: 'pdf', bytes, pageCount: doc.numPages },
       pages: Array.from({ length: doc.numPages }, (_, index) => ({ id: uid(), sourceId: id, index, rotation: 0 })),
       signed: contains(bytes, '/ByteRange'), // every digital signature records the byte range it covers
+      archival: contains(bytes, 'pdfaid:part'), // how a file says it is PDF/A
+      special: await specialKind(doc).catch(() => null),
       fileName: f.name,
     }
   }

@@ -50,7 +50,7 @@ export default function OcrPanel() {
   return (
     <Sheet
       title="Read text in scans"
-      intro={`Reads the words on scanned pages and photos among ${scope}, so you can select, search and copy them, and find and redact them. The pages look exactly as before.`}
+      intro={`Reads the words on scanned pages and photos among ${scope}, so you can select, search and copy them, and find and redact them. The pages look exactly as before. Crooked, grey or speckled scans read much better after Clean up scans.`}
       onClose={close}
       footer={
         <>
