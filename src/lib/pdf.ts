@@ -474,6 +474,12 @@ export async function pageMatches(source: Source, index: number, query: string, 
   }
 }
 
+/** Whether a file has a layer that is switched off. */
+async function hidesLayers(doc: PDFDocumentProxy) {
+  for (const [, layer] of await doc.getOptionalContentConfig()) if (!layer.visible) return true
+  return false
+}
+
 /**
  * The words a redacted page keeps: those no box comes near, placed on the page as it is seen (the picture a redacted
  * page becomes), in points from its bottom left, to be written over the picture as invisible, searchable text.
@@ -482,6 +488,8 @@ export async function clearWords(source: Source, index: number, boxes: readonly 
   if (source.kind !== 'pdf') return []
   const doc = await docs.get(source.id)
   if (!doc) throw new Error('Document not loaded')
+  // Words on a layer the author hid are not in the picture, and would come back here as if they had been on the page.
+  if (await hidesLayers(doc)) return []
   const page = await doc.getPage(index + 1)
   try {
     const vp = page.getViewport({ scale: 1 })

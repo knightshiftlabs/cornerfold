@@ -3,8 +3,23 @@
 
 export type Op = { kind: 'same' | 'del' | 'ins'; words: string[] }
 
-/** The words of a page, in order. Spacing and line breaks don't count as a difference. */
-export const wordsOf = (text: string) => text.split(/\s+/).filter(Boolean)
+/** Letters some programs draw joined together, and marks that show nothing, both of which depend on the program and not on the words. */
+const JOINED: Record<string, string> = { ﬀ: 'ff', ﬁ: 'fi', ﬂ: 'fl', ﬃ: 'ffi', ﬄ: 'ffl', ﬅ: 'st', ﬆ: 'st' }
+const tidy = (text: string) => text.replace(/[ﬀ-ﬆ]/g, (c) => JOINED[c]).replace(/[\u00ad\u200b\ufeff]/g, '').normalize('NFC')
+
+/** Every word in a text without its punctuation, to look a word up in the other version. */
+export const vocabulary = (text: string) => new Set(tidy(text).match(/[\p{L}\p{M}\p{N}]+(?:-[\p{L}\p{M}\p{N}]+)*/gu) ?? [])
+
+/**
+ * The words of a page, in order. Spacing and line breaks don't count as a difference. A word broken over two lines
+ * with a hyphen is put back together: "exam-ple" becomes "example", but keeps its hyphen where the other version
+ * (`other`) has the word with one, as in "well-known".
+ */
+export const wordsOf = (text: string, other?: ReadonlySet<string>) =>
+  tidy(text)
+    .replace(/([\p{L}\p{M}]+)-\n(\p{Ll}[\p{L}\p{M}]*)/gu, (_, a: string, b: string) => (other?.has(`${a}-${b}`) && !other.has(a + b) ? `${a}-${b}` : a + b))
+    .split(/\s+/)
+    .filter(Boolean)
 
 /** Above this many word pairs a page is too long to compare word by word in reasonable time and memory. */
 export const MAX_CELLS = 4_000_000
@@ -25,7 +40,7 @@ export function diffWords(a: readonly string[], b: readonly string[]): Op[] | nu
   }
   const n = endA - start
   const m = endB - start
-  if (n * m > MAX_CELLS) return null
+  if (n * m > MAX_CELLS) return diffLong(a, b, start, endA, endB)
 
   const ops: Op[] = []
   const push = (kind: Op['kind'], word: string) => {
@@ -59,6 +74,58 @@ export function diffWords(a: readonly string[], b: readonly string[]): Op[] | nu
   return ops
 }
 
+/** The most words changed in a text too long for the table above: the work and memory grow with its square. */
+export const MAX_EDITS = 3000
+
+/**
+ * The same answer for long texts, found by following the changes instead of filling a table (Myers, 1986), so a book
+ * with a few edits is quick. Null when there are more than MAX_EDITS.
+ */
+function diffLong(a: readonly string[], b: readonly string[], start: number, endA: number, endB: number): Op[] | null {
+  const n = endA - start
+  const m = endB - start
+  const most = Math.min(n + m, MAX_EDITS)
+  const v = new Int32Array(2 * most + 3)
+  const mid = most + 1
+  const trail: Int32Array[] = []
+  let found = -1
+  for (let d = 0; d <= most && found < 0; d++) {
+    trail.push(v.slice(mid - d - 1, mid + d + 2))
+    for (let k = -d; k <= d; k += 2) {
+      let x = k === -d || (k !== d && v[mid + k - 1] < v[mid + k + 1]) ? v[mid + k + 1] : v[mid + k - 1] + 1
+      while (x < n && x - k < m && a[start + x] === b[start + x - k]) x++
+      v[mid + k] = x
+      if (x >= n && x - k >= m) {
+        found = d
+        break
+      }
+    }
+  }
+  if (found < 0) return null
+  const back: [Op['kind'], string][] = []
+  for (let k = endA; k < a.length; k++) back.push(['same', a[endA + a.length - 1 - k]])
+  let x = n
+  let y = m
+  for (let d = found; d >= 0; d--) {
+    const was = trail[d]
+    const at = (k: number) => was[k + d + 1]
+    const k = x - y
+    const from = k === -d || (k !== d && at(k - 1) < at(k + 1)) ? k + 1 : k - 1
+    const px = d ? at(from) : 0
+    const py = d ? px - from : 0
+    while (x > px && y > py) back.push(['same', a[start + --x]]), y--
+    if (d) back.push(x > px ? ['del', a[start + --x]] : ['ins', b[start + --y]])
+  }
+  for (let k = start - 1; k >= 0; k--) back.push(['same', a[k]])
+  const ops: Op[] = []
+  for (const [kind, word] of back.reverse()) {
+    const last = ops[ops.length - 1]
+    if (last?.kind === kind) last.words.push(word)
+    else ops.push({ kind, words: [word] })
+  }
+  return ops
+}
+
 export type PagePair =
   | { kind: 'same' | 'changed'; a: number; b: number }
   | { kind: 'removed'; a: number }
@@ -69,9 +136,9 @@ export type PagePair =
  * added or taken out doesn't make every later page look changed); the pages left between two matches are paired
  * in order as changed pages, and any left over were added or taken out. Pages are counted from 0.
  */
-export function alignPages(a: readonly string[], b: readonly string[]): PagePair[] {
-  const ka = a.map((t) => wordsOf(t).join(' '))
-  const kb = b.map((t) => wordsOf(t).join(' '))
+export function alignPages(a: readonly (readonly string[])[], b: readonly (readonly string[])[]): PagePair[] {
+  const ka = a.map((words) => words.join(' '))
+  const kb = b.map((words) => words.join(' '))
   const n = ka.length
   const m = kb.length
   const lcs = new Uint32Array((n + 1) * (m + 1))
@@ -114,6 +181,67 @@ export interface PageResult {
   noText?: boolean
   /** For pages whose words are the same (or that have none): whether they look different. */
   looksDifferent?: boolean
+  /** Every word is the same, but some came over from the page before or after: only the page breaks differ. */
+  moved?: boolean
+}
+
+/**
+ * Compares neighbouring changed pages as one text. A sentence added on page 2 pushes the last lines of every later page
+ * over to the next; page by page, all of those lines would look taken out in one place and put in at another. Null when
+ * that can't be done well (a page without words, too many changes, or little in common), and pages are then compared one by one.
+ */
+export function compareFlow(a: readonly (readonly string[])[], b: readonly (readonly string[])[], firstA: number, firstB: number): PageResult[] | null {
+  if (!a.length || !b.length || a.length + b.length < 3 || a.some((p) => !p.length) || b.some((p) => !p.length)) return null
+  const flatA = a.flat()
+  const flatB = b.flat()
+  const ops = diffWords(flatA, flatB)
+  if (!ops) return null
+  const same = ops.reduce((s, o) => s + (o.kind === 'same' ? o.words.length : 0), 0)
+  if (same < Math.min(flatA.length, flatB.length) * 0.5) return null
+
+  const pageAt = (pages: readonly (readonly string[])[]) => pages.flatMap((p, i) => p.map(() => i))
+  const [inA, inB] = [pageAt(a), pageAt(b)]
+  const out = b.map(() => ({ ops: [] as { kind: Op['kind']; word: string; from: number }[], from: new Map<number, number>() }))
+  const kept = new Array<number>(a.length).fill(0)
+  let ia = 0
+  let ib = 0
+  for (const op of ops)
+    for (const word of op.words) {
+      const to = out[inB[Math.min(ib, inB.length - 1)]]
+      const from = inA[Math.min(ia, inA.length - 1)]
+      to.ops.push({ kind: op.kind, word, from })
+      if (op.kind === 'same') {
+        to.from.set(from, (to.from.get(from) ?? 0) + 1)
+        kept[from]++
+      }
+      if (op.kind !== 'ins') ia++
+      if (op.kind !== 'del') ib++
+    }
+
+  const results: PageResult[] = []
+  // An old page that kept next to nothing was taken out: said once, not as a page full of struck-out words.
+  const gone = new Set(kept.flatMap((n, i) => (n < a[i].length * 0.1 ? [i] : [])))
+  const told = new Set<number>()
+  const tell = (before: number) => {
+    for (const g of gone) if (g < before && !told.has(g)) told.add(g), results.push({ pair: { kind: 'removed', a: firstA + g } })
+  }
+  out.forEach((page, i) => {
+    const total = [...page.from.values()].reduce((s, n) => s + n, 0)
+    if (total < b[i].length * 0.1) return void results.push({ pair: { kind: 'added', b: firstB + i } })
+    const [origin] = [...page.from].reduce((x, y) => (y[1] > x[1] ? y : x))
+    tell(origin)
+    const list: Op[] = []
+    for (const { kind, word, from } of page.ops) {
+      if (kind === 'del' && gone.has(from)) continue
+      const last = list[list.length - 1]
+      if (last?.kind === kind) last.words.push(word)
+      else list.push({ kind, words: [word] })
+    }
+    const moved = list.every((o) => o.kind === 'same')
+    results.push({ pair: { kind: 'changed', a: firstA + origin, b: firstB + i }, ops: list, ...(moved ? { moved } : {}) })
+  })
+  tell(a.length)
+  return results
 }
 
 export interface Summary {
@@ -122,13 +250,16 @@ export interface Summary {
   removed: number
   wordsIn: number
   wordsOut: number
+  /** Pages whose words are the same but break in another place. */
+  moved: number
 }
 
 export function summarize(results: readonly PageResult[]): Summary {
-  const s: Summary = { changed: 0, added: 0, removed: 0, wordsIn: 0, wordsOut: 0 }
+  const s: Summary = { changed: 0, added: 0, removed: 0, wordsIn: 0, wordsOut: 0, moved: 0 }
   for (const r of results) {
     if (r.pair.kind === 'added') s.added++
     else if (r.pair.kind === 'removed') s.removed++
+    else if (r.moved) s.moved++
     else if (r.pair.kind === 'changed' || r.looksDifferent) s.changed++
     for (const op of r.ops ?? []) {
       if (op.kind === 'ins') s.wordsIn += op.words.length
@@ -140,11 +271,12 @@ export function summarize(results: readonly PageResult[]): Summary {
 
 /** One sentence for the whole comparison. */
 export function describeSummary(s: Summary) {
-  if (!s.changed && !s.added && !s.removed) return 'No differences found.'
   const pages = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'}`
+  const moved = s.moved ? ` On ${pages(s.moved)} the words are the same and only the page breaks moved.` : ''
+  if (!s.changed && !s.added && !s.removed) return moved ? `No words changed.${moved}` : 'No differences found.'
   const parts = [s.changed && `${pages(s.changed)} changed`, s.added && `${pages(s.added)} added`, s.removed && `${pages(s.removed)} taken out`].filter(Boolean)
   const words = s.wordsIn || s.wordsOut ? ` ${s.wordsOut} ${s.wordsOut === 1 ? 'word' : 'words'} taken out and ${s.wordsIn} put in.` : ''
-  return `${parts.join(', ').replace(/, ([^,]*)$/, ' and $1')}.${words}`.replace(/^./, (c) => c.toUpperCase())
+  return `${parts.join(', ').replace(/, ([^,]*)$/, ' and $1')}.${words}${moved}`.replace(/^./, (c) => c.toUpperCase())
 }
 
 /** A heading for one line of the result, with pages counted from 1. */
@@ -177,7 +309,7 @@ export function withContext(ops: readonly Op[], around = 8): (Op | { kind: 'gap'
 export function reportText(nameA: string, nameB: string, results: readonly PageResult[]) {
   const lines = [`Comparing ${nameA} (old) with ${nameB} (new)`, '', describeSummary(summarize(results)), '']
   for (const r of results) {
-    if (r.pair.kind === 'same' && !r.looksDifferent) continue
+    if ((r.pair.kind === 'same' && !r.looksDifferent) || r.moved) continue
     lines.push(`--- ${pairLabel(r.pair)} ---`, '')
     if (r.pair.kind === 'added' || r.pair.kind === 'removed') lines.push(r.pair.kind === 'added' ? '(This page is new.)' : '(This page is no longer there.)')
     else if (r.noText) lines.push(r.looksDifferent ? '(No text on these pages, and they look different.)' : '(No text on these pages.)')

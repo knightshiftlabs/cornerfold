@@ -3,7 +3,7 @@
 // and every file that comes out is searched for page 1's words: in what a reader sees, in every stream (decoded,
 // including objects no page uses), and in the raw bytes. One way out that forgot to redact would fail here.
 import { test, expect } from './fixtures'
-import { load, openWith, unzip } from './pdf'
+import { load, openWith, seenText, unzip } from './pdf'
 import { decrypt, expectClearLinesKept, expectNoTraceOfPageOne, redactTopOfPageOne } from './redacted'
 
 test.describe.configure({ timeout: 180_000 })
@@ -111,4 +111,34 @@ test('Save as text: page 1 gives nothing, the other pages give their words', asy
   expect(text).not.toContain('Page 1, line')
   const saved = await app.download(() => app.dialog().getByRole('button', { name: 'Save as .txt' }).click())
   expect(Buffer.from(saved.bytes).toString('utf8')).not.toContain('Page 1, line')
+})
+
+test('nothing of page 1 stays behind in the browser, or in what the file says about itself', async ({ app, page }) => {
+  const out = await app.exportPdf()
+  // The export has no title, author or other details, and the name of the file it came from is not inside it.
+  const doc = await load(out.bytes)
+  expect([doc.getTitle(), doc.getAuthor(), doc.getSubject(), doc.getKeywords()].filter(Boolean)).toEqual([])
+  expect(doc.catalog.keys().map(String).filter((k) => /Metadata|Outlines|Names|StructTreeRoot/.test(k))).toEqual([])
+  // Nothing is kept in the browser: no storage, no database, and only the site's own files in the offline cache.
+  const left = await page.evaluate(async () => {
+    const found = [...Object.values({ ...localStorage }), ...Object.values({ ...sessionStorage }), document.cookie, ...((await indexedDB.databases?.()) ?? []).map((d) => d.name ?? '')]
+    for (const name of await caches.keys())
+      for (const req of await (await caches.open(name)).keys()) if (/report|blob:|\.pdf$/.test(new URL(req.url).pathname) && !/\/sample/.test(req.url)) found.push(req.url)
+    return found.join(' ')
+  })
+  expect(left).not.toMatch(/Page 1|line [123]|report/)
+})
+
+test('undoing the box brings the words back, and redoing it takes them away again', async ({ app, page }) => {
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await seenText((await app.exportPdf()).bytes))[0].items.map((i) => i.str).join(' ')).toContain('Page 1, line 1')
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Control+Shift+z')
+  await expectNoTraceOfPageOne((await app.exportPdf()).bytes, [1], 'after undo and redo')
+})
+
+test('reading the text of a redacted page does not read under the box', async ({ app }) => {
+  await app.tool(/Read text in scans/)
+  await app.dialog().getByRole('button', { name: 'Read text' }).click()
+  await expect(app.notice()).toContainText(/text/, { timeout: 150_000 })
+  await expectNoTraceOfPageOne((await app.exportPdf()).bytes, [1], 'after reading text')
 })

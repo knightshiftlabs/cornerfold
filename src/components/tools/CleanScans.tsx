@@ -113,7 +113,7 @@ export default function CleanScansPanel() {
         )}
         <div className="space-y-3">
           {tick('straighten', 'Straighten', 'Turns a tilted page until its lines are level.')}
-          {tick('whiten', 'Whiten the paper', 'Evens out grey paper and shadows. Very pale shading and pencil may fade.')}
+          {tick('whiten', 'Whiten the paper', 'Evens out grey paper, shadows and speckle. Very pale shading and pencil may fade.')}
           {tick('edges', 'Clear dark edges', 'Removes the dark strips a scanner leaves around the paper.')}
         </div>
         <div>

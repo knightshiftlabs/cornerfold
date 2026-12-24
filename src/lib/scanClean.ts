@@ -159,6 +159,45 @@ function shrink(p: Pixels, paper: Paper, longest: number) {
   return { w, h, f, ink, raw }
 }
 
+/** How much neighbouring spots of plain paper differ from each other, 0 to 255: next to nothing on a good scan. */
+export function speckle(p: Pixels): number {
+  const { data, width, height } = p
+  const step = Math.max(1, Math.floor(Math.sqrt((width * height) / 60_000)))
+  const seen: number[] = []
+  for (let y = 1; y < height - 1; y += step)
+    for (let x = 1; x < width - 1; x += step) {
+      const i = (y * width + x) * 4
+      seen.push(Math.abs(light(data, i) - (light(data, i - 4) + light(data, i + 4) + light(data, i - width * 4) + light(data, i + width * 4)) / 4))
+    }
+  // Most of a page is paper, so the middle value is the paper's, whatever is written on it.
+  return seen.length ? seen.sort((a, b) => a - b)[Math.floor(seen.length / 2)] : 0
+}
+
+/** Averages each spot with its neighbours, in place, the nearer ones counting more: speckle evens out, strokes stay. */
+export function soften(p: Pixels) {
+  const { data, width, height } = p
+  if (width < 3 || height < 3) return
+  let above = new Uint8ClampedArray(width * 4)
+  let here = data.slice(0, width * 4)
+  above.set(here)
+  for (let y = 0; y < height; y++) {
+    const below = y + 1 < height ? data.slice((y + 1) * width * 4, (y + 2) * width * 4) : here
+    for (let x = 0; x < width; x++) {
+      const l = Math.max(0, x - 1) * 4
+      const c = x * 4
+      const r = Math.min(width - 1, x + 1) * 4
+      for (let ch = 0; ch < 3; ch++)
+        data[y * width * 4 + c + ch] =
+          (above[l + ch] + above[r + ch] + below[l + ch] + below[r + ch] + 2 * (above[c + ch] + below[c + ch] + here[l + ch] + here[r + ch]) + 4 * here[c + ch]) / 16
+    }
+    above = here
+    here = below
+  }
+}
+
+/** Speckle above this is plain to see, and spoils reading the text; softening a page with less would only blur it. */
+const SPECKLED = 9
+
 /** The deepest strip that counts as a scanner's dark edge, as a share of the page. Deeper is part of the page's design. */
 const EDGE = 0.06
 
@@ -268,8 +307,12 @@ export function findTilt(ink: Float32Array, skip: Uint8Array, w: number, h: numb
  * like a page of paper, in which case it has not been touched.
  */
 export function cleanPixels(p: Pixels, o: CleanOptions): CleanPlan | null {
-  const paper = findPaper(p)
+  let paper = findPaper(p)
   if (!paper) return null
+  if (o.whiten && speckle(p) > SPECKLED) {
+    for (let i = 0; i < 3 && speckle(p) > SPECKLED; i++) soften(p)
+    paper = findPaper(p) ?? paper
+  }
   const { w, h, f, ink, raw } = shrink(p, paper, 900)
   const edges = findEdges(raw, w, h)
   const plan = o.straighten ? findTilt(ink, edges, w, h) : { angle: 0, scale: 1 }

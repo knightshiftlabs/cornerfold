@@ -107,7 +107,7 @@ export default function Compare() {
   )
 
   const result = state.step === 'done' ? state.results : null
-  const changes = result?.filter((r) => r.pair.kind !== 'same' || r.looksDifferent) ?? []
+  const changes = result?.filter((r) => !r.moved && (r.pair.kind !== 'same' || r.looksDifferent)) ?? []
 
   return (
     <Sheet

@@ -11,6 +11,6 @@ export default defineConfig({
   retries: 0,
   timeout: 15 * 60_000,
   reporter: [['list']],
-  use: { baseURL: 'http://127.0.0.1:4174', acceptDownloads: true, ...devices['Desktop Chrome'], viewport: { width: 1280, height: 860 } },
+  use: { baseURL: 'http://127.0.0.1:4174', acceptDownloads: true, ...devices['Desktop Chrome'], viewport: { width: 1280, height: 860 }, ...(process.env.CHROMIUM_PATH ? { launchOptions: { executablePath: process.env.CHROMIUM_PATH } } : {}) },
   webServer: { command: 'node tests/e2e/server.mjs', url: 'http://127.0.0.1:4174', reuseExistingServer: false, env: { PORT: '4174' } },
 })

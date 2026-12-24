@@ -17,7 +17,8 @@
     "preversion": "npm test && npm run build",
     "version": "node scripts/stamp-date.mjs",
     "check:live": "node scripts/check-live.mjs",
-    "bench": "npm run build && playwright test --config playwright.bench.config.ts",
+    "bench": "npm run build && playwright test --config playwright.bench.config.ts bench.bench",
+    "bench:accuracy": "npm run build && playwright test --config playwright.bench.config.ts accuracy.bench",
     "mutate": "stryker run",
     "build:single": "node scripts/build-single.mjs",
     "test:single": "npm run build:single && playwright test --config playwright.single.config.ts"

@@ -1,5 +1,6 @@
 // Page numbers and watermarks, drawn onto pages as they are seen: on a turned page, "bottom centre" is the
 // bottom of the page on screen, and the text reads upright.
+import { asArtifact } from './tags'
 import { StandardFonts, degrees, rgb, type PDFDocument, type PDFFont, type PDFPage } from '@cantoo/pdf-lib'
 import { SLOTS, bandText, bandsEmpty, labelsFor, seenSize, toPageSpace, turnOf, type BandOptions, type NumberOptions, type Stamps, type WatermarkOptions } from './stampText'
 import { fitToPaper, trimLeavesEnough, trimmedBox, type Layout } from './layout'
@@ -108,8 +109,11 @@ export async function applyStamps(doc: PDFDocument, stamps: Stamps) {
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const labels = stamps.numbers ? labelsFor(pages.length, stamps.numbers) : []
   for (const [i, page] of pages.entries()) {
-    if (stamps.watermark?.text.trim()) await drawWatermark(doc, page, font, stamps.watermark)
-    if (bands && !(bands.skipFirst && i === 0)) await drawBands(doc, page, font, bands, i + 1, pages.length)
-    if (stamps.numbers && labels[i]) await drawNumber(doc, page, font, labels[i]!, stamps.numbers)
+    // Marked as decoration, so a screen reader doesn't read the watermark and the page number into every page's text.
+    await asArtifact(page, async () => {
+      if (stamps.watermark?.text.trim()) await drawWatermark(doc, page, font, stamps.watermark)
+      if (bands && !(bands.skipFirst && i === 0)) await drawBands(doc, page, font, bands, i + 1, pages.length)
+      if (stamps.numbers && labels[i]) await drawNumber(doc, page, font, labels[i]!, stamps.numbers)
+    })
   }
 }

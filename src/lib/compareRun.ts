@@ -1,7 +1,7 @@
 // Runs a comparison of two PDFs: reads every page's text with the same engine the rest of the app uses, lines the
 // pages up, compares changed pages word by word, and compares pages whose words are the same (scans included) by
 // how they look, so a swapped picture, a new colour or a moved block is found too.
-import { alignPages, diffWords, pixelsDiffer, wordsOf, type PageResult } from './compare'
+import { alignPages, compareFlow, diffWords, pixelsDiffer, vocabulary, wordsOf, type PagePair, type PageResult } from './compare'
 import { pageText, renderPageImage } from './pdf'
 import type { Source } from './store'
 
@@ -37,15 +37,28 @@ export async function comparePdfs(a: Source, b: Source, progress: (done: number,
   }
   const ta = await read(a)
   const tb = await read(b)
+  const [inA, inB] = [vocabulary(ta.join('\n')), vocabulary(tb.join('\n'))]
+  const wa = ta.map((t) => wordsOf(t, inB))
+  const wb = tb.map((t) => wordsOf(t, inA))
   const results: PageResult[] = []
-  for (const pair of alignPages(ta, tb)) {
+  // Changed pages next to each other are compared as one text, in case words only moved over a page break.
+  let group: PagePair[] = []
+  const finish = () => {
+    const as = group.flatMap((p) => ('a' in p ? [p.a] : [])).sort((x, y) => x - y)
+    const bs = group.flatMap((p) => ('b' in p ? [p.b] : [])).sort((x, y) => x - y)
+    results.push(...(compareFlow(as.map((i) => wa[i]), bs.map((i) => wb[i]), as[0], bs[0]) ?? group.map((pair) => (pair.kind === 'changed' ? { pair, ops: diffWords(wa[pair.a], wb[pair.b]) } : { pair }))))
+    group = []
+  }
+  for (const pair of alignPages(wa, wb)) {
     if (cancelled()) throw new CompareCancelled()
-    if (pair.kind === 'changed') results.push({ pair, ops: diffWords(wordsOf(ta[pair.a]), wordsOf(tb[pair.b])) })
-    else if (pair.kind === 'same') {
-      const noText = !wordsOf(ta[pair.a]).length
+    if (pair.kind !== 'same') group.push(pair)
+    else {
+      finish()
+      const noText = !wa[pair.a].length
       const looksDifferent = pixelsDiffer(await smallPicture(a, pair.a), await smallPicture(b, pair.b))
       results.push({ pair, ...(noText ? { noText } : {}), looksDifferent })
-    } else results.push({ pair })
+    }
   }
+  finish()
   return results
 }

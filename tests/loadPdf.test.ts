@@ -114,3 +114,24 @@ describe('memory: pictures are not copied while a file is read and its pages cop
     expect(deletedObjectNumbers(doc, bytes).size).toBe(0)
   })
 })
+
+describe('an index that claims far more than it holds', () => {
+  // A file with its index in a stream, with one number in that index changed. Before the fix each of these counted for minutes.
+  const claims = async (from: RegExp, to: string) => {
+    const d = await PDFDocument.create()
+    d.addPage([200, 300])
+    const text = Buffer.from(await d.save()).toString('latin1')
+    expect(text).toMatch(from)
+    return new Uint8Array(Buffer.from(text.replace(from, to), 'latin1'))
+  }
+  for (const [what, from, to] of [
+    ['entries of a hundred billion bytes', /\/W \[ 1/, '/W [ 99999999999'],
+    ['a hundred billion entries', /\/Index \[ 0 \d+ \]/, '/Index [ 0 99999999999 ]'],
+    ['a hundred billion entries of no size', /\/W \[ \d+ \d+ \d+ \]\n\/Index \[ 0 \d+ \]/, '/W [ 0 0 0 ]\n/Index [ 0 99999999999 ]'],
+  ] as const)
+    it(`${what}: opens at once`, async () => {
+      const t = performance.now()
+      expect((await loadPdf(await claims(from, to))).getPageCount()).toBe(1)
+      expect(performance.now() - t).toBeLessThan(3000)
+    }, 10_000)
+})
