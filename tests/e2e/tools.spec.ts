@@ -122,8 +122,8 @@ test('Save as images: one page as a PNG, on white paper rather than see-through'
 })
 
 test('Extract text: reads the words, says which pages have none, copies and saves them', async ({ page, context, app, browserName }) => {
-  // Only Chromium lets a test grant, and then read, the clipboard; the other engines are checked for everything else.
-  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  // Only Chromium lets a test use the clipboard; the other engines are checked for everything else.
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-write'])
   await app.tool(/^Save as text/)
   await app.dialog().getByRole('button', { name: 'Extract text' }).click()
   await expect(app.dialog().getByRole('status')).toContainText('Text found on 2 of 4 pages. 2 pages have no text', { timeout: 30_000 })
@@ -132,7 +132,13 @@ test('Extract text: reads the words, says which pages have none, copies and save
   expect(text).toContain('--- Page 2 ---\n\n(No text on this page.)')
   await app.dialog().getByRole('button', { name: 'Copy' }).click()
   await expect(app.dialog().getByRole('button', { name: 'Copied' })).toBeVisible()
-  if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text)
+  if (browserName === 'chromium') {
+    // The site may not read the clipboard (public/_headers), so what was copied is pasted, as a person would.
+    await app.dialog().evaluate((d) => d.appendChild(document.createElement('textarea')).setAttribute('aria-label', 'Paste here'))
+    await app.dialog().getByLabel('Paste here').focus()
+    await page.keyboard.press('ControlOrMeta+v')
+    expect(await app.dialog().getByLabel('Paste here').inputValue()).toBe(text)
+  }
   const saved = await app.download(() => app.dialog().getByRole('button', { name: 'Save as .txt' }).click())
   expect([saved.name, new TextDecoder().decode(saved.bytes)]).toEqual(['report.txt', text])
 })

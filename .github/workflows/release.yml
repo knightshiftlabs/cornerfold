@@ -10,11 +10,7 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-permissions:
-  contents: write # to create the tag and the Release
-  actions: read   # to see whether CI passed on the commit
-  id-token: write # for the signed statement of where the files came from
-  attestations: write # to store that statement
+permissions: {} # each job below asks only for what it needs
 concurrency:
   group: release
   cancel-in-progress: false
@@ -24,11 +20,15 @@ jobs:
   decide:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
     outputs:
       tag: ${{ steps.which.outputs.tag }}
       create: ${{ steps.which.outputs.create }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: which
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then
@@ -42,16 +42,23 @@ jobs:
             echo "tag=$TAG" >> "$GITHUB_OUTPUT"; echo "create=true" >> "$GITHUB_OUTPUT"
           fi
 
-  release:
+  # Checks and builds. This runs the packages the build uses, several hundred of them, so it is given nothing worth
+  # stealing: it can read this public repository and hand files to the next job, and that is all. It cannot push, tag,
+  # publish or sign.
+  build:
     needs: decide
     if: needs.decide.outputs.tag != ''
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # to see whether CI passed on the commit
     env:
       TAG: ${{ needs.decide.outputs.tag }}
     timeout-minutes: 100 # up to 45 of these are spent waiting for CI to finish, and up to 25 for the site to serve the version
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0 # the whole history, to check the commit is on main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -81,16 +88,9 @@ jobs:
           done
           echo "::error::cornerfold.org is not serving $VERSION after 25 minutes (the deploy probably failed), so $TAG is not tagged or published. Fix the deploy, then re-run this workflow."
           exit 1
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run build
-      - name: Tag the release
-        if: needs.decide.outputs.create == 'true'
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git tag -a "$TAG" -m "Release ${TAG#v}" "$GITHUB_SHA"
-          git push origin "refs/tags/$TAG"
       - name: Assets
         run: |
           VERSION="${TAG#v}"
@@ -105,6 +105,40 @@ jobs:
           # The list of every package the build used, with versions, hashes and licences (CycloneDX, which security tools read).
           node scripts/make-sbom.mjs "release/cornerfold-$VERSION.cdx.json"
           (cd release && sha256sum "cornerfold-$VERSION.tar.gz" "cornerfold-$VERSION.html" "cornerfold-$VERSION-lite.html" "cornerfold-$VERSION.cdx.json" >> SHA256SUMS.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          compression-level: 0 # already compressed, or nearly so
+          retention-days: 3
+          if-no-files-found: error
+
+  # Signs, tags and publishes what was built. Only this job may write to the repository or sign, and it runs no npm
+  # package and no code from this repository: git, GitHub's own command-line tool and GitHub's own actions.
+  publish:
+    needs: [decide, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # to create the tag and the Release
+      id-token: write # for the signed statement of where the files came from
+      attestations: write # to store that statement
+    env:
+      TAG: ${{ needs.decide.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true # the tag is pushed with them
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: The files arrived whole
+        run: |
+          VERSION="${TAG#v}"
+          cd release
+          grep -F "  cornerfold-$VERSION" SHA256SUMS.txt | tee /dev/stderr | sha256sum -c --strict -
+          test "$(grep -cF "  cornerfold-$VERSION" SHA256SUMS.txt)" = 4
       # A signed statement, made by GitHub, that these exact files were built from this commit by this workflow. Anyone
       # can check a download with `gh attestation verify <file> --repo knightshiftlabs/cornerfold`.
       - name: Sign where the files came from
@@ -114,6 +148,15 @@ jobs:
             release/cornerfold-*.tar.gz
             release/cornerfold-*.html
             release/cornerfold-*.cdx.json
+      - name: Tag the release
+        if: needs.decide.outputs.create == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # Already there when this job is run again after a failure further down.
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then echo "$TAG is there already."; exit 0; fi
+          git tag -a "$TAG" -m "Release ${TAG#v}" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

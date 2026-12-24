@@ -8,6 +8,8 @@ import { pageMatches, personalMatches, type PersonalHit } from '../../lib/pageFi
 import { KINDS } from '../../lib/personal'
 import { isCancelled } from '../../lib/cancel'
 import { newId, useStore, type Page } from '../../lib/store'
+import type { Finding } from '../../lib/routes'
+import { Segmented } from '../controls'
 import { Button, Sheet } from '../ui'
 
 interface Found<H extends Hit = Hit> {
@@ -118,11 +120,27 @@ function Row({ f, on, toggle, note }: { f: Found; on: boolean; toggle: () => voi
 
 const LINK = 'font-medium underline underline-offset-2'
 
+interface FinderProps {
+  onSwitch: (to: Finding) => void
+  onClose: () => void
+  onAdded: (firstPageId: string) => void
+}
+const FINDERS: { value: Finding; label: string }[] = [
+  { value: 'words', label: 'Words you type' },
+  { value: 'numbers', label: 'Personal numbers' },
+]
+/** The two finders are one place to the person using them, with this choice at the top of both. */
+const LookFor = ({ now, onSwitch }: { now: Finding; onSwitch: FinderProps['onSwitch'] }) => (
+  <div className="mb-5">
+    <Segmented label="Look for" value={now} options={FINDERS} onChange={(to) => to !== now && onSwitch(to)} />
+  </div>
+)
+
 /**
  * Find words in the document and turn what is found into redaction boxes. Every match is listed first, with the
  * words around it, and only the ones left ticked are added. Nothing is applied until the document is exported.
  */
-export function FindRedact({ onClose, onAdded }: { onClose: () => void; onAdded: (firstPageId: string) => void }) {
+export function FindRedact({ onSwitch, onClose, onAdded }: FinderProps) {
   const [query, setQuery] = useState('')
   const [matchCase, setMatchCase] = useState(false)
   const [wholeWord, setWholeWord] = useState(false)
@@ -154,6 +172,7 @@ export function FindRedact({ onClose, onAdded }: { onClose: () => void; onAdded:
         </>
       }
     >
+      <LookFor now="words" onSwitch={onSwitch} />
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -247,7 +266,7 @@ const GROUPS = [...KINDS, { id: 'qr' as const, label: 'QR codes', hint: 'An Aadh
  * Hide personal numbers: looks for Aadhaar, PAN, phone, card and account numbers and the like on every page, lists them
  * by kind, and covers the ones left ticked. Like Find and redact, it only places boxes, which can be looked over first.
  */
-export function HidePersonal({ onClose, onAdded }: { onClose: () => void; onAdded: (firstPageId: string) => void }) {
+export function HidePersonal({ onSwitch, onClose, onAdded }: FinderProps) {
   const [keepLast4, setKeepLast4] = useState(false)
   const [reading, setReading] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -314,6 +333,7 @@ export function HidePersonal({ onClose, onAdded }: { onClose: () => void; onAdde
         </>
       }
     >
+      <LookFor now="numbers" onSwitch={onSwitch} />
       <label className="flex gap-3 text-sm">
         <input
           type="checkbox"

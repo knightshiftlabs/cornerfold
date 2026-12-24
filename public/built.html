@@ -48,14 +48,16 @@
   <p>Every page is sent with strict security headers (<a href="https://github.com/knightshiftlabs/cornerfold/blob/main/public/_headers" rel="noopener noreferrer">the file</a>). The most important is the Content Security Policy, which tells your browser what the page may load and where it may connect:</p>
   <p class="long"><code>default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests</code></p>
   <p>In plain words: everything starts as forbidden. The page may run only its own scripts, load only its own styles, fonts and images, and connect only to cornerfold.org itself, which the app does only to fetch its own files. It cannot be put inside another site’s frame, and it cannot submit forms anywhere.</p>
+  <p>The app’s own pages add one more rule, in the page itself: <code>require-trusted-types-for 'script'; trusted-types default</code>. Text may never become part of the page or a script unless a rule written in the code allows it, and <a href="https://github.com/knightshiftlabs/cornerfold/blob/main/src/lib/trusted.ts" rel="noopener noreferrer">that rule</a> allows only starting Cornerfold’s own background workers. Chrome, Edge and recent versions of Safari and Firefox enforce it; older ones ignore it.</p>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">Header</th><th scope="col">What it does</th></tr></thead>
     <tbody>
       <tr><td><code>Strict-Transport-Security</code></td><td>Browsers use only HTTPS for cornerfold.org, for two years, including any subdomain.</td></tr>
       <tr><td><code>Referrer-Policy: no-referrer</code></td><td>Following a link from Cornerfold tells the other site nothing about where you came from.</td></tr>
-      <tr><td><code>Permissions-Policy</code></td><td>The camera, microphone, location, payments and USB are switched off for the site.</td></tr>
+      <tr><td><code>Permissions-Policy</code></td><td>The camera, microphone, location, screen capture, reading the clipboard, payments, sign-in keys, USB and about 20 more browser features are switched off for the site.</td></tr>
       <tr><td><code>X-Content-Type-Options: nosniff</code></td><td>The browser treats every file only as the type it is sent as.</td></tr>
       <tr><td><code>Cross-Origin-Opener-Policy</code> and <code>Cross-Origin-Resource-Policy</code></td><td>Other sites cannot reach into a Cornerfold window or embed its files.</td></tr>
+      <tr><td><code>Origin-Agent-Cluster</code></td><td>Asks the browser to keep cornerfold.org in a process of its own.</td></tr>
     </tbody>
   </table></div>
   <p>Every browser test runs under exactly these headers, and a daily check fails if the live site sends anything different. Check them yourself with <a href="https://securityheaders.com/?q=cornerfold.org&amp;followRedirects=on" rel="noopener noreferrer">securityheaders.com</a>.</p>

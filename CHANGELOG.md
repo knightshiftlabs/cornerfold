@@ -13,6 +13,9 @@ This file is the source for the public page at /changes.html, which is generated
 - Once a page is redacted, personal numbers in the file's own name are left out of the names of exported files.
 
 ### Changed
+- Cornerfold's pages now tell the browser never to turn text into HTML or a script (Trusted Types), so a slip in the code couldn't be used by a file made to attack the page. Chrome, Edge and recent Safari and Firefox enforce it.
+- The site switches off about 25 more browser features it doesn't use, such as screen capture, reading the clipboard and motion sensors.
+- Releases are signed and published by a job that runs no third-party packages, and every package used is checked against npm's signature. What was reviewed, and what isn't covered, is in docs/SECURITY-REVIEW.md in the source.
 - Find and redact also finds words in form answers, typed notes, and text you added in Cornerfold. Before, it only searched the page's own text.
 
 ### Security

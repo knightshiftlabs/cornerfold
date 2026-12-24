@@ -1,0 +1,90 @@
+# Security review
+
+What was looked at, what was found, and what is not covered. Written on 24 December 2026, for the release after 1.31.0.
+
+**Who did it.** The same AI that writes Cornerfold (Claude), working with KnightShift Labs. It is a self-review, not an
+independent audit: it can find mistakes, but it shares its author's blind spots. No outside person has audited
+Cornerfold. Reports from anyone who looks are welcome (see [SECURITY.md](../SECURITY.md)).
+
+## What Cornerfold has to protect
+
+1. The files people open never leave the device.
+2. What is redacted is gone from every file that comes out.
+3. A file made to attack the page that opens it can do nothing but fail to open.
+4. The site, and the copies people download, are what the public source builds.
+
+## Found and fixed in this review
+
+| What | Effect | Fixed by |
+|---|---|---|
+| Text typed in Cornerfold and then covered by a redaction box was drawn over the finished picture, not under it | In 1.8.0 to 1.31.0, that text could be selected and copied out of the exported file. Text that was in the PDF to begin with was never affected | The page is now put together first, added text and form answers included, and then turned into the picture the boxes are burned into |
+| Two unit tests had been written to expect that behaviour | They would have failed a correct fix | Corrected, and three browser tests now read the exported file |
+| Exported files kept the original's name, whatever was in it | A redacted "Aadhaar 2345 6789 0124.pdf" still gave the number away | Once a page is redacted, personal numbers are left out of the names of exported files |
+| Find and redact didn't look in form answers, typed notes, or text added in Cornerfold | It could say "No matches" about a word that was plainly on the page | They are searched, and covered whole |
+| The job that publishes releases also ran every package used to build them, with the right to push to the repository and to sign | One bad package could have published or signed something | Split in two: the job that runs packages can only read, and the one that tags, signs and publishes runs none |
+| Weekly mutation testing named one part of the redaction code by line numbers that later edits would have moved | It would have quietly tested the wrong lines | A test fails when a range no longer starts at its function |
+
+## How each promise is kept, and checked
+
+**Files stay on the device.** No code sends file contents anywhere. The browser is told to block any connection except to
+cornerfold.org's own files (`public/_headers`), and every browser test fails if a request goes elsewhere or carries a
+body. A daily check compares the live site with a fresh build, byte for byte, headers included.
+
+**Redaction.** A page with a box becomes a picture before any export sees it, in one place that every export passes
+through (`src/lib/engine.ts`). The browser tests take a redacted page out through every export there is and search the
+results: the text a reader sees, every object in the file, used or not, and the raw bytes. Every week the redaction code
+is changed in about 300 small ways, and the tests must notice at least 85% of them.
+
+**Hostile files.** Names, document details, form fields and Word text are only ever shown as text. New in this release,
+the app's pages also tell the browser to refuse any text that is about to become HTML or a script
+(`src/lib/trusted.ts`), so a slip in the code would be stopped too. Word files are unpacked under a size limit, pictures
+over a pixel limit are refused, and jobs that hang are stopped. PDFs and Word files broken at random go through the same
+code the app uses, on every change and in larger numbers every week. New in this release, so do the parts that read
+text and pictures themselves: finding numbers and QR codes, cleaning scans, flattening photos, pages per sheet and
+Markdown. Text built to make a search crawl was tried on the number finder: 120,000 letters of each of 20 repeating
+patterns, each done in under 4 seconds.
+
+**What people download.** Packages are pinned by fingerprint and come only from npm's registry; CI checks npm's own
+signature on each, and none may run a script while installing there. (Cloudflare installs them itself when it builds the
+site, and does let them; the daily comparison with a fresh build would show a difference in what it made.) Actions are pinned to exact commits and are GitHub's own.
+Releases carry checksums, a list of every package, and GitHub's signed statement of which commit and workflow built
+them. The one-file copies check each part against a fingerprint before using it, and the lite copy checks every
+language it downloads and refuses one that doesn't match.
+
+**The browser's other powers.** Camera, microphone, location, screen capture, reading the clipboard, USB and about 25
+others that Cornerfold doesn't use are switched off for the site.
+
+## Looked at and left as it is
+
+- **Cross-origin isolation** (`Cross-Origin-Embedder-Policy`). It would give the page more, not less: shared memory and
+  finer clocks, which attacks on the processor use. Nothing here needs them, and nothing is loaded from other sites.
+- **`style-src-attr 'unsafe-inline'`.** The interface positions things with inline styles. A style can't run code, and the
+  same policy stops one from loading anything from another site.
+- **`'wasm-unsafe-eval'`.** Needed to run the text reader and the locking engine. It allows WebAssembly, not JavaScript
+  from text.
+- **Trusted Types in the one-file copies.** They start their workers from code inside the page, which that rule doesn't
+  fit. Their own policy already allows no connection at all (the lite copy: only to cornerfold.org's language files).
+- **Sending security violations to a server.** It would tell cornerfold.org something about what people do. Violations
+  show in the browser's console only.
+
+## Not covered
+
+- An independent audit, and formal penetration testing.
+- The browser itself, extensions, and the device. An extension allowed to read pages can read an open file.
+- Cloudflare and GitHub. Someone with control of either account could change the site; the daily check would notice, but
+  only after the fact.
+- PDF readers' own bugs. Cornerfold passes on parts of files it doesn't understand, such as unusual fonts, as they were.
+- Personal numbers and names that Hide personal numbers doesn't recognise. It helps with looking; it doesn't replace it.
+- Memory. Files are held in the tab until it is closed, including undo history, and browsers may write memory to disk.
+- Accessibility tags, PDF/A and digital signatures, which are about correctness rather than safety; see the README's
+  known limits.
+
+## Run the checks
+
+```
+npm test                   # unit tests
+npm run test:fuzz          # broken files and hostile text
+npm run test:e2e           # browser tests, under the site's real policy
+npm run mutate             # changes to the redaction code
+npm run build && npm run check:live   # the live site against this source
+```

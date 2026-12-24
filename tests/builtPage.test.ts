@@ -31,10 +31,12 @@ describe('the How it’s built page', () => {
     const headers = read('public/_headers')
     const csp = headers.match(/Content-Security-Policy: (.+)/)![1].trim()
     expect(text).toContain(csp)
-    for (const name of ['Strict-Transport-Security', 'Referrer-Policy: no-referrer', 'Permissions-Policy', 'X-Content-Type-Options: nosniff', 'Cross-Origin-Opener-Policy', 'Cross-Origin-Resource-Policy']) {
+    for (const name of ['Strict-Transport-Security', 'Referrer-Policy: no-referrer', 'Permissions-Policy', 'X-Content-Type-Options: nosniff', 'Cross-Origin-Opener-Policy', 'Cross-Origin-Resource-Policy', 'Origin-Agent-Cluster']) {
       expect(headers, name).toContain(name)
       expect(text, name).toContain(name)
     }
+    const rule = read('vite.config.ts').match(/SCRIPT_RULE = "(.+)"/)![1]
+    expect(text).toContain(rule)
     expect(headers).toContain('max-age=63072000') // "for two years"
     expect(text).toContain('for two years')
   })

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Check, ChevronLeft, ChevronRight, Copy, Highlighter, LoaderCircle, Minus, PenLine, Mask, Plus, CalendarDays, EyeOff, Search, Signature, Square, Trash2, Type, X } from '../icons'
+import { Check, ChevronLeft, ChevronRight, Copy, Highlighter, LoaderCircle, Minus, PenLine, Plus, CalendarDays, EyeOff, Search, Signature, Square, Trash2, Type, X } from '../icons'
 import { HIGHLIGHT, PEN_RED, PEN_WIDTH, areaBetween, clamp01, cssColor, penStroke, type Mark, type MarkImage } from '../../lib/marks'
 import { placeImage } from '../../lib/paper'
 import { pageFields, pdfPageSize, renderLarge, type FormField } from '../../lib/pdf'
@@ -368,10 +368,6 @@ export default function FillSign() {
           <Search />
           Find and redact
         </Button>
-        <Button className="border border-line" aria-label="Hide personal numbers" onClick={() => setFinding('numbers')}>
-          <Mask />
-          Personal numbers
-        </Button>
         {current && (
           <span className="ml-auto flex items-center gap-1" aria-label="Selected item">
             <Button aria-label="Smaller" className="!px-2.5" onClick={() => resize(current, -1)}>
@@ -479,8 +475,8 @@ export default function FillSign() {
           }}
         />
       )}
-      {finding === 'words' && <FindRedact onClose={() => setFinding(null)} onAdded={showFound} />}
-      {finding === 'numbers' && <HidePersonal onClose={() => setFinding(null)} onAdded={showFound} />}
+      {finding === 'words' && <FindRedact onSwitch={setFinding} onClose={() => setFinding(null)} onAdded={showFound} />}
+      {finding === 'numbers' && <HidePersonal onSwitch={setFinding} onClose={() => setFinding(null)} onAdded={showFound} />}
       {making && (
         <SignatureMaker
           onClose={() => setMaking(false)}
