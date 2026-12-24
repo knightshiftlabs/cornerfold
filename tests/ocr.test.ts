@@ -1,7 +1,7 @@
 // The text-recognition run, with Tesseract and the page drawing stood in for (the real ones run in the browser
 // tests): which pages are read, in which languages, what automatic detection does when it can and can't tell,
 // which pages are swapped for the copy with text, and what the person is told.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** What the stand-in reader sees on each page: the script detection reports, and the words each language reads. */
 interface FakePage {
@@ -24,8 +24,9 @@ const fake = vi.hoisted(() => ({
   layers: null as unknown[][] | null,
   released: [] as string[],
   onRecognize: null as null | ((page: number) => void),
-  /** Like the real one: a reader shut down in the middle of a page never answers. */
-  silentWhenStopped: false,
+  onDetect: null as null | ((page: number) => void),
+  /** Calls that reached a reader after it was shut down, which the real one fails on where nothing can catch it. */
+  late: 0,
 }))
 
 vi.mock('tesseract.js', () => ({
@@ -35,27 +36,39 @@ vi.mock('tesseract.js', () => ({
     fake.workers++
     fake.live++
     let stopped = false
+    const never = () => {
+      fake.late++
+      return new Promise<never>(() => {})
+    }
+    /** Like the real one, a reader shut down in the middle of a page never answers. */
+    const answer = async () => {
+      await new Promise((r) => setTimeout(r, 5))
+      if (stopped) await new Promise(() => {})
+    }
     return {
-      setParameters: async () => ({}),
-      reinitialize: async (l: string) => void (current = l),
+      setParameters: async () => (stopped ? never() : {}),
+      reinitialize: async (l: string) => (stopped ? never() : void (current = l)),
       terminate: async () => {
         stopped = true
         fake.terminated++
         fake.live--
       },
-      detect: async (pic: { page: number }) => {
-        fake.detected.push(pic.page)
-        const script = fake.pages[pic.page].script
+      detect: async ([page]: Uint8Array) => {
+        if (stopped) return never()
+        fake.detected.push(page)
+        fake.onDetect?.(page)
+        await answer()
+        const script = fake.pages[page].script
         if (script === undefined) throw new Error('Too few characters')
         return { data: { script, script_confidence: script ? 1.4 : 0 } }
       },
-      recognize: async (pic: { page: number; small: boolean }) => {
+      recognize: async ([page, small]: Uint8Array) => {
+        if (stopped) return never()
+        const pic = { page, small: !!small }
         fake.calls.push({ langs: current, page: pic.page, small: pic.small })
         fake.onRecognize?.(pic.page)
         fake.mostAtOnce = Math.max(fake.mostAtOnce, ++fake.reading)
-        await new Promise((r) => setTimeout(r, 5))
-        fake.reading--
-        if (stopped && fake.silentWhenStopped) await new Promise(() => {})
+        await answer().finally(() => fake.reading--)
         const words = current.split('+').flatMap((c) => fake.pages[pic.page].reads[c] ?? [])
         return {
           data: {
@@ -70,7 +83,7 @@ vi.mock('../src/lib/pdf', () => ({
   openPdf: async () => ({ numPages: fake.pages.length, getPage: async () => ({ getViewport: () => ({ width: 600, height: 800 }) }) }),
   pageText: async (s: { id: string }) => (fake.hasText[Number(s.id.slice(1))] ? 'Some text' : ''), // one file per page: s0, s1, ...
   releaseSource: (id: string) => void fake.released.push(id),
-  renderForOcr: async (_id: string, index: number, px: number) => ({ picture: { page: index, small: px < 2000 }, toPdf: (x: number, y: number) => [x, 800 - y] }),
+  renderForOcr: async (_id: string, index: number, px: number) => ({ picture: { arrayBuffer: async () => new Uint8Array([index, px < 2000 ? 1 : 0]).buffer }, toPdf: (x: number, y: number) => [x, 800 - y] }),
 }))
 vi.mock('../src/lib/engine', () => ({
   runJob: async () => ({ files: [{ bytes: new Uint8Array([1, 2, 3]) }] }),
@@ -102,10 +115,18 @@ beforeEach(() => {
   fake.layers = null
   fake.released = []
   fake.onRecognize = null
+  fake.onDetect = null
+  fake.late = 0
   fake.workers = 0
   fake.mostAtOnce = 0
+  fake.reading = 0
   cores(1) // one page at a time, unless a test says otherwise
   clearCancel()
+})
+
+afterEach(async () => {
+  await new Promise((r) => setTimeout(r, 10))
+  expect(fake.late, 'calls to a reader that was already shut down').toBe(0)
 })
 
 const cores = (n: number) => Object.defineProperty(navigator, 'hardwareConcurrency', { value: n, configurable: true })
@@ -205,7 +226,7 @@ describe('stopping', () => {
     fake.onRecognize = (page) => page === 0 && cancelWork()
     await expect(recognizePages({ auto: false, languages: ['eng'] }, () => {})).rejects.toBeInstanceOf(CancelledError)
     expect(fake.calls.map((c) => c.page)).toEqual([0])
-    expect(fake.terminated).toBeGreaterThan(0)
+    await expect.poll(() => fake.terminated).toBeGreaterThan(0)
     expect(useStore.getState().pages.map((p) => p.sourceId)).toEqual(['s0', 's1', 's2'])
   })
 })
@@ -213,7 +234,6 @@ describe('stopping', () => {
 describe('stopping in the middle of a page', () => {
   it('ends at once though the reader never answers, changes nothing, cleans up, and the next run works (regression: the app stayed busy for good)', async () => {
     load([{ reads: { eng: words('one') } }, { reads: { eng: words('two') } }])
-    fake.silentWhenStopped = true
     fake.released = []
     fake.onRecognize = () => cancelWork()
     await expect(recognizePages({ auto: false, languages: ['eng'] }, () => {})).rejects.toBeInstanceOf(CancelledError)
@@ -223,9 +243,41 @@ describe('stopping in the middle of a page', () => {
     expect(fake.calls).toHaveLength(1) // the abandoned run doesn't go on to the next page
     expect(useStore.getState().pages.map((p) => p.sourceId)).toEqual(['s0', 's1'])
     fake.onRecognize = null
-    fake.silentWhenStopped = false
     expect(await recognizePages({ auto: false, languages: ['eng'] }, () => {})).toMatchObject({ read: 2 })
     // Leaves no reader waiting for the tests after this one, which count them.
+    fake.onRecognize = () => cancelWork()
+    load([{ reads: { eng: words('one') } }])
+    await expect(recognizePages({ auto: false, languages: ['eng'] }, () => {})).rejects.toBeInstanceOf(CancelledError)
+    await expect.poll(() => fake.live).toBe(0)
+  })
+})
+
+describe('stopping automatic detection', () => {
+  it('ends though the detector never answers, and the next automatic run is not left waiting behind it', async () => {
+    const scans = [{ script: 'Latin', reads: { eng: words('one') } }, { script: 'Latin', reads: { eng: words('two') } }]
+    load(scans)
+    fake.onDetect = () => cancelWork()
+    await expect(recognizePages({ auto: true, languages: ['eng'] }, () => {})).rejects.toBeInstanceOf(CancelledError)
+    clearCancel()
+    fake.onDetect = null
+    load(scans)
+    expect(await recognizePages({ auto: true, languages: ['eng'] }, () => {})).toMatchObject({ read: 2 })
+    fake.onRecognize = () => cancelWork()
+    load(scans)
+    await expect(recognizePages({ auto: true, languages: ['eng'] }, () => {})).rejects.toBeInstanceOf(CancelledError)
+    await expect.poll(() => fake.live).toBe(0)
+  })
+
+  it('can be stopped at any moment at all without a call reaching a reader that is gone', async () => {
+    cores(4)
+    for (let ms = 0; ms < 30; ms += 1) {
+      load(Array.from({ length: 5 }, () => ({ script: 'Latin', reads: { eng: words('x') } })))
+      setTimeout(cancelWork, ms)
+      await recognizePages({ auto: ms % 2 === 0, languages: ['eng'] }, () => {}).catch((e) => expect(e).toBeInstanceOf(CancelledError))
+      await new Promise((r) => setTimeout(r, 32 - ms))
+      clearCancel()
+      expect(fake.late, `stopped after ${ms} ms`).toBe(0)
+    }
     fake.onRecognize = () => cancelWork()
     load([{ reads: { eng: words('one') } }])
     await expect(recognizePages({ auto: false, languages: ['eng'] }, () => {})).rejects.toBeInstanceOf(CancelledError)

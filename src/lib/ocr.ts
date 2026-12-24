@@ -3,7 +3,7 @@
 // nothing leaves the device. The pages are then swapped for a copy with the words written on them as invisible text,
 // so every other tool sees the text at once. Loaded only when someone uses it.
 
-import { createWorker, OEM, type InitOptions, type Worker as Recognizer } from 'tesseract.js'
+import { createWorker, OEM, type InitOptions } from 'tesseract.js'
 import { targets } from './actions'
 import { CancelledError, onStop, throwIfCancelled } from './cancel'
 import { runJob, textLayerInWorker } from './engine'
@@ -27,6 +27,7 @@ const MIN_CONFIDENCE = 30
  */
 const QUIET = { debug_file: '/dev/null' } as unknown as Partial<InitOptions>
 
+type Recognizer = ReturnType<typeof stoppable>
 /**
  * The readers, each a Tesseract worker with the languages it has loaded. The first is started once and kept for later
  * runs; the others are started only to read several pages at once, and are stopped when that run ends.
@@ -46,12 +47,44 @@ export function readerCount(cores = navigator.hardwareConcurrency || 1, memoryGb
   return Math.max(1, Math.min(4, cores, byMemory))
 }
 
+/**
+ * Tesseract's worker, made safe to stop at any moment. On its own, a call that is waiting when the worker is shut down is
+ * never answered, and one that arrives just after fails where nothing can catch it. Here both end as cancelled.
+ */
+function stoppable(worker: Awaited<ReturnType<typeof createWorker>>) {
+  let gone = false
+  let leave = (_: Error) => {}
+  const left = new Promise<never>((_, reject) => (leave = reject))
+  left.catch(() => {}) // it is fine if nobody was waiting
+  const call = <T>(ask: () => Promise<T>): Promise<T> => (gone ? Promise.reject(new CancelledError()) : Promise.race([ask(), left]))
+  // Given the picture itself Tesseract would first read it from a file, leaving a gap in which it can be shut down.
+  const bytes = async (picture: Blob) => new Uint8Array(await picture.arrayBuffer()) as unknown as Blob
+  return {
+    setParameters: (p: Parameters<typeof worker.setParameters>[0]) => call(() => worker.setParameters(p)),
+    reinitialize: (...a: Parameters<typeof worker.reinitialize>) => call(() => worker.reinitialize(...a)),
+    recognize: async (picture: Blob) => {
+      const b = await bytes(picture)
+      return call(() => worker.recognize(b, {}, { blocks: true, text: false }))
+    },
+    detect: async (picture: Blob) => {
+      const b = await bytes(picture)
+      return call(() => worker.detect(b))
+    },
+    terminate: async () => {
+      gone = true
+      leave(new CancelledError())
+      await new Promise((done) => setTimeout(done)) // a call made this very moment still gets handed over first
+      await worker.terminate()
+    },
+  }
+}
+
 /** Reader `lane`, set to these languages. Switching languages keeps the worker and loads only the new data. */
 async function recognizer(languages: readonly string[], lane = 0) {
   const langs = languages.join('+')
   const current = readers[lane]
   if (!current) {
-    const worker = ocrOptions(false).then(async (o) => createWorker(await ocrLanguages(languages), OEM.LSTM_ONLY, o, QUIET))
+    const worker = ocrOptions(false).then(async (o) => stoppable(await createWorker(await ocrLanguages(languages), OEM.LSTM_ONLY, o, QUIET)))
     const reader = { worker, langs }
     readers[lane] = reader
     worker.catch(() => {
@@ -75,7 +108,7 @@ async function stopExtraReaders() {
 }
 
 function scriptDetector() {
-  detector ??= ocrOptions(true).then(async (o) => createWorker(await ocrLanguages(['osd']), OEM.TESSERACT_ONLY, { ...o, legacyCore: true, legacyLang: true }, QUIET))
+  detector ??= ocrOptions(true).then(async (o) => stoppable(await createWorker(await ocrLanguages(['osd']), OEM.TESSERACT_ONLY, { ...o, legacyCore: true, legacyLang: true }, QUIET)))
   detector.catch(() => (detector = null))
   return detector
 }
@@ -107,13 +140,13 @@ async function detectScript(picture: Blob, dpi: number): Promise<string | null> 
  * candidate language reads a smaller copy of the page, and the one most sure of what it read wins. Wrong scripts
  * read as low-confidence nonsense, so the difference is large. Null when nothing reads at all.
  */
-async function bestLanguage(small: Blob, dpi: number, candidates: readonly string[], lane: number): Promise<string | null> {
+async function bestLanguage(small: Blob, dpi: number, candidates: readonly string[], lane: number, goOn: () => void): Promise<string | null> {
   let best: { code: string; score: number } | null = null
   for (const code of candidates) {
-    throwIfCancelled()
+    goOn()
     const r = await recognizer([code], lane)
     await r.setParameters({ user_defined_dpi: String(Math.round(dpi)) })
-    const { data } = await r.recognize(small, {}, { blocks: true, text: false })
+    const { data } = await r.recognize(small)
     const words = (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words))).filter((w) => w.text.trim())
     const letters = words.reduce((n, w) => n + [...w.text].length, 0)
     if (words.length < 2 || !letters) continue
@@ -128,7 +161,7 @@ async function bestLanguage(small: Blob, dpi: number, candidates: readonly strin
 async function readWords(picture: Blob, dpi: number, languages: readonly string[], lane: number): Promise<SeenWord[]> {
   const r = await recognizer(languages, lane)
   await r.setParameters({ user_defined_dpi: String(Math.round(dpi)) })
-  const { data } = await r.recognize(picture, {}, { blocks: true, text: false })
+  const { data } = await r.recognize(picture)
   const words: SeenWord[] = []
   for (const block of data.blocks ?? [])
     for (const para of block.paragraphs)
@@ -252,7 +285,7 @@ async function readPages(choice: OcrChoice, onStep: (label: string) => void, cho
           if (lanes === 1) onStep(todo.length === 1 ? 'Working out the language' : `Working out the language of page ${i + 1}`)
           const small = await renderForOcr(tempId, i, PROBE_PX)
           const smallDpi = (PROBE_PX * 72) / Math.max(view.width, view.height)
-          const winner = await bestLanguage(small.picture, smallDpi, [...new Set([...choice.languages, 'eng'])], n)
+          const winner = await bestLanguage(small.picture, smallDpi, [...new Set([...choice.languages, 'eng'])], n, goOn)
           if (winner) match = languagesForScript(languageByCode(winner)!.script, choice.languages)
         }
         languages = match ?? ['eng']
