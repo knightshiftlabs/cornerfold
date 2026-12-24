@@ -109,7 +109,7 @@ Any change to the privacy policy or terms gets its own changelog line. The "Last
 
 See `CHANGELOG.md` for everything that has shipped.
 
-Next: a few small tools that need no server, such as a command search (⌘K), shapes in Fill and sign, and reading tables without tags into Markdown.
+Being looked at: reading tables without tags into Markdown, Excel and CSV, and saving a PDF as a Word file.
 
 Later, if they can be done well on the device: creating form fields, Excel and HTML files to PDF, and balancing the last column of Word sections.
 

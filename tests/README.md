@@ -86,6 +86,7 @@ that installs with the other packages.
 | `special-files.spec.ts` | What Cornerfold says about XFA forms, portfolios and PDF/A files, tags after export and compression, and hidden layers on a redacted page |
 | `flatten-repair.spec.ts` | A photo at an angle flattened and read, corners placed by hand and keyboard, damaged files opened and exported, and Markdown |
 | `background.spec.ts` | Jobs finish while the tab is hidden |
+| `personal.spec.ts` | Hide personal numbers: every kind listed and gone from the export, the last four digits left showing, scans read first, text typed in Cornerfold, and the file's name |
 | `redact-typed.spec.ts` | Text typed on a page, form answers, and text typed on a photo are gone for good once covered by a redaction |
 | `smoke.spec.ts` | The security headers really arrive, and every page of the site loads under them |
 | `files.spec.ts` | Adding files: the picker, every image type, drag and drop, paste, files that can't be used |
@@ -121,6 +122,10 @@ the one that reads files and draws thumbnails, and the one that exports: merging
 page numbers and a watermark (on turned pages), splitting by size, and making a blank page. Rejecting a
 broken file is fine. A hang, a crash, or a broken PDF produced from an accepted file is not, and the
 offending input is saved to `tests/fuzz/failures/` so it can be replayed.
+
+`tests/fuzz/local.test.ts` does the same to Cornerfold's own readers of text and pictures: random text and
+pictures, with numbers and QR codes planted in them that must be found, and rules that must hold whatever
+comes in (boxes stay on the page, every page is printed once, nothing a Markdown viewer would run).
 
 - `FUZZ_ITERATIONS` (default 400) and `FUZZ_SEED` (default random) control a run; a printed seed
   reproduces a run exactly.

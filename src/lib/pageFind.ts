@@ -5,7 +5,7 @@ import { cleanMaxPx, drawPage, loadedDoc, loadPdfEngine, measureText } from './p
 import type { Page, Source } from './store'
 import { LINE_HEIGHT, type Mark } from './marks'
 import { boxFromPhoto, type Box } from './redactGeometry'
-import { findInPieces, pickInPieces, snapToInk, type FindOptions, type Hit, type Piece, type Raster, type ToFraction } from './findText'
+import { cutNumber, findInPieces, pickInPieces, snapToInk, type FindOptions, type Hit, type Piece, type Raster, type ToFraction } from './findText'
 import { findPersonal, MASKED, type Kind, type Personal } from './personal'
 import { DEFAULT_PAPER, placeImage, type Paper } from './paper'
 import { findQrCodes } from './qrFind'
@@ -30,6 +30,8 @@ interface Finder<H extends Hit> {
   onPage: (pieces: readonly Piece[], toFraction: ToFraction) => H[]
   /** In one field's answer. Its label may say what the answer is, but is not itself searched. */
   inField: (label: string, text: string) => H[]
+  /** A last look at what was found on the page, with its boxes fitted and the page's picture at hand. */
+  fit?: (hits: H[], picture: Raster) => void
 }
 /** A field's answer as if it were a line on a page, for finders that read pieces. Where it lands doesn't matter: the whole field is covered. */
 const asPiece = (str: string): Piece => ({ str, transform: [10, 0, 0, 10, 0, 0], width: 10 * str.length, height: 10 })
@@ -93,8 +95,9 @@ async function pageFinds<H extends Hit>(source: Source, { index, marks }: Spot, 
         for (const h of hits) {
           if (!h.upright) continue
           const last = h.boxes.length - 1
-          h.boxes = h.boxes.map((b, i) => snapToInk(b, raster!, { left: i === 0 && h.startsWord ? 'word' : 'letter', right: i < last ? 'letter' : h.endsWord ? 'word' : h.digitsFollow ? 'digit' : 'letter' }))
+          h.boxes = h.boxes.map((b, i) => snapToInk(b, raster!, { left: i === 0 && h.startsWord ? 'word' : 'letter', right: i === last && h.endsWord ? 'word' : 'letter' }))
         }
+        find.fit?.(hits, raster)
         if (looking) look.at(raster)
       }
     }
@@ -151,6 +154,7 @@ const numbersIn = (a: unknown): number => (Array.isArray(a) ? a.reduce((n: numbe
 export async function personalMatches(source: Source, spot: Spot, kinds: ReadonlySet<Kind>, answers: Record<string, unknown> = {}, paper: Paper = DEFAULT_PAPER): Promise<{ hasText: boolean; hits: PersonalHit[] }> {
   let codes: Box[] = []
   type Said = PersonalHit & { at: number; part?: true }
+  const wholeOf = (short: Said, all: Said[]) => all.find((o) => !o.part && o.at === short.at && o.kind === short.kind)
   const say = ({ found, ...h }: Hit & { found: Personal }): Said => ({ ...h, kind: found.kind, name: found.name, sure: found.sure, at: found.start })
   const { hasText, hits: said } = await pageFinds<Said>(
     source,
@@ -160,7 +164,15 @@ export async function personalMatches(source: Source, spot: Spot, kinds: Readonl
         const pick = (keepLast4: boolean) => pickInPieces(pieces, (letters) => findPersonal(letters, { kinds, keepLast4 }), measureText, toFraction).map(say)
         const whole = pick(false)
         // The same finds again with their last digits left out, so that choosing between the two needs no new search.
-        return [...whole, ...pick(true).filter((h) => MASKED.has(h.kind)).map((h): Said => ({ ...h, part: true, digitsFollow: true }))]
+        return [...whole, ...pick(true).filter((h) => MASKED.has(h.kind)).map((h): Said => ({ ...h, part: true }))]
+      },
+      fit: (hits, picture) => {
+        for (const short of hits) {
+          const whole = short.part && short.upright && wholeOf(short, hits)
+          if (!whole) continue
+          const cut = cutNumber(whole.boxes, whole.wide, whole.text, whole.text.slice(short.text.length).trim().length, (t) => measureText(t, {}), picture)
+          short.boxes = cut ? [cut] : whole.boxes
+        }
       },
       inField: (label, text) => {
         const lead = label.trim() ? [...`${label.trim()}: `] : []
@@ -183,6 +195,6 @@ export async function personalMatches(source: Source, spot: Spot, kinds: Readonl
     const { page, box } = placeImage((source.width ?? 1) * 0.75, (source.height ?? 1) * 0.75, paper)
     codes = codes.map((b) => boxFromPhoto(b, page, box))
   }
-  for (const box of codes) hits.push({ kind: 'qr', name: 'QR code', sure: true, text: 'QR code', before: '', after: '', boxes: [box], upright: false, startsWord: true, endsWord: true })
+  for (const box of codes) hits.push({ kind: 'qr', name: 'QR code', sure: true, text: 'QR code', before: '', after: '', boxes: [box], upright: false, startsWord: true, endsWord: true, wide: box.w })
   return { hasText, hits }
 }

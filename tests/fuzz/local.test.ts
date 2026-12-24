@@ -1,0 +1,223 @@
+// Fuzzing Cornerfold's own readers of text and pictures: whatever a page holds, they must come back quickly, stay on
+// the page, and not miss what was plainly put there. The PDF engines are fuzzed in pdf.test.ts.
+import { expect, it } from 'vitest'
+import { cutNumber, snapToInk } from '../../src/lib/findText'
+import { findCorners, flatSize, inOrder, isSheet, trueShape, type Corners, type Point } from '../../src/lib/flattenPhoto'
+import { toMarkdown, type PagePieces, type Tag } from '../../src/lib/markdown'
+import { findPersonal, KINDS, luhn, nameWithoutNumbers, verhoeff, type Kind } from '../../src/lib/personal'
+import { findQrCodes } from '../../src/lib/qrFind'
+import { cleanPixels } from '../../src/lib/scanClean'
+import { bookletSides, planSheets, type PerSheet } from '../../src/lib/sheets'
+import { qrLike } from '../helpers/qr'
+
+const ROUNDS = Number(process.env.FUZZ_ITERATIONS ?? 400)
+const SEED = Number(process.env.FUZZ_SEED ?? Math.floor(Math.random() * 2 ** 31))
+console.log(`fuzzing text and pictures: seed ${SEED}, ${ROUNDS} rounds`)
+
+/** Small, fast, reproducible random numbers (mulberry32). */
+function rng(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+/** Runs `body` many times, each with its own numbers, and says which seed failed so it can be run again. */
+function rounds(share: number, body: (r: ReturnType<typeof tools>, round: number) => void) {
+  for (let i = 0; i < Math.max(5, Math.round(ROUNDS * share)); i++) {
+    const seed = (SEED + i * 7919) | 0
+    try {
+      body(tools(rng(seed)), i)
+    } catch (e) {
+      throw new Error(`seed ${seed} (round ${i}): ${e instanceof Error ? e.message : String(e)}`, { cause: e })
+    }
+  }
+}
+function tools(r: () => number) {
+  const int = (from: number, to: number) => from + Math.floor(r() * (to - from + 1))
+  const pick = <T>(list: readonly T[]) => list[int(0, list.length - 1)]
+  const digits = (n: number) => Array.from({ length: n }, () => int(0, 9)).join('')
+  return { r, int, pick, digits }
+}
+type Tools = ReturnType<typeof tools>
+const timed = <T>(limit: number, what: () => T): T => {
+  const t = performance.now()
+  const out = what()
+  expect(performance.now() - t, 'milliseconds taken').toBeLessThan(limit)
+  return out
+}
+
+const EVERY = new Set(KINDS.map((k) => k.id))
+const withCheck = (start: string, ok: (s: string) => boolean) => start + Array.from({ length: 10 }, (_, d) => d).find((d) => ok(start + d))
+/** A made-up number of a kind that must always be found, however the page around it reads. */
+const planted = ({ pick, int, digits }: Tools): { kind: Kind; text: string } => {
+  const letters = (n: number) => Array.from({ length: n }, () => pick([...'ABCDEFGHJKLMNPQRSTUVWXYZ'])).join('')
+  const groups = (s: string, by: string) => s.match(/.{4}/g)!.join(by)
+  return pick([
+    () => ({ kind: 'aadhaar' as const, text: groups(withCheck(int(2, 9) + digits(10), verhoeff), pick([' ', '-'])) }),
+    () => ({ kind: 'pan' as const, text: `${letters(3)}P${letters(1)}${digits(4)}${letters(1)}` }),
+    () => ({ kind: 'card' as const, text: groups(withCheck('4' + digits(14), luhn), pick([' ', '-'])) }),
+    () => ({ kind: 'email' as const, text: `${pick(['asha', 'r.kumar', 'info'])}${int(1, 99)}@${pick(['example.com', 'mail.example.co.in'])}` }),
+    () => ({ kind: 'phone' as const, text: `+91 ${int(6, 9)}${digits(4)} ${digits(5)}` }),
+  ])()
+}
+const NASTY = ['0', '1', '7', ' ', ' ', '-', '.', '/', '@', '+', '(', ')', ':', 'a', 'A', 'P', 'Z', 'x', '\u00a0', '\u200d', '०', '९', 'अ', '😀', '\n', '<', '|', '%', 'aadhaar', 'a/c no', 'dob', 'pan', 'mob', 'passport', 'ssn']
+
+it('personal numbers: quick on any text, in order, on the page, and never missing a plain one', () => {
+  rounds(1, (t) => {
+    const noise = (n: number) => Array.from({ length: n }, () => t.pick(NASTY)).join('')
+    // Words stand between it and the noise, so what was put there can be read as one thing only. Sometimes a row's own
+    // number comes just before it, as in a table.
+    const put = Array.from({ length: t.int(1, 4) }, () => planted(t))
+    const text = put.map((p) => `${noise(t.int(0, 200))} said the clerk, ${t.pick(['', '', `${t.int(1, 9)} `, `${t.int(1, 9)}. `])}${p.text}, who left. `).join('') + noise(t.int(0, 200))
+    const letters = [...text]
+    const found = timed(1500, () => findPersonal(letters, { kinds: EVERY }))
+    let last = 0
+    for (const p of found) {
+      expect(p.start).toBeGreaterThanOrEqual(last)
+      expect(p.end).toBeGreaterThan(p.start)
+      last = p.end
+    }
+    expect(last).toBeLessThanOrEqual(letters.length)
+    const said = found.map((p) => letters.slice(p.start, p.end).join(''))
+    for (const p of put) expect(said.some((s) => s.includes(p.text)), `${p.kind} ${p.text} found among ${JSON.stringify(said)}`).toBe(true)
+    // With the last four left showing, everything else about the finds is the same.
+    const short = findPersonal(letters, { kinds: EVERY, keepLast4: true })
+    expect(short.map((p) => [p.kind, p.start])).toEqual(found.map((p) => [p.kind, p.start]))
+    short.forEach((p, i) => {
+      const left = letters.slice(p.end, found[i].end).filter((c) => /[^\s-]/.test(c)).length
+      expect([0, 4]).toContain(left)
+    })
+  })
+})
+
+it('personal numbers: no text, however long or repetitive, makes the search crawl', () => {
+  for (const bit of ['1', '1 ', '12-', 'a@', 'a.', '@a.', '(', '+9', '2345 ', 'A', 'AB12', 'dob ', '0/', '<<', 'a/c ', '१ ', ' ', '1.1.', 'GB', 'x@x-'])
+    timed(4000, () => findPersonal([...bit.repeat(Math.ceil(120_000 / bit.length))], { kinds: EVERY }))
+})
+
+it('file names lose the numbers in them, and always leave a name', () => {
+  rounds(1, (t) => {
+    const p = planted(t)
+    const name = `${t.pick(['', 'scan_', 'my file ', 'Asha-'])}${p.text}${t.pick(['', '_final', ' (2)', '.'])}`
+    const clean = nameWithoutNumbers(name)
+    expect(clean).not.toBe('')
+    expect(clean).not.toContain(p.text)
+    expect(nameWithoutNumbers(clean)).toBe(clean)
+  })
+})
+
+const canvas = (w: number, h: number, tone = 255) => ({ data: new Uint8ClampedArray(w * h * 4).fill(tone), width: w, height: h })
+/** Patches of random size and darkness, down to single specks: nothing in particular, over and over. */
+const scribble = (p: ReturnType<typeof canvas>, t: Tools, patches: number) => {
+  for (let k = 0; k < patches; k++) {
+    const [w, h, c] = [t.int(1, t.pick([2, 8, 60, p.width])), t.int(1, t.pick([2, 8, 60, p.height])), t.int(0, 255)]
+    const [x0, y0] = [t.int(0, p.width - 1), t.int(0, p.height - 1)]
+    for (let y = y0; y < Math.min(p.height, y0 + h); y++) for (let x = x0; x < Math.min(p.width, x0 + w); x++) p.data.fill(c, (y * p.width + x) * 4, (y * p.width + x) * 4 + 3)
+  }
+}
+
+it('QR codes: found wherever they are on a busy page, and every box lies on the page', () => {
+  rounds(0.15, (t) => {
+    const p = canvas(t.int(300, 900), t.int(300, 900))
+    scribble(p, t, t.int(0, 150))
+    const size = t.pick([21, 25, 33, 45])
+    const unit = t.int(3, Math.max(3, Math.floor(240 / size)))
+    const side = size * unit
+    const [x0, y0] = [t.int(4 * unit, p.width - side - 4 * unit), t.int(4 * unit, p.height - side - 4 * unit)]
+    // The clear edge every code has round it by its own standard.
+    for (let y = y0 - 4 * unit; y < y0 + side + 4 * unit; y++) p.data.fill(255, (y * p.width + x0 - 4 * unit) * 4, (y * p.width + x0 + side + 4 * unit) * 4)
+    qrLike(size, t.int(1, 9999)).forEach((row, r) => row.forEach((on, c) => {
+      if (on) for (let y = 0; y < unit; y++) p.data.fill(0, ((y0 + r * unit + y) * p.width + x0 + c * unit) * 4, ((y0 + r * unit + y) * p.width + x0 + (c + 1) * unit) * 4)
+    }))
+    const found = timed(3000, () => findQrCodes(p))
+    for (const b of found) {
+      expect(Math.min(b.x, b.y, b.w, b.h)).toBeGreaterThanOrEqual(0)
+      expect(Math.max(b.x + b.w, b.y + b.h)).toBeLessThanOrEqual(1 + 1e-9)
+    }
+    const over = found.some((b) => b.x * p.width <= x0 && b.y * p.height <= y0 && (b.x + b.w) * p.width >= x0 + side && (b.y + b.h) * p.height >= y0 + side)
+    expect(over, `a ${size} code of ${unit} px squares at ${x0}, ${y0} on ${p.width} × ${p.height}`).toBe(true)
+  })
+})
+
+it('box fitting: never off the page, never not a number, whatever is on it', () => {
+  rounds(1, (t) => {
+    const p = canvas(t.int(1, 300), t.int(1, 120), t.pick([255, 230, 20]))
+    scribble(p, t, t.int(0, 40))
+    const box = () => {
+      const [x, y] = [t.r(), t.r()]
+      return { x, y, w: t.r() * (1 - x), h: t.r() * (1 - y) }
+    }
+    const fine = (b: { x: number; y: number; w: number; h: number }) => {
+      for (const v of [b.x, b.y, b.w, b.h]) expect(v).toBeGreaterThanOrEqual(0)
+      expect(Math.max(b.x + b.w, b.y + b.h)).toBeLessThanOrEqual(1 + 1e-9)
+    }
+    fine(snapToInk(box(), p, { left: t.pick(['word', 'letter']), right: t.pick(['word', 'letter']) }))
+    const whole = Array.from({ length: t.int(0, 3) }, box)
+    const cut = cutNumber(whole, t.r(), '1234 5678 9012', t.int(1, 4), (s) => s.length, p)
+    if (cut) fine(cut)
+  })
+})
+
+it('scans and photos: cleaned or left alone, never broken', () => {
+  rounds(0.1, (t) => {
+    const p = canvas(t.int(1, 700), t.int(1, 700), t.pick([255, 200, 90, 0]))
+    scribble(p, t, t.int(0, 120))
+    const before = p.data.slice()
+    const plan = cleanPixels(p, { straighten: t.r() < 0.5, whiten: t.r() < 0.5, edges: t.r() < 0.5, look: t.pick(['colour', 'grey']) })
+    if (!plan) expect(p.data, 'not paper, so not touched').toEqual(before)
+    else {
+      expect(Math.abs(plan.angle)).toBeLessThanOrEqual(45)
+      expect(plan.scale).toBeGreaterThan(0.5)
+      expect(plan.scale).toBeLessThanOrEqual(1)
+    }
+    const corners = findCorners(p)
+    for (const [x, y] of corners ?? []) {
+      expect(x).toBeGreaterThan(-0.2)
+      expect(x).toBeLessThan(1.2)
+      expect(y).toBeGreaterThan(-0.2)
+      expect(y).toBeLessThan(1.2)
+    }
+  })
+})
+
+it('a flattened photo has a sane size for any four corners a hand could drag', () => {
+  rounds(2, (t) => {
+    const c = inOrder(Array.from({ length: 4 }, (): Point => [t.r(), t.r()])) as Corners
+    if (!isSheet(c)) return
+    const [w, h] = [t.int(50, 6000), t.int(50, 6000)]
+    expect(trueShape(c, w, h)).toBeGreaterThan(0)
+    const size = flatSize(c, w, h, 3600, t.pick(['auto', 'a4', 'letter']))
+    for (const v of Object.values(size).flat()) if (typeof v === 'number') expect(Number.isFinite(v) && v > 0, JSON.stringify(size)).toBe(true)
+  })
+})
+
+it('pages per sheet: every page is printed exactly once, inside the paper', () => {
+  rounds(1, (t) => {
+    const count = t.int(1, 400)
+    const plan = planSheets(count, [t.int(1, 5000), t.int(1, 5000)], { kind: t.pick(['pages', 'booklet']), per: t.pick([2, 4, 6, 9] as PerSheet[]), paper: t.pick(['a4', 'letter']), frame: false })
+    const every = Array.from({ length: count }, (_, i) => i)
+    expect(plan.sides.flat().filter((p) => p !== null).sort((a, b) => a! - b!)).toEqual(every)
+    expect(bookletSides(count).flat().filter((p) => p !== null).sort((a, b) => a! - b!)).toEqual(every)
+    for (const c of plan.cells) {
+      expect(Math.min(c.x, c.y)).toBeGreaterThan(0)
+      expect(c.width).toBeGreaterThan(0)
+      expect(c.x + c.width).toBeLessThan(plan.size[0])
+      expect(c.y + c.height).toBeLessThan(plan.size[1])
+    }
+  })
+})
+
+it('Markdown: any page and any tags come out as text, with nothing a viewer would run', () => {
+  rounds(1, (t) => {
+    const words = ['<script>alert(1)</script>', '<img src=x onerror=alert(1)>', '[a](javascript:alert(1))', '# x', '1. y', '- z', '* w', '|', '`', '\\', '', ' ', '\u0000', 'plain', '😀', '•', 'नमस्ते']
+    const pieces = Array.from({ length: t.int(0, 60) }, () => ({ str: t.pick(words), x: t.pick([0, 50, 300, -10, 1e9]), y: t.pick([10, 24, 24.4, 700, -5]), width: t.pick([0, 5, 90, -3]), size: t.pick([0, 8, 12, 30, 400]), bold: t.r() < 0.3, id: t.r() < 0.5 ? String(t.int(0, 9)) : undefined }))
+    const tag = (deep: number): Tag => ({ role: t.pick(['P', 'H1', 'H6', 'H', 'L', 'LI', 'LBody', 'Table', 'TR', 'TD', 'TH', 'Figure', 'Span', 'Title', 'BlockQuote', 'Odd', undefined as never]), ...(t.r() < 0.4 ? { type: 'content', id: String(t.int(0, 9)) } : {}), ...(t.r() < 0.1 ? { alt: t.pick(words) } : {}), children: deep ? Array.from({ length: t.int(0, 4) }, () => tag(deep - 1)) : [] })
+    const pages: PagePieces[] = Array.from({ length: t.int(1, 3) }, () => ({ pieces, tree: t.r() < 0.6 ? tag(t.int(0, 5)) : null }))
+    const out = timed(2000, () => toMarkdown(pages))
+    // Every < and [ is written with a backslash before it, so none of it is a tag or a link.
+    expect(out).not.toMatch(/(^|[^\\])(\\\\)*<\/?(script|img)/)
+    expect(out).not.toMatch(/(^|[^\\])(\\\\)*\]\(javascript/)
+  })
+})

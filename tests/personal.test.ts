@@ -120,6 +120,11 @@ describe('what is not personal', () => {
 })
 
 describe('places in the text', () => {
+  it('a row’s own number just before it, as in a table, doesn’t hide part of a number', () => {
+    expect(texts('2 4111 1111 1111 1111')).toEqual(['4111 1111 1111 1111'])
+    expect(texts('GB82 WEST 1234 5698 7654 32 4111 1111 1111 1111')).toEqual(['GB82 WEST 1234 5698 7654 32', '4111 1111 1111 1111'])
+    for (const n of ['1', '3.', '7)']) expect(texts(`${n} ${spaced(AADHAAR)}`), n).toEqual([spaced(AADHAAR)])
+  })
   it('stay right after letters that take two units, and odd spaces and dashes', () => {
     expect(texts(`😀𝒳 ${AADHAAR.slice(0, 4)}\u00a0${AADHAAR.slice(4, 8)}\u2009${AADHAAR.slice(8)}`)).toHaveLength(1)
     expect(texts('😀 98765\u201143210')).toEqual(['98765\u201143210'])

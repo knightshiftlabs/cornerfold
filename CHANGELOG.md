@@ -8,6 +8,13 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Added
+- Hide personal numbers. Looks through every page for Aadhaar, PAN, phone, card and bank account numbers, emails and UPI IDs, passport, voter, licence and Social Security numbers, birth dates and QR codes, and lists them by kind. You check the list, and the ones left ticked are blacked out for good. Aadhaar, card and account numbers can keep their last four digits. For scans it offers to read the page first. It can't find names or addresses, and it can miss a number, so look over the pages before you share them. It has its own page, cornerfold.org/mask-aadhaar.
+- Once a page is redacted, personal numbers in the file's own name are left out of the names of exported files.
+
+### Changed
+- Find and redact also finds words in form answers, typed notes, and text you added in Cornerfold. Before, it only searched the page's own text.
+
 ### Security
 - Text added in Cornerfold and then covered by a redaction box is now removed for good. Before, text typed with Fill and sign was drawn on top of the finished redacted page. Under a black box it couldn't be seen, but it could still be selected and copied out of the exported file. This was the case in versions 1.8.0 to 1.31.0. If you typed something on a page in Cornerfold, covered it with a redaction and shared the file, export it again and share the new one. Text that was already in the PDF was never affected.
 
