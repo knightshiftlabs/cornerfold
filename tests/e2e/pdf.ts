@@ -54,7 +54,7 @@ export function imageSize(b: Uint8Array): [number, number] {
 }
 
 /** Whether there is ink at each point of a page, as fractions from its top left as it appears. */
-export async function inkAt(bytes: Uint8Array, points: [number, number][], pageNumber = 1) {
+export async function inkAt(bytes: Uint8Array, points: [number, number][], pageNumber = 1, all = false) {
   const { createCanvas } = await import('@napi-rs/canvas')
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const doc = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, verbosity: 0 }).promise
@@ -67,10 +67,10 @@ export async function inkAt(bytes: Uint8Array, points: [number, number][], pageN
   await page.render({ canvasContext: ctx as never, viewport: vp }).promise
   await doc.loadingTask.destroy()
   return points.map(([fx, fy]) => {
-    // A small patch around the point, so a thin stroke near it counts.
+    // A small patch around the point, so a thin stroke near it counts; with `all`, every bit of it must be dark, as under a box.
     const d = ctx.getImageData(Math.floor(fx * canvas.width) - 3, Math.floor(fy * canvas.height) - 3, 7, 7).data
-    for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 300) return true
-    return false
+    for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 300 !== all) return !all
+    return all
   })
 }
 

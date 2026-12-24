@@ -7,6 +7,7 @@ import { PDFDocument, PDFName, PDFString, StandardFonts, rgb } from '@cantoo/pdf
 import { manyPagesPdf, mixedSizesPdf, photoJpeg, scanPdf } from '../helpers/fixtures'
 import { lockedPdf } from '../helpers/lockedSamples'
 import { sampleDocx } from '../helpers/word'
+import { qrLike } from '../helpers/qr'
 
 export const FILES = join(process.cwd(), 'test-results', 'files')
 
@@ -94,6 +95,37 @@ async function formPdf() {
 }
 
 /**
+ * An application with personal numbers of every kind Cornerfold looks for: in lines of text, in a form field, and in a
+ * QR code. All made up: the numbers pass their check digits, and belong to nobody.
+ */
+async function personalPdf() {
+  const doc = await PDFDocument.create()
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  const page = doc.addPage([595, 842])
+  const lines = ['Loan application 2026', 'Aadhaar: 2345 6789 0124', 'PAN: ABCPE1234F', 'Mobile: +91 98765 43210', 'Email: asha@example.com', 'Card: 4111 1111 1111 1111', 'Account no: 00123456789012', 'Date of birth: 14/08/1990', 'Amount: Rs 250000 over 36 months']
+  lines.forEach((l, i) => page.drawText(l, { x: 60, y: 780 - i * 30, size: 13, font }))
+  page.drawText('Nominee mobile', { x: 60, y: 480, size: 11, font })
+  const field = doc.getForm().createTextField('nominee.mobile')
+  field.setText('91234 56780')
+  field.addToPage(page, { x: 170, y: 472, width: 200, height: 22 })
+  qrLike(33, 5).forEach((row, r) => row.forEach((on, c) => on && page.drawRectangle({ x: 400 + c * 3, y: 250 - r * 3, width: 3.05, height: 3.05 })))
+  doc.addPage([595, 842]).drawText('Nothing personal on this page: order 12, 40 boxes, 3 March 2026.', { x: 60, y: 780, size: 13, font })
+  return doc.save()
+}
+
+/** The same kind of thing as a scan: a picture of printed lines, with no text behind it. */
+async function personalScan() {
+  const canvas = createCanvas(1654, 1100)
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, 1654, 1100)
+  ctx.fillStyle = '#111'
+  ctx.font = '44px Helvetica, Arial, sans-serif'
+  ;['Loan application', 'Aadhaar: 2345 6789 0124', 'Email: asha@example.com', 'Thank you for your visit.'].forEach((l, i) => ctx.fillText(l, 150, 200 + i * 140))
+  return canvas.encode('jpeg', 92)
+}
+
+/**
  * Two versions of a contract for Compare. v1: intro, terms (rent 500), schedule, a drawn plan (no text), an annex.
  * v2: intro, terms (rent 650), a new page, schedule, the plan drawn differently; the annex is gone.
  */
@@ -148,6 +180,9 @@ export default async function globalSetup() {
   write('contract-v1-resaved.pdf', await PDFDocument.load(await contractPdf(1)).then((d) => d.save({ useObjectStreams: false })))
   write('contract-v2.pdf', await contractPdf(2))
   write('form.pdf', await formPdf())
+  write('personal.pdf', await personalPdf())
+  write('Aadhaar 2345 6789 0124 asha.pdf', await personalPdf())
+  write('personal-scan.jpg', await personalScan())
   write('mixed-sizes.pdf', await mixedSizesPdf())
   write('scan.pdf', await scanPdf(3))
   write('scan-small.pdf', await smallScanPdf())

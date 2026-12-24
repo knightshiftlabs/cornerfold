@@ -35,6 +35,8 @@ export interface Hit {
   /** Whether the match starts / ends at the edge of a word, rather than part-way through one. */
   startsWord: boolean
   endsWord: boolean
+  /** Set when it stops short of the last digits of a number, which are to stay readable. */
+  digitsFollow?: boolean
 }
 
 /** How wide `str` is in some font, in any one unit: only the proportions matter. */
@@ -51,24 +53,25 @@ const fold = (c: string) => {
   return l.length === 1 ? l : c // a few letters lower-case to two (İ), which would put every later position out
 }
 
-/**
- * The words matching `query` on one page. Whitespace of any kind and any amount matches any whitespace, a line
- * break counts as a space, and matching ignores capitals unless asked not to.
- */
-export function findInPieces(pieces: readonly Piece[], query: string, options: FindOptions, measure: Measure, toFraction: ToFraction): Hit[] {
-  const wanted = query.trim().replace(/\s+/gu, ' ')
-  if (!wanted) return []
+/** A page's text as one line of letters, with where each letter came from. */
+interface Line {
+  letters: string[]
+  /** The piece each letter belongs to, or -1 for a space added between lines. */
+  owner: number[]
+  /** The letter's place inside its piece. */
+  offset: number[]
+}
 
-  // The page's text as one string, with where each letter came from.
-  let text = ''
-  const owner: number[] = [] // the piece each letter belongs to, or -1 for a space added between lines
-  const offset: number[] = [] // the letter's place inside its piece
+function lineOf(pieces: readonly Piece[]): Line {
+  const letters: string[] = []
+  const owner: number[] = []
+  const offset: number[] = []
   let lastY: number | null = null
   let last: Piece | null = null
   const push = (c: string, piece: number, at: number) => {
     const space = /\s/u.test(c)
-    if (space && (text === '' || text.endsWith(' '))) return
-    text += space ? ' ' : c
+    if (space && (!letters.length || letters[letters.length - 1] === ' ')) return
+    letters.push(space ? ' ' : c)
     owner.push(space ? -1 : piece)
     offset.push(at)
   }
@@ -77,14 +80,39 @@ export function findInPieces(pieces: readonly Piece[], query: string, options: F
     if (lastY !== null && Math.abs(y - lastY) > 2 && p.str.trim()) push(' ', -1, 0)
     // Words on one line are often handed over as separate runs with no space between them, only a gap.
     else if (last && p.str.trim() && p.transform[0] > 0 && last.transform[0] > 0 && p.transform[4] - (last.transform[4] + last.width) > 0.15 * (p.height || 0)) push(' ', -1, 0)
+    // Counted in letters (code points), as everything here is.
     ;[...p.str].forEach((c, at) => push(c, i, at))
     if (p.hasEOL) push(' ', -1, 0)
     lastY = y
     last = p
   })
+  return { letters, owner, offset }
+}
 
-  // Positions are counted in letters (code points), as the loops above counted them.
-  const letters = [...text]
+/** The letters from `at` up to `end` as a hit, or null when they have no place on the page. */
+function hitAt(pieces: readonly Piece[], { letters, owner, offset }: Line, at: number, end: number, measure: Measure, toFraction: ToFraction): Hit | null {
+  const boxes = boxesFor(pieces, owner, offset, at, end, measure, toFraction)
+  if (!boxes.length) return null
+  return {
+    upright: uprightAt(pieces, owner, at, toFraction),
+    startsWord: !isLetter(letters[at - 1]),
+    endsWord: !isLetter(letters[end]),
+    text: letters.slice(at, end).join(''),
+    before: letters.slice(Math.max(0, at - 24), at).join('').trimStart(),
+    after: letters.slice(end, end + 24).join('').trimEnd(),
+    boxes: boxes.map((b) => b.box),
+  }
+}
+
+/**
+ * The words matching `query` on one page. Whitespace of any kind and any amount matches any whitespace, a line
+ * break counts as a space, and matching ignores capitals unless asked not to.
+ */
+export function findInPieces(pieces: readonly Piece[], query: string, options: FindOptions, measure: Measure, toFraction: ToFraction): Hit[] {
+  const wanted = query.trim().replace(/\s+/gu, ' ')
+  if (!wanted) return []
+  const line = lineOf(pieces)
+  const { letters } = line
   const hay = options.matchCase ? letters : letters.map(fold)
   const needle = [...wanted].map((c) => (options.matchCase ? c : fold(c)))
   const hits: Hit[] = []
@@ -109,19 +137,21 @@ export function findInPieces(pieces: readonly Piece[], query: string, options: F
       from = at + 1
       continue
     }
-    const boxes = boxesFor(pieces, owner, offset, at, end, measure, toFraction)
-    if (!boxes.length) continue
-    hits.push({
-      upright: uprightAt(pieces, owner, at, toFraction),
-      startsWord: !isLetter(letters[at - 1]),
-      endsWord: !isLetter(letters[end]),
-      text: letters.slice(at, end).join(''),
-      before: letters.slice(Math.max(0, at - 24), at).join('').trimStart(),
-      after: letters.slice(end, end + 24).join('').trimEnd(),
-      boxes: boxes.map((b) => b.box),
-    })
+    const hit = hitAt(pieces, line, at, end, measure, toFraction)
+    if (hit) hits.push(hit)
   }
   return hits
+}
+
+/** Places on one page picked out by something that reads its text (personal.ts), each with what was said about it. */
+export function pickInPieces<T extends { start: number; end: number }>(pieces: readonly Piece[], pick: (letters: readonly string[]) => T[], measure: Measure, toFraction: ToFraction): (Hit & { found: T })[] {
+  const line = lineOf(pieces)
+  return pick(line.letters)
+    .slice(0, MAX_HITS)
+    .flatMap((found) => {
+      const hit = hitAt(pieces, line, found.start, found.end, measure, toFraction)
+      return hit ? [{ ...hit, found }] : []
+    })
 }
 
 /** Whether the first run of a match reads along the page's width rather than up or down it. */
@@ -197,7 +227,8 @@ export interface Raster {
 /** How the two ends of a box are settled by `snapToInk`: out to the edge of the word, or just clear of the letter cut. */
 export interface Snap {
   left: 'word' | 'letter'
-  right: 'word' | 'letter'
+  /** 'digit': an end inside a row of digits, some of which are meant to stay. */
+  right: 'word' | 'letter' | 'digit'
 }
 
 /**
@@ -257,12 +288,24 @@ export function snapToInk(box: Box, raster: Raster, snap: Snap = { left: 'letter
   }
   if (snap.left === 'word') left = toGap(left, -1)
   else for (let grown = 0; grown < room && inked(left) && inked(left - 1); grown++) left--
-  if (snap.right === 'word') right = toGap(right, 1)
+  /**
+   * The clear space between two digits nearest to where the estimate puts it, before it was given room to spare: that
+   * room is as wide as the space, and would take the next digit too. Digits are all as wide as each other in nearly
+   * every font, so the estimate is good; where there is no clear space near it, the end is treated like any other.
+   */
+  const betweenDigits = () => {
+    const from = right - Math.round(rows * (0.2 / 1.25))
+    for (let d = 0; d <= Math.max(1, Math.round(rows * 0.12)); d++) for (const at of [from + d, from - d]) if (at > left + 1 && !inked(at)) return at
+    return null
+  }
+  const between = snap.right === 'digit' ? betweenDigits() : null
+  if (between !== null) right = between
+  else if (snap.right === 'word') right = toGap(right, 1)
   else for (let grown = 0; grown < room && inked(right - 1) && inked(right); grown++) right++
   if (right - left < 2) return box
   // One more pixel each side: the faint fringe of a letter's edge is lighter than what counts as ink.
   left = Math.max(0, left - 1)
-  right = Math.min(width, right + 1)
+  if (between === null) right = Math.min(width, right + 1)
   return { ...box, x: left / width, w: (right - left) / width }
 }
 

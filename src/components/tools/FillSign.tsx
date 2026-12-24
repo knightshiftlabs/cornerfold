@@ -1,20 +1,24 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Check, ChevronLeft, ChevronRight, Copy, Highlighter, LoaderCircle, Minus, PenLine, Plus, CalendarDays, EyeOff, Search, Signature, Square, Trash2, Type, X } from '../icons'
+import { Check, ChevronLeft, ChevronRight, Copy, Highlighter, LoaderCircle, Minus, PenLine, Mask, Plus, CalendarDays, EyeOff, Search, Signature, Square, Trash2, Type, X } from '../icons'
 import { HIGHLIGHT, PEN_RED, PEN_WIDTH, areaBetween, clamp01, cssColor, penStroke, type Mark, type MarkImage } from '../../lib/marks'
 import { placeImage } from '../../lib/paper'
 import { pageFields, pdfPageSize, renderLarge, type FormField } from '../../lib/pdf'
 import { newId, useStore, type Page } from '../../lib/store'
 import { Button } from '../ui'
 import { SignatureMaker } from './SignatureMaker'
-import { FindRedact } from './FindRedact'
+import { FindRedact, HidePersonal } from './FindRedact'
+import { setNameCleaner } from '../../lib/actions'
+import { nameWithoutNumbers } from '../../lib/personal'
 import { RepeatMark, markName } from './RepeatMark'
 import { SIGNATURE_NOTE } from '../../lib/signature'
-import { takeRedactIntent } from '../../lib/routes'
+import { takeRedactIntent, type Finding } from '../../lib/routes'
 import { REDACT_NOTE } from '../../lib/redactNote'
 import { plain } from '../../lib/bytes'
 
 /** A mark before it has an id and a place. (Omit over each kind separately, so each keeps its own fields.) */
 type NewMark = Mark extends infer M ? (M extends Mark ? Omit<M, 'id' | 'x' | 'y'> & { x?: number; y?: number } : never) : never
+
+setNameCleaner(nameWithoutNumbers)
 
 const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
 const label = (m: Mark) => (m.kind === 'text' ? `Text: ${m.text || 'empty'}` : m.kind === 'image' ? 'Signature' : m.kind === 'redact' ? 'Redaction' : m.kind === 'highlight' ? 'Highlight' : m.kind === 'outline' ? 'Outline' : m.kind === 'pen' ? 'Drawing' : m.kind === 'tick' ? 'Tick' : 'Cross')
@@ -75,7 +79,7 @@ export default function FillSign() {
   const [selected, setSelected] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [making, setMaking] = useState(false)
-  const [finding, setFinding] = useState(takeRedactIntent)
+  const [finding, setFinding] = useState<Finding | null>(takeRedactIntent)
   const [repeating, setRepeating] = useState(false)
   /** What the last bigger change did, said once in the bar at the bottom. */
   const [notice, setNotice] = useState<string | null>(null)
@@ -285,6 +289,13 @@ export default function FillSign() {
   const current = shown.find((m) => m.id === selected)
   if (!page) return null
 
+  /** After a finder has placed its boxes: goes to the first page that got one, so they can be looked over. */
+  const showFound = (firstPageId: string) => {
+    setFinding(null)
+    setPageId(firstPageId)
+    setSelected(null)
+  }
+
   return (
     <div role="dialog" aria-modal="true" aria-label="Fill and sign" className="fixed inset-0 z-50 flex flex-col bg-desk-2">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-desk px-3 py-2 sm:px-6">
@@ -353,9 +364,13 @@ export default function FillSign() {
           <EyeOff />
           Redact
         </Button>
-        <Button className="border border-line" onClick={() => setFinding(true)}>
+        <Button className="border border-line" onClick={() => setFinding('words')}>
           <Search />
           Find and redact
+        </Button>
+        <Button className="border border-line" aria-label="Hide personal numbers" onClick={() => setFinding('numbers')}>
+          <Mask />
+          Personal numbers
         </Button>
         {current && (
           <span className="ml-auto flex items-center gap-1" aria-label="Selected item">
@@ -464,16 +479,8 @@ export default function FillSign() {
           }}
         />
       )}
-      {finding && (
-        <FindRedact
-          onClose={() => setFinding(false)}
-          onAdded={(firstPageId) => {
-            setFinding(false)
-            setPageId(firstPageId)
-            setSelected(null)
-          }}
-        />
-      )}
+      {finding === 'words' && <FindRedact onClose={() => setFinding(null)} onAdded={showFound} />}
+      {finding === 'numbers' && <HidePersonal onClose={() => setFinding(null)} onAdded={showFound} />}
       {making && (
         <SignatureMaker
           onClose={() => setMaking(false)}

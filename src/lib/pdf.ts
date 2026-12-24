@@ -4,7 +4,7 @@ import { keepDrawing } from './frames'
 import { PDFJS_DATA, pdfjsWorker } from './platform'
 import type { Source } from './store'
 import { pixelBoxes, type Box } from './redactGeometry'
-import { findInPieces, snapToInk, wordsClear, type FindOptions, type Hit, type Piece, type Raster } from './findText'
+import { wordsClear, type Piece } from './findText'
 import type { PlacedWord } from './ocrLayer'
 import { plain } from './bytes'
 
@@ -53,6 +53,12 @@ export { PDFJS_DATA }
  * those is needed.
  */
 const docs = new Map<string, Promise<PDFDocumentProxy>>()
+/** A file already open for showing. */
+export async function loadedDoc(id: string): Promise<PDFDocumentProxy> {
+  const doc = await docs.get(id)
+  if (!doc) throw new Error('Document not loaded')
+  return doc
+}
 const fullDocs = new Map<string, Promise<PDFDocumentProxy>>()
 const bytesOf = new Map<string, Uint8Array>()
 
@@ -131,8 +137,7 @@ export function getThumb(source: Source, index: number) {
 }
 
 async function renderPdfPage(id: string, index: number) {
-  const doc = await docs.get(id)
-  if (!doc) throw new Error('Document not loaded')
+  const doc = await loadedDoc(id)
   const page = await doc.getPage(index + 1)
   const base = page.getViewport({ scale: 1 })
   const viewport = page.getViewport({ scale: THUMB_PX / Math.max(base.width, base.height) })
@@ -173,7 +178,7 @@ export async function renderLarge(source: Source, index: number, rotation: numbe
 }
 
 /** One page drawn as an image file, already turned by `rotation` degrees, with its longest side `longPx` pixels. */
-async function drawPage(source: Source, index: number, rotation: number, longPx: number, type: 'image/jpeg' | 'image/png', paint?: (ctx: CanvasRenderingContext2D, width: number, height: number) => void) {
+export async function drawPage(source: Source, index: number, rotation: number, longPx: number, type: 'image/jpeg' | 'image/png', paint?: (ctx: CanvasRenderingContext2D, width: number, height: number) => void) {
   const turn = ((rotation % 360) + 360) % 360
   const canvas = document.createElement('canvas')
   try {
@@ -363,8 +368,7 @@ export async function renderForOcr(sourceId: string, index: number, longPx: numb
 /** True for a page that is nothing but a picture: at least one image, and no text, links, form fields or drawing to speak of. */
 export async function isPlainScan(source: Source, index: number) {
   if ((await pageText(source, index)).trim()) return false
-  const doc = await docs.get(source.id)
-  if (!doc) throw new Error('Document not loaded')
+  const doc = await loadedDoc(source.id)
   const { OPS } = await loadPdfEngine()
   const page = await doc.getPage(index + 1)
   try {
@@ -379,7 +383,7 @@ export async function isPlainScan(source: Source, index: number) {
 }
 
 /** The longest side of a page being cleaned: 300 dpi on A4, or less where memory is short. */
-const cleanMaxPx = () => (((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4 ? 2600 : 3600)
+export const cleanMaxPx = () => (((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4 ? 2600 : 3600)
 
 /** One page as pixels ready to be cleaned: a PDF page at up to 300 dpi, or a photo at its own size, within the limit. The caller empties the canvas. */
 export async function drawForCleaning(source: Source, index: number, longPx = cleanMaxPx()) {
@@ -421,8 +425,7 @@ export async function drawForCleaning(source: Source, index: number, longPx = cl
 /** The text on one page, as plain lines. Pages that are pictures (scans, photos) have none. */
 export async function pageText(source: Source, index: number) {
   if (source.kind !== 'pdf') return ''
-  const doc = await docs.get(source.id)
-  if (!doc) throw new Error('Document not loaded')
+  const doc = await loadedDoc(source.id)
   const page = await doc.getPage(index + 1)
   const content = await page.getTextContent()
   page.cleanup()
@@ -433,8 +436,7 @@ export async function pageText(source: Source, index: number) {
 /** One page's text with where it stands, how big and how bold it is, and its tags: what Markdown is made from. */
 export async function pagePieces(source: Source, index: number): Promise<import('./markdown').PagePieces> {
   if (source.kind !== 'pdf') return { pieces: [] }
-  const doc = await docs.get(source.id)
-  if (!doc) throw new Error('Document not loaded')
+  const doc = await loadedDoc(source.id)
   const page = await doc.getPage(index + 1)
   try {
     const vp = page.getViewport({ scale: 1 })
@@ -465,48 +467,11 @@ export async function pagePieces(source: Source, index: number): Promise<import(
 
 let measuring: CanvasRenderingContext2D | null | undefined
 /** How wide text is in the font family pdf.js names for it (or a plain one), in any one unit. */
-const measureText = (str: string, piece: { family?: string }) => {
+export const measureText = (str: string, piece: { family?: string }) => {
   if (measuring === undefined) measuring = document.createElement('canvas').getContext('2d')
   if (!measuring) return str.length
   measuring.font = `100px ${piece.family || 'sans-serif'}`
   return measuring.measureText(str).width
-}
-
-/**
- * Where words appear on one page, as boxes ready to be redacted. `hasText` says whether the page has any text to
- * search at all: a scan or a photo has none, however many words can be read on it by eye.
- */
-export async function pageMatches(source: Source, index: number, query: string, options: FindOptions): Promise<{ hasText: boolean; hits: Hit[] }> {
-  if (source.kind !== 'pdf') return { hasText: false, hits: [] }
-  const doc = await docs.get(source.id)
-  if (!doc) throw new Error('Document not loaded')
-  const page = await doc.getPage(index + 1)
-  try {
-    const vp = page.getViewport({ scale: 1 }) // includes the page's own built-in turn, as marks do
-    const content = await page.getTextContent()
-    const pieces: Piece[] = content.items
-      .filter((i): i is typeof i & { str: string; transform: number[]; width: number; height: number; fontName: string; hasEOL?: boolean } => 'str' in i)
-      .map((i) => ({ str: i.str, transform: i.transform, width: i.width, height: i.height, hasEOL: i.hasEOL, family: content.styles[i.fontName]?.fontFamily }))
-    const hasText = pieces.some((p) => p.str.trim())
-    const toFraction = (x: number, y: number): [number, number] => {
-      const [vx, vy] = vp.convertToViewportPoint(x, y)
-      return [vx / vp.width, vy / vp.height]
-    }
-    const hits = hasText ? findInPieces(pieces, query, options, measureText, toFraction) : []
-    if (hits.some((h) => h.upright)) {
-      // Look at the page itself, so no box ends halfway through a letter.
-      let raster: Raster | null = null
-      await drawPage(source, index, 0, 2000, 'image/jpeg', (ctx, width, height) => {
-        raster = ctx.getImageData(0, 0, width, height)
-      })
-      if (raster) for (const h of hits)
-        if (h.upright)
-          h.boxes = h.boxes.map((b, i) => snapToInk(b, raster!, { left: i === 0 && h.startsWord ? 'word' : 'letter', right: i === h.boxes.length - 1 && h.endsWord ? 'word' : 'letter' }))
-    }
-    return { hasText, hits }
-  } finally {
-    page.cleanup()
-  }
 }
 
 /** Whether a file has a layer that is switched off. */
@@ -521,8 +486,7 @@ async function hidesLayers(doc: PDFDocumentProxy) {
  */
 export async function clearWords(source: Source, index: number, boxes: readonly Box[]): Promise<PlacedWord[]> {
   if (source.kind !== 'pdf') return []
-  const doc = await docs.get(source.id)
-  if (!doc) throw new Error('Document not loaded')
+  const doc = await loadedDoc(source.id)
   // Words on a layer the author hid are not in the picture, and would come back here as if they had been on the page.
   if (await hidesLayers(doc)) return []
   const page = await doc.getPage(index + 1)
@@ -601,8 +565,7 @@ export async function pageFields(source: Source, index: number): Promise<FormFie
 
 /** A PDF page's size in points, as it appears before any turn added in Cornerfold. */
 export async function pdfPageSize(source: Source, index: number): Promise<[number, number]> {
-  const doc = await docs.get(source.id)
-  if (!doc) throw new Error('Document not loaded')
+  const doc = await loadedDoc(source.id)
   const vp = (await doc.getPage(index + 1)).getViewport({ scale: 1 })
   return [vp.width, vp.height]
 }

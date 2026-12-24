@@ -163,12 +163,11 @@ async function withoutText(pages: Page[]) {
 }
 
 /**
- * Reads the words on the chosen pages (the selection, or all) that have no text, and swaps those pages for copies
+ * Reads the words on the chosen pages (the selection or all, unless told which) that have no text, and swaps those pages for copies
  * that carry the words as invisible text. Their turns and marks stay as they were, and it can be undone.
  */
-export async function recognizePages(choice: OcrChoice, onStep: (label: string) => void): Promise<OcrResult> {
+export async function recognizePages(choice: OcrChoice, onStep: (label: string) => void, chosen = targets()): Promise<OcrResult> {
   const st = useStore.getState()
-  const chosen = targets()
   onStep('Checking which pages need it')
   const todo = await withoutText(chosen)
   const result: OcrResult = { read: 0, hadText: chosen.length - todo.length, empty: 0, detected: [], unknownScripts: [] }

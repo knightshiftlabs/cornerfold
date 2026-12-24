@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import { collectMarkdown, collectText, exportProtected, exportStamped, saveImages, savePictures } from '../../lib/exporters'
 import { BATES_DIGITS, MAX_BAND, MAX_PREFIX, SLOTS, bandText, bandsEmpty, fillBand, labelsFor, type Band, type BandOptions, type NumberFormat, type NumberOptions, type NumberPosition, type Slot, type WatermarkOptions } from '../../lib/stampText'
-import { download } from '../../lib/actions'
+import { baseName, download } from '../../lib/actions'
 import { describePaper, placeImage, type Paper } from '../../lib/paper'
 import { chunks, selectIndices, splitBy } from '../../lib/pageTools'
 import { everyNth, formatRanges, parseGroups, parseRanges } from '../../lib/ranges'
@@ -510,8 +510,8 @@ function BandsPanel() {
   const close = useStore((s) => s.closeTool)
   const scope = useScope()
   const file = useStore((s) => {
-    const ids = new Set(s.pages.filter((p) => !s.selected.size || s.selected.has(p.id)).map((p) => p.sourceId))
-    return ids.size === 1 ? (s.sources[[...ids][0]]?.name ?? '') : 'merged'
+    const list = s.pages.filter((p) => !s.selected.size || s.selected.has(p.id))
+    return list.length ? baseName(list) : ''
   })
   const [header, setHeader] = useState<Band>(EMPTY_BAND)
   const [footer, setFooter] = useState<Band>({ ...EMPTY_BAND, right: 'Page {page} of {pages}' })
