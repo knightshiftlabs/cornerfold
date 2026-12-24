@@ -133,7 +133,7 @@ function told(page: PagePieces, sizes: Sizes): { blocks: string[]; used: Set<Pie
       : (t.children ?? []).flatMap(under)
   const words = (t: Tag) => flow(linesOf(under(t)))
   const blocks: string[] = []
-  const cells = (row: Tag): string[] => (row.children ?? []).filter((c) => /^T[HD]$/.test(c.role ?? '')).map((c) => escape(words(c)).replace(/\|/g, '\\|'))
+  const cells = (row: Tag): string[] => (row.children ?? []).filter((c) => /^T[HD]$/.test(c.role ?? '')).map((c) => words(c).replace(/[\\`*_[\]<|]/g, '\\$&'))
   const rows = (t: Tag): Tag[] => (t.children ?? []).flatMap((c) => (c.role === 'TR' ? [c] : /^T(Head|Body|Foot)$/.test(c.role ?? '') ? rows(c) : []))
   const list = (t: Tag, depth: number): string[] =>
     (t.children ?? []).flatMap((li) => {
