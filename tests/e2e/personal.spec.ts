@@ -125,3 +125,22 @@ test('nothing found says so plainly', async ({ app }) => {
   await expect(panel(page)).toContainText('It can’t find names')
   await expect(panel(page).getByRole('button', { name: /^Cover/ })).toBeDisabled()
 })
+
+test('reading a scan can be stopped, by its own button or by closing the panel, and changes nothing', async ({ app }) => {
+  const { page } = app
+  await openPanel(app, 'personal-scan.jpg', 1)
+  await expect(status(page)).toHaveText('None found.', { timeout: 30_000 })
+  const read = panel(page).getByRole('button', { name: 'Read it and look again' })
+  await read.click()
+  await panel(page).getByRole('button', { name: 'Stop reading' }).click()
+  await expect(status(page)).toHaveText('None found.', { timeout: 15_000 })
+  await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(1) // the panel's own, with no second bar behind it
+  await read.click()
+  await expect(panel(page).getByRole('button', { name: 'Stop reading' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(panel(page)).toHaveCount(0)
+  await editor(page).getByRole('button', { name: 'Done' }).click()
+  // The next job isn't mistaken for the one that was stopped, and the page wasn't swapped for one with text.
+  const { bytes } = await app.exportPdf()
+  expect((await words(bytes)).join('')).toBe('')
+})

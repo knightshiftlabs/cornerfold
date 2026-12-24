@@ -6,7 +6,7 @@ import type { Mark } from '../../lib/marks'
 import { redactionsOf } from '../../lib/marks'
 import { pageMatches, personalMatches, type PersonalHit } from '../../lib/pageFind'
 import { KINDS } from '../../lib/personal'
-import { isCancelled } from '../../lib/cancel'
+import { cancelWork, clearCancel, isCancelled } from '../../lib/cancel'
 import { newId, useStore, type Page } from '../../lib/store'
 import type { Finding } from '../../lib/routes'
 import { Segmented } from '../controls'
@@ -268,7 +268,8 @@ const GROUPS = [...KINDS, { id: 'qr' as const, label: 'QR codes', hint: 'An Aadh
  */
 export function HidePersonal({ onSwitch, onClose, onAdded }: FinderProps) {
   const [keepLast4, setKeepLast4] = useState(false)
-  const [reading, setReading] = useState(false)
+  /** What reading the scans is up to, while it is. */
+  const [reading, setReading] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   // What only may be personal is listed but left to the person to tick, except an Aadhaar or card number: one digit
   // misread from a scan is enough to make one of those look wrong, and it is still someone's.
@@ -278,24 +279,32 @@ export function HidePersonal({ onSwitch, onClose, onAdded }: FinderProps) {
     const { sources, fieldValues, paper } = useStore.getState()
     return search((page) => personalMatches(sources[page.sourceId], page, ALL_KINDS, fieldValues[page.sourceId], paper))
   }
-  // There is nothing to fill in first, so it starts by itself.
-  useEffect(() => void look(), [])
+  // There is nothing to fill in first, so it starts by itself. Closing the panel stops reading that is still going on.
+  const working = useRef(false)
+  useEffect(() => {
+    void look()
+    return () => {
+      if (working.current) cancelWork()
+    }
+  }, [])
 
   /** Reads the words on scans and photos, so that the numbers on them can be found, and looks again. */
   const readScans = async () => {
-    const st = useStore.getState()
-    setReading(true)
+    clearCancel()
+    working.current = true
     setProblem(null)
-    st.setBusy('Getting ready')
+    setReading('Getting ready')
     try {
       const { recognizePages } = await import('../../lib/ocr')
-      const { read } = await recognizePages({ auto: false, languages: ['eng'] }, (label) => useStore.getState().setBusy(label), useStore.getState().pages)
+      const { read } = await recognizePages({ auto: false, languages: ['eng'] }, setReading, useStore.getState().pages)
       if (!read) setProblem('No words could be made out on them. Draw boxes by hand instead.')
     } catch (e) {
-      if (!isCancelled(e)) setProblem(`Couldn’t read them: ${e instanceof Error ? e.message : String(e)}`)
+      if (isCancelled(e)) return // what was found before is still listed
+      setProblem(`Couldn’t read them: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
-      useStore.getState().setBusy(null)
-      setReading(false)
+      working.current = false
+      clearCancel()
+      setReading(null)
     }
     await look()
   }
@@ -327,7 +336,7 @@ export function HidePersonal({ onSwitch, onClose, onAdded }: FinderProps) {
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={add} disabled={!found || chosen.length === 0 || reading}>
+          <Button variant="primary" onClick={add} disabled={!found || chosen.length === 0 || !!reading}>
             Cover {chosen.length || ''} {chosen.length === 1 ? 'item' : 'items'}
           </Button>
         </>
@@ -349,9 +358,12 @@ export function HidePersonal({ onSwitch, onClose, onAdded }: FinderProps) {
 
       <div role="status" aria-live="polite" className="mt-4 text-sm">
         {reading ? (
-          <span className="inline-flex items-center gap-2 text-muted">
-            <LoaderCircle className="spin size-4" aria-hidden="true" />
-            Reading the scans…
+          <span className="flex items-center gap-2 text-muted">
+            <LoaderCircle className="spin size-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 truncate">{reading}</span>
+            <button type="button" className={`${LINK} ml-auto shrink-0 text-fg`} onClick={cancelWork}>
+              Stop reading
+            </button>
           </span>
         ) : progress ? (
           <Searching progress={progress} />
