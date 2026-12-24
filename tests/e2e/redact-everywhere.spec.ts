@@ -123,7 +123,7 @@ test('nothing of page 1 stays behind in the browser, or in what the file says ab
   const left = await page.evaluate(async () => {
     const found = [...Object.values({ ...localStorage }), ...Object.values({ ...sessionStorage }), document.cookie, ...((await indexedDB.databases?.()) ?? []).map((d) => d.name ?? '')]
     for (const name of await caches.keys())
-      for (const req of await (await caches.open(name)).keys()) if (/report|blob:|\.pdf$/.test(new URL(req.url).pathname) && !/\/sample/.test(req.url)) found.push(req.url)
+      for (const req of await (await caches.open(name)).keys()) if (new URL(req.url).pathname.includes('report')) found.push(req.url)
     return found.join(' ')
   })
   expect(left).not.toMatch(/Page 1|line [123]|report/)

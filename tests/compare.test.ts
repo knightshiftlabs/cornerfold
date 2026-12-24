@@ -208,6 +208,11 @@ describe('differences that are only in how a file was made', () => {
   it('joined letters, invisible marks and composed accents are not changes', () => {
     expect(w('o\ufb03ce \ufb01le co\u00adoperate cafe\u0301')).toEqual(w('office file cooperate caf\u00e9'))
   })
+  it('one enormous unbroken word takes no time', () => {
+    const t = performance.now()
+    expect(wordsOf('a'.repeat(400_000))).toHaveLength(1)
+    expect(performance.now() - t).toBeLessThan(2000)
+  })
   it('a word broken over two lines is one word, with its hyphen only where the other version has one', () => {
     const other = vocabulary('An example, well-known to all.')
     expect(wordsOf('An exam-\nple, well-\nknown to all.', other)).toEqual(['An', 'example,', 'well-known', 'to', 'all.'])

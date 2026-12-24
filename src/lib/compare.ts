@@ -17,7 +17,7 @@ export const vocabulary = (text: string) => new Set(tidy(text).match(/[\p{L}\p{M
  */
 export const wordsOf = (text: string, other?: ReadonlySet<string>) =>
   tidy(text)
-    .replace(/([\p{L}\p{M}]+)-\n(\p{Ll}[\p{L}\p{M}]*)/gu, (_, a: string, b: string) => (other?.has(`${a}-${b}`) && !other.has(a + b) ? `${a}-${b}` : a + b))
+    .replace(/(?<![\p{L}\p{M}])([\p{L}\p{M}]+)-\n(\p{Ll}[\p{L}\p{M}]*)/gu, (_, a: string, b: string) => (other?.has(`${a}-${b}`) && !other.has(a + b) ? `${a}-${b}` : a + b))
     .split(/\s+/)
     .filter(Boolean)
 
