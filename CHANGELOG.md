@@ -29,6 +29,7 @@ This file is the source for the public page at /changes.html, which is generated
 - Updated fonts (Funnel Sans, Hubot Sans, Caveat 5.3.1), the Word reader (mammoth 1.13.1), the Word writer (docx 9.17.0), fflate 0.8.4 and the build tool (Vite 8.4.4). The XML reader stays on 0.8: version 0.9 refuses some real Word files.
 
 ### Fixed
+- Long jobs go on when you switch to another tab. Cleaning scans, reading text, saving images and applying redactions stopped while Cornerfold's tab was hidden, and only went on when you came back to it.
 - A signature picture with a see-through background can be used. Before, it was turned away with "No signature found".
 - Dialogs are solid instead of frosted glass, so the pages behind no longer show through their words, and their button bar no longer stands out as a strip of another colour.
 - Hidden layers stay hidden. In a PDF with layers, such as a drawing with notes switched off, everything Cornerfold exported showed the hidden layers too. They now stay as the author left them, and the layers can still be switched on and off in readers that support it.

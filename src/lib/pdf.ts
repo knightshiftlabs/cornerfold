@@ -1,4 +1,5 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
+import { keepDrawing } from './frames'
 // Bundled and served from our own origin: no CDN, no third-party request.
 import { PDFJS_DATA, pdfjsWorker } from './platform'
 import type { Source } from './store'
@@ -22,6 +23,7 @@ let fullWorker: import('pdfjs-dist').PDFWorker | null = null
 export function loadPdfEngine() {
   engine ??= import('pdfjs-dist').then(
     (m) => {
+      keepDrawing()
       const worker = pdfjsWorker()
       const full = pdfjsWorker()
       engineFailed = new Promise((_, reject) => {
