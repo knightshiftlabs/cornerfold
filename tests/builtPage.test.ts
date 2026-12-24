@@ -89,6 +89,12 @@ describe('the How it’s built page', () => {
     const stryker = JSON.parse(read('stryker.config.json'))
     expect(stryker.thresholds.break).toBe(85)
     expect(stryker.mutate).toContain('src/lib/redact.ts')
+    // Parts of files are named by line, and lines move. Each must still start where the function it is for does.
+    const starts = (stryker.mutate as string[]).filter((m) => m.includes(':')).map((m) => {
+      const [, file, line] = /^(.+):(\d+)-\d+$/.exec(m)!
+      return /^export (?:async )?function (\w+)/.exec(read(file).split('\n')[Number(line) - 1])?.[1] ?? `${m} starts at no function`
+    })
+    expect(starts).toEqual(['wordsClear', 'runJob', 'savePictures', 'collectText'])
     expect(read('.github/workflows/fuzz.yml')).toContain('npm run mutate')
     expect(text).toContain('At least 85% of the changes must be caught')
   })
