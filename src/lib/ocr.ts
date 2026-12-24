@@ -5,7 +5,7 @@
 
 import { createWorker, OEM, type InitOptions, type Worker as Recognizer } from 'tesseract.js'
 import { targets } from './actions'
-import { onStop, throwIfCancelled } from './cancel'
+import { CancelledError, onStop, throwIfCancelled } from './cancel'
 import { runJob, textLayerInWorker } from './engine'
 import { placeWords, type PlacedWord, type SeenWord } from './ocrLayer'
 import { ocrLanguages, ocrOptions } from './platform'
@@ -167,108 +167,143 @@ async function withoutText(pages: Page[]) {
  * that carry the words as invisible text. Their turns and marks stay as they were, and it can be undone.
  */
 export async function recognizePages(choice: OcrChoice, onStep: (label: string) => void, chosen = targets()): Promise<OcrResult> {
+  // A reader that is shut down in the middle of a page never answers: Tesseract leaves whoever is waiting for it to wait
+  // for good. So stopping ends the wait here, whatever the readers do, and `run` is told that nobody wants its pages.
+  const run: Run = { over: false }
+  let forget = () => {}
+  const stopped = new Promise<never>((_, reject) => {
+    forget = onStop((e) => {
+      run.over = true
+      void stopRecognizer()
+      reject(e)
+    })
+  })
+  try {
+    return await Promise.race([readPages(choice, onStep, chosen, run), stopped])
+  } finally {
+    run.over = true
+    forget()
+    // Here and not in `readPages`, which may be left waiting for good.
+    if (run.temp) releaseSource(run.temp)
+  }
+}
+
+interface Run {
+  /** Stopped, or finished: nothing more may be started, and no page changed. */
+  over: boolean
+  /** The temporary copy of the pages being read. */
+  temp?: string
+}
+
+async function readPages(choice: OcrChoice, onStep: (label: string) => void, chosen: Page[], run: Run): Promise<OcrResult> {
+  const goOn = () => {
+    throwIfCancelled()
+    if (run.over) throw new CancelledError()
+  }
+  /** Opens a file for this run, and shuts it again if the run ended while it was opening. */
+  const open = async (id: string, bytes: Uint8Array) => {
+    const doc = await openPdf(id, bytes)
+    if (run.over) releaseSource(id)
+    goOn()
+    return doc
+  }
   const st = useStore.getState()
   onStep('Checking which pages need it')
   const todo = await withoutText(chosen)
   const result: OcrResult = { read: 0, hadText: chosen.length - todo.length, empty: 0, detected: [], unknownScripts: [] }
   if (!todo.length) return result
 
-  const stopping = onStop(() => void stopRecognizer())
-  const tempId = newId()
-  try {
-    // One PDF of just these pages, as they come out of an export (a photo on its paper), but without their marks or
-    // added turns, which stay on the pages themselves.
-    onStep(todo.length === 1 ? 'Preparing the page' : `Preparing ${todo.length} pages`)
-    const plain = todo.map((p) => ({ ...p, rotation: 0, marks: undefined }))
-    const made = (await runJob('merge', plain, 'ocr')).files[0].bytes
-    const temp = await openPdf(tempId, made)
-    onStep(choice.auto ? 'Starting text recognition and script detection' : 'Starting text recognition')
-    if (choice.auto) await scriptDetector()
-    else await recognizer(choice.languages)
+  const tempId = (run.temp = newId())
+  // One PDF of just these pages, as they come out of an export (a photo on its paper), but without their marks or
+  // added turns, which stay on the pages themselves.
+  onStep(todo.length === 1 ? 'Preparing the page' : `Preparing ${todo.length} pages`)
+  const plain = todo.map((p) => ({ ...p, rotation: 0, marks: undefined }))
+  const made = (await runJob('merge', plain, 'ocr')).files[0].bytes
+  const temp = await open(tempId, made)
+  onStep(choice.auto ? 'Starting text recognition and script detection' : 'Starting text recognition')
+  if (choice.auto) await scriptDetector()
+  else await recognizer(choice.languages)
 
-    // Pages are read several at a time, one per reader, and their results kept in page order.
-    const lanes = todo.length < 3 ? 1 : Math.min(readerCount(), todo.length)
-    const layers: PlacedWord[][] = new Array(todo.length)
-    const found: { languages: string[]; detected: boolean }[] = new Array(todo.length)
-    let next = 0
-    let done = 0
-    const label = (extra = '') =>
-      todo.length === 1 ? `Reading the page${extra}` : lanes === 1 ? `Reading page ${Math.min(done + 1, todo.length)} of ${todo.length}${extra}` : `Reading pages: ${done} of ${todo.length} done`
-    const lane = async (n: number) => {
-      while (next < todo.length) {
-        const i = next++
-        throwIfCancelled()
-        onStep(label())
-        const view = (await temp.getPage(i + 1)).getViewport({ scale: 1 })
-        const longPx = Math.min(maxSide(), Math.round((Math.max(view.width, view.height) * OCR_DPI) / 72))
-        const { picture, toPdf } = await renderForOcr(tempId, i, longPx)
-        const dpi = (longPx * 72) / Math.max(view.width, view.height)
-        let languages = choice.languages
-        let detected = false
-        if (choice.auto) {
-          const script = await detectScript(picture, dpi)
-          let match = script ? languagesForScript(script, choice.languages) : null
-          if (script && !match && !result.unknownScripts.includes(script)) result.unknownScripts.push(script)
-          if (!script) {
-            // Detection couldn't tell: try the ticked languages and English on a smaller copy, and keep the best reader.
-            if (lanes === 1) onStep(todo.length === 1 ? 'Working out the language' : `Working out the language of page ${i + 1}`)
-            const small = await renderForOcr(tempId, i, PROBE_PX)
-            const smallDpi = (PROBE_PX * 72) / Math.max(view.width, view.height)
-            const winner = await bestLanguage(small.picture, smallDpi, [...new Set([...choice.languages, 'eng'])], n)
-            if (winner) match = languagesForScript(languageByCode(winner)!.script, choice.languages)
-          }
-          languages = match ?? ['eng']
-          detected = !!match
-          throwIfCancelled()
-          if (lanes === 1) onStep(label(` (${languages.map((c) => languageByCode(c)?.name ?? c).join(', ')})`))
+  // Pages are read several at a time, one per reader, and their results kept in page order.
+  const lanes = todo.length < 3 ? 1 : Math.min(readerCount(), todo.length)
+  const layers: PlacedWord[][] = new Array(todo.length)
+  const found: { languages: string[]; detected: boolean }[] = new Array(todo.length)
+  let next = 0
+  let done = 0
+  const label = (extra = '') =>
+    todo.length === 1 ? `Reading the page${extra}` : lanes === 1 ? `Reading page ${Math.min(done + 1, todo.length)} of ${todo.length}${extra}` : `Reading pages: ${done} of ${todo.length} done`
+  const lane = async (n: number) => {
+    while (next < todo.length) {
+      const i = next++
+      goOn()
+      onStep(label())
+      const view = (await temp.getPage(i + 1)).getViewport({ scale: 1 })
+      const longPx = Math.min(maxSide(), Math.round((Math.max(view.width, view.height) * OCR_DPI) / 72))
+      const { picture, toPdf } = await renderForOcr(tempId, i, longPx)
+      const dpi = (longPx * 72) / Math.max(view.width, view.height)
+      let languages = choice.languages
+      let detected = false
+      if (choice.auto) {
+        const script = await detectScript(picture, dpi)
+        let match = script ? languagesForScript(script, choice.languages) : null
+        if (script && !match && !result.unknownScripts.includes(script)) result.unknownScripts.push(script)
+        if (!script) {
+          // Detection couldn't tell: try the ticked languages and English on a smaller copy, and keep the best reader.
+          if (lanes === 1) onStep(todo.length === 1 ? 'Working out the language' : `Working out the language of page ${i + 1}`)
+          const small = await renderForOcr(tempId, i, PROBE_PX)
+          const smallDpi = (PROBE_PX * 72) / Math.max(view.width, view.height)
+          const winner = await bestLanguage(small.picture, smallDpi, [...new Set([...choice.languages, 'eng'])], n)
+          if (winner) match = languagesForScript(languageByCode(winner)!.script, choice.languages)
         }
-        layers[i] = placeWords(await readWords(picture, dpi, languages, n), toPdf)
-        found[i] = { languages, detected }
-        done++
-        if (lanes > 1) onStep(label())
+        languages = match ?? ['eng']
+        detected = !!match
+        goOn()
+        if (lanes === 1) onStep(label(` (${languages.map((c) => languageByCode(c)?.name ?? c).join(', ')})`))
       }
+      goOn()
+      layers[i] = placeWords(await readWords(picture, dpi, languages, n), toPdf)
+      found[i] = { languages, detected }
+      done++
+      if (lanes > 1) onStep(label())
     }
-    // If any reader fails (or the run is stopped), the others stop at their next page; all are waited for, so no
-    // reader is still working when the extra ones are shut down.
-    const outcomes = await Promise.allSettled(
-      Array.from({ length: lanes }, (_, n) =>
-        lane(n).catch((err) => {
-          next = todo.length
-          throw err
-        }),
-      ),
-    )
-    void stopExtraReaders()
-    const failed = outcomes.find((o) => o.status === 'rejected')
-    if (failed) throw failed.reason
-    for (let i = 0; i < todo.length; i++) {
-      if (layers[i].length) result.read++
-      else result.empty++
-      if (found[i].detected)
-        for (const c of found[i].languages) {
-          const name = languageByCode(c)?.name ?? c
-          if (!result.detected.includes(name)) result.detected.push(name)
-        }
-    }
-    throwIfCancelled()
-    onStep('Adding the text to the pages')
-    const bytes = await textLayerInWorker(made, layers)
-    const id = newId()
-    const doc = await openPdf(id, bytes)
-    const names = [...new Set(todo.filter((_, i) => layers[i].length).map((p) => st.sources[p.sourceId].name))]
-    const source = { id, name: names.length === 1 ? names[0] : 'recognized pages', kind: 'pdf' as const, bytes, pageCount: doc.numPages }
-    // Only pages where words were found change; the others stay exactly as they were.
-    const to = Object.fromEntries(todo.flatMap((p, i) => (layers[i].length ? [[p.id, { sourceId: id, index: i }]] : [])))
-    if (!Object.keys(to).length) {
-      releaseSource(id)
-      return result
-    }
-    useStore.getState().swapPages([source], to)
-    return result
-  } finally {
-    stopping()
-    releaseSource(tempId)
   }
+  // If any reader fails (or the run is stopped), the others stop at their next page; all are waited for, so no
+  // reader is still working when the extra ones are shut down.
+  const outcomes = await Promise.allSettled(
+    Array.from({ length: lanes }, (_, n) =>
+      lane(n).catch((err) => {
+        next = todo.length
+        throw err
+      }),
+    ),
+  )
+  void stopExtraReaders()
+  const failed = outcomes.find((o) => o.status === 'rejected')
+  if (failed) throw failed.reason
+  for (let i = 0; i < todo.length; i++) {
+    if (layers[i].length) result.read++
+    else result.empty++
+    if (found[i].detected)
+      for (const c of found[i].languages) {
+        const name = languageByCode(c)?.name ?? c
+        if (!result.detected.includes(name)) result.detected.push(name)
+      }
+  }
+  goOn()
+  onStep('Adding the text to the pages')
+  const bytes = await textLayerInWorker(made, layers)
+  const id = newId()
+  const doc = await open(id, bytes)
+  const names = [...new Set(todo.filter((_, i) => layers[i].length).map((p) => st.sources[p.sourceId].name))]
+  const source = { id, name: names.length === 1 ? names[0] : 'recognized pages', kind: 'pdf' as const, bytes, pageCount: doc.numPages }
+  // Only pages where words were found change; the others stay exactly as they were.
+  const to = Object.fromEntries(todo.flatMap((p, i) => (layers[i].length ? [[p.id, { sourceId: id, index: i }]] : [])))
+  if (!Object.keys(to).length) {
+    releaseSource(id)
+    return result
+  }
+  useStore.getState().swapPages([source], to)
+  return result
 }
 
 const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`)

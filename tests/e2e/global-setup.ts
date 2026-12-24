@@ -162,6 +162,18 @@ async function codesPdf() {
   return doc.save()
 }
 
+/** A full page of small print as a picture, which takes the reader several seconds. */
+async function denseScan() {
+  const canvas = createCanvas(2480, 3508)
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, 2480, 3508)
+  ctx.fillStyle = '#111'
+  ctx.font = '34px Helvetica, Arial, sans-serif'
+  for (let l = 0; l < 75; l++) ctx.fillText(`Line ${l} of a long letter with so many words that reading it takes a good while, number ${l * 7919}`, 150, 150 + l * 44)
+  return canvas.encode('jpeg', 90)
+}
+
 /** The same kind of thing as a scan: a picture of printed lines, with no text behind it. */
 async function personalScan() {
   const canvas = createCanvas(1654, 1100)
@@ -233,6 +245,7 @@ export default async function globalSetup() {
   write('Aadhaar 2345 6789 0124 asha.pdf', await personalPdf())
   write('personal-scan.jpg', await personalScan())
   write('codes.pdf', await codesPdf())
+  write('dense-scan.jpg', await denseScan())
   write('mixed-sizes.pdf', await mixedSizesPdf())
   write('scan.pdf', await scanPdf(3))
   write('scan-small.pdf', await smallScanPdf())

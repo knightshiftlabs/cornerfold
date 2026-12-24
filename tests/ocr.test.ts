@@ -24,6 +24,8 @@ const fake = vi.hoisted(() => ({
   layers: null as unknown[][] | null,
   released: [] as string[],
   onRecognize: null as null | ((page: number) => void),
+  /** Like the real one: a reader shut down in the middle of a page never answers. */
+  silentWhenStopped: false,
 }))
 
 vi.mock('tesseract.js', () => ({
@@ -32,10 +34,12 @@ vi.mock('tesseract.js', () => ({
     let current = langs
     fake.workers++
     fake.live++
+    let stopped = false
     return {
       setParameters: async () => ({}),
       reinitialize: async (l: string) => void (current = l),
       terminate: async () => {
+        stopped = true
         fake.terminated++
         fake.live--
       },
@@ -51,6 +55,7 @@ vi.mock('tesseract.js', () => ({
         fake.mostAtOnce = Math.max(fake.mostAtOnce, ++fake.reading)
         await new Promise((r) => setTimeout(r, 5))
         fake.reading--
+        if (stopped && fake.silentWhenStopped) await new Promise(() => {})
         const words = current.split('+').flatMap((c) => fake.pages[pic.page].reads[c] ?? [])
         return {
           data: {
@@ -202,6 +207,29 @@ describe('stopping', () => {
     expect(fake.calls.map((c) => c.page)).toEqual([0])
     expect(fake.terminated).toBeGreaterThan(0)
     expect(useStore.getState().pages.map((p) => p.sourceId)).toEqual(['s0', 's1', 's2'])
+  })
+})
+
+describe('stopping in the middle of a page', () => {
+  it('ends at once though the reader never answers, changes nothing, cleans up, and the next run works (regression: the app stayed busy for good)', async () => {
+    load([{ reads: { eng: words('one') } }, { reads: { eng: words('two') } }])
+    fake.silentWhenStopped = true
+    fake.released = []
+    fake.onRecognize = () => cancelWork()
+    await expect(recognizePages({ auto: false, languages: ['eng'] }, () => {})).rejects.toBeInstanceOf(CancelledError)
+    expect(fake.released).toHaveLength(1) // the temporary copy
+    clearCancel() // as the bar does when it closes
+    await new Promise((r) => setTimeout(r, 30))
+    expect(fake.calls).toHaveLength(1) // the abandoned run doesn't go on to the next page
+    expect(useStore.getState().pages.map((p) => p.sourceId)).toEqual(['s0', 's1'])
+    fake.onRecognize = null
+    fake.silentWhenStopped = false
+    expect(await recognizePages({ auto: false, languages: ['eng'] }, () => {})).toMatchObject({ read: 2 })
+    // Leaves no reader waiting for the tests after this one, which count them.
+    fake.onRecognize = () => cancelWork()
+    load([{ reads: { eng: words('one') } }])
+    await expect(recognizePages({ auto: false, languages: ['eng'] }, () => {})).rejects.toBeInstanceOf(CancelledError)
+    await expect.poll(() => fake.live).toBe(0)
   })
 })
 

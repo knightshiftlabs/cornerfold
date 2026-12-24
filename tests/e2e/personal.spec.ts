@@ -134,7 +134,7 @@ test('text typed in Cornerfold is looked through too, and a number in the fileâ€
   await expect(status(page)).toHaveText('10 found.', { timeout: 30_000 })
   await cover(page)
   const { bytes, name } = await app.exportPdf()
-  expect(name).toBe('Aadhaar asha-edited.pdf')
+  expect(name).toMatch(/^Aadhaar[ _]asha-edited\.pdf$/) // Safari's engine hands the test its spaces as underscores
   expect((await words(bytes)).join(' ')).not.toMatch(/99887|76655/)
   expect(await inkAt(bytes, [[0.22, 0.9], [0.3, 0.9]], 1, true)).toEqual([true, true])
 })
@@ -149,10 +149,11 @@ test('nothing found says so plainly', async ({ app }) => {
 
 test('reading a scan can be stopped, by its own button or by closing the panel, and changes nothing', async ({ app }) => {
   const { page } = app
-  await openPanel(app, 'personal-scan.jpg', 1)
+  await openPanel(app, 'dense-scan.jpg', 1)
   await expect(status(page)).toHaveText('None found.', { timeout: 30_000 })
   const read = panel(page).getByRole('button', { name: 'Read it and look again' })
   await read.click()
+  await expect(status(page)).toContainText('Reading the page', { timeout: 60_000 }) // in the middle of it, not before it starts
   await panel(page).getByRole('button', { name: 'Stop reading' }).click()
   await expect(status(page)).toHaveText('None found.', { timeout: 15_000 })
   await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(1) // the panel's own, with no second bar behind it

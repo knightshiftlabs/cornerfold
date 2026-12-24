@@ -86,7 +86,7 @@ that installs with the other packages.
 | `special-files.spec.ts` | What Cornerfold says about XFA forms, portfolios and PDF/A files, tags after export and compression, and hidden layers on a redacted page |
 | `flatten-repair.spec.ts` | A photo at an angle flattened and read, corners placed by hand and keyboard, damaged files opened and exported, and Markdown |
 | `background.spec.ts` | Jobs finish while the tab is hidden |
-| `personal.spec.ts` | Hide personal numbers: every kind listed and gone from the export, the last four digits left showing, scans read first, text typed in Cornerfold, and the file's name |
+| `personal.spec.ts` | Hide personal numbers: every kind listed and gone from the export, QR codes put on the page five ways, reading stopped half way, the last four digits left showing, scans read first, text typed in Cornerfold, and the file's name |
 | `redact-typed.spec.ts` | Text typed on a page, form answers, and text typed on a photo are gone for good once covered by a redaction |
 | `smoke.spec.ts` | The security headers really arrive, and every page of the site loads under them |
 | `files.spec.ts` | Adding files: the picker, every image type, drag and drop, paste, files that can't be used |

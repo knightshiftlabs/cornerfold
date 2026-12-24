@@ -116,3 +116,17 @@ test('automatic detection reads each page in its own script', async ({ app }) =>
   expect(russian).toContain('Покупатель')
   expect(russian).toContain('Иван')
 })
+
+test('Cancel in the middle of a page ends it, and Cornerfold carries on (regression: it stayed busy until reloaded)', async ({ app }) => {
+  test.setTimeout(120_000)
+  const { page } = app
+  await app.open()
+  await app.add('dense-scan.jpg')
+  await app.thumbnails(1)
+  await app.tool(/Read text in scans/)
+  await app.dialog().getByRole('button', { name: 'Read text' }).click()
+  await expect(page.getByText(/^Reading the page/).first()).toBeVisible({ timeout: 60_000 })
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByText(/^Reading the page/)).toHaveCount(0, { timeout: 5_000 })
+  expect((await seenText((await app.exportPdf()).bytes))[0].items).toHaveLength(0) // still only a picture
+})

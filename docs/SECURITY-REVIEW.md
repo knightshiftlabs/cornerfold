@@ -22,6 +22,7 @@ Cornerfold. Reports from anyone who looks are welcome (see [SECURITY.md](../SECU
 | Exported files kept the original's name, whatever was in it | A redacted "Aadhaar 2345 6789 0124.pdf" still gave the number away | Once a page is redacted, personal numbers are left out of the names of exported files |
 | Find and redact didn't look in form answers, typed notes, or text added in Cornerfold | It could say "No matches" about a word that was plainly on the page | They are searched, and covered whole |
 | The job that publishes releases also ran every package used to build them, with the right to push to the repository and to sign | One bad package could have published or signed something | Split in two: the job that runs packages can only read, and the one that tags, signs and publishes runs none |
+| Cancel in the middle of a page in Read text in scans was never answered by the text reader | Cornerfold stayed busy until it was reloaded, losing the open files. Nothing leaked | Stopping now ends the wait itself, and the abandoned work can no longer change anything |
 | Weekly mutation testing named one part of the redaction code by line numbers that later edits would have moved | It would have quietly tested the wrong lines | A test fails when a range no longer starts at its function |
 
 ## How each promise is kept, and checked
