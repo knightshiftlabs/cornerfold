@@ -76,3 +76,27 @@ describe('failures', () => {
     expect(useStore.getState().busy).toBeNull() // never stuck in a busy state
   })
 })
+
+describe('what an export is called once something in the file is redacted', () => {
+  const NAME = 'Aadhaar 2345 6789 0124 asha'
+  const box = { id: 'm', kind: 'redact' as const, x: 0, y: 0, w: 0.1, h: 0.1 }
+  const open = () => {
+    addPages()
+    useStore.setState((s) => ({ sources: { a: { ...s.sources.a, name: NAME }, b: { ...s.sources.a, id: 'b', name: 'other' } } }))
+  }
+  const redactFirst = () => useStore.setState((s) => ({ pages: s.pages.map((p) => (p.id === 'p1' ? { ...p, marks: [box] } : p)) }))
+
+  it('its own name while nothing is; no name at all if what cleans names never loaded; and then its name without the number', async () => {
+    open()
+    expect(actions.baseName([{ sourceId: 'a' }])).toBe(NAME)
+    redactFirst()
+    expect(actions.baseName([{ sourceId: 'a' }])).toBe('redacted')
+    const { nameWithoutNumbers } = await import('../src/lib/personal')
+    actions.setNameCleaner(nameWithoutNumbers)
+    expect(actions.baseName([{ sourceId: 'a' }])).toBe('Aadhaar asha')
+    // A box on one page counts for the whole file: exporting only its other pages must not give the number away either.
+    expect(actions.baseName([useStore.getState().pages[1]])).toBe('Aadhaar asha')
+    expect(actions.baseName([{ sourceId: 'b' }])).toBe('other')
+    expect(actions.baseName([{ sourceId: 'a' }, { sourceId: 'b' }])).toBe('merged')
+  })
+})

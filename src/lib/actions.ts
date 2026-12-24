@@ -2,6 +2,7 @@ import { useStore } from './store'
 import { runJob } from './engine'
 import { ingestFiles } from './ingest'
 import { plain } from './bytes'
+import { hasRedactions } from './marks'
 
 /** Actions apply to the selection, or to everything when nothing is selected. */
 export function targets() {
@@ -9,10 +10,22 @@ export function targets() {
   return selected.size ? pages.filter((p) => selected.has(p.id)) : pages
 }
 
+// Takes personal numbers out of a file's name (personal.ts). It comes with Fill and sign, the only place a redaction can
+// be made, so the first download doesn't carry it. If it were ever missing, the name is left out altogether.
+let cleanName = (_name: string) => 'redacted'
+export const setNameCleaner = (clean: (name: string) => string) => void (cleanName = clean)
+
+/**
+ * What to call an export: after its file, or "merged" when it comes from several. Once anything in the file is redacted,
+ * without the personal numbers its name may hold: "aadhaar 2345 6789 0124.pdf" would give away what the box covers.
+ */
 export function baseName(pageList: { sourceId: string }[]) {
-  const { sources } = useStore.getState()
+  const { sources, pages } = useStore.getState()
   const ids = new Set(pageList.map((p) => p.sourceId))
-  return ids.size === 1 ? sources[[...ids][0]].name : 'merged'
+  if (ids.size !== 1) return 'merged'
+  const [id] = ids
+  const { name } = sources[id]
+  return pages.some((p) => p.sourceId === id && hasRedactions(p.marks)) ? cleanName(name) : name
 }
 
 export function download(bytes: Uint8Array, name: string, type: string) {

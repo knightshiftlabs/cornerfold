@@ -3,10 +3,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createCanvas } from '@napi-rs/canvas'
-import { PDFDocument, PDFName, PDFString, StandardFonts, rgb } from '@cantoo/pdf-lib'
+import { PDFDocument, PDFName, PDFString, StandardFonts, degrees, rgb } from '@cantoo/pdf-lib'
 import { manyPagesPdf, mixedSizesPdf, photoJpeg, scanPdf } from '../helpers/fixtures'
 import { lockedPdf } from '../helpers/lockedSamples'
 import { sampleDocx } from '../helpers/word'
+import { qrLike } from '../helpers/qr'
 
 export const FILES = join(process.cwd(), 'test-results', 'files')
 
@@ -94,6 +95,98 @@ async function formPdf() {
 }
 
 /**
+ * An application with personal numbers of every kind Cornerfold looks for: in lines of text, in a form field, and in a
+ * QR code. All made up: the numbers pass their check digits, and belong to nobody.
+ */
+async function personalPdf() {
+  const doc = await PDFDocument.create()
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  const page = doc.addPage([595, 842])
+  const lines = ['Loan application 2026', 'Aadhaar: 2345 6789 0124', 'PAN: ABCPE1234F', 'Mobile: +91 98765 43210', 'Email: asha@example.com', 'Card: 4111 1111 1111 1111', 'Account no: 00123456789012', 'Date of birth: 14/08/1990', 'Amount: Rs 250000 over 36 months']
+  lines.forEach((l, i) => page.drawText(l, { x: 60, y: 780 - i * 30, size: 13, font }))
+  page.drawText('Nominee mobile', { x: 60, y: 480, size: 11, font })
+  const field = doc.getForm().createTextField('nominee.mobile')
+  field.setText('91234 56780')
+  field.addToPage(page, { x: 170, y: 472, width: 200, height: 22 })
+  qrLike(33, 5).forEach((row, r) => row.forEach((on, c) => on && page.drawRectangle({ x: 400 + c * 3, y: 250 - r * 3, width: 3.05, height: 3.05 })))
+  doc.addPage([595, 842]).drawText('Nothing personal on this page: order 12, 40 boxes, 3 March 2026.', { x: 60, y: 780, size: 13, font })
+  return doc.save()
+}
+
+/**
+ * QR codes put on pages in the ways PDFs do it: as a picture beside a logo, on a page turned a quarter, inside a page
+ * placed on another at half size, cut into strips, and at a slant. The last page has only a logo. Each code's middle is
+ * at the place written here, as fractions of the page as seen.
+ */
+export const CODE_MIDDLES: ([number, number] | null)[] = [[0.7, 0.3], [0.25, 0.6], [0.35, 0.15], [0.5, 0.5], [0.3, 0.7], null]
+async function codesPdf() {
+  const [size, unit] = [33, 6]
+  const canvas = createCanvas((size + 8) * unit, (size + 8) * unit)
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.fillStyle = '#000'
+  qrLike(size, 9).forEach((row, r) => row.forEach((on, c) => on && ctx.fillRect((c + 4) * unit, (r + 4) * unit, unit, unit)))
+  const doc = await PDFDocument.create()
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  const png = await doc.embedPng(await canvas.encode('png'))
+  const logo = await doc.embedPng(await picture(120, 40, false).encode('png'))
+  const add = (words: string) => {
+    const page = doc.addPage([595, 842])
+    page.drawText(words, { x: 60, y: 780, size: 13, font })
+    page.drawImage(logo, { x: 470, y: 30, width: 60, height: 20 })
+    return page
+  }
+  const put = (page: ReturnType<typeof add>, x: number, y: number, side = 110) => page.drawImage(png, { x: x - side / 2, y: y - side / 2, width: side, height: side })
+  put(add('A picture'), 0.7 * 595, 0.7 * 842)
+  // Turned a quarter clockwise, what is seen 25% across and 60% down is 60% across the page itself and 25% up it.
+  const turned = add('On a turned page')
+  put(turned, 0.6 * 595, 0.25 * 842)
+  turned.setRotation(degrees(90))
+  const inner = await PDFDocument.create()
+  const page = inner.addPage([595, 842])
+  page.drawImage(await inner.embedPng(await canvas.encode('png')), { x: 0.7 * 595 - 90, y: 0.7 * 842 - 90, width: 180, height: 180 })
+  add('Inside another page').drawPage((await doc.embedPdf(await inner.save()))[0], { x: 0, y: 842 / 2, width: 595 / 2, height: 842 / 2 })
+  const strips = add('In strips')
+  for (let i = 0; i < 4; i++) {
+    const h = canvas.height / 4
+    const part = createCanvas(canvas.width, h)
+    part.getContext('2d').drawImage(canvas, 0, -i * h)
+    strips.drawImage(await doc.embedPng(await part.encode('png')), { x: 595 / 2 - 60, y: 421 + 60 - (i + 1) * 30, width: 120, height: 30 })
+  }
+  // Turned about its own bottom left corner, so the corner is put where the middle comes out right.
+  const [a, side] = [(25 * Math.PI) / 180, 130]
+  const [dx, dy] = [(side / 2) * (Math.cos(a) - Math.sin(a)), (side / 2) * (Math.sin(a) + Math.cos(a))]
+  add('At a slant').drawImage(png, { x: 0.3 * 595 - dx, y: 0.3 * 842 - dy, width: side, height: side, rotate: degrees(25) })
+  add('No code here')
+  return doc.save()
+}
+
+/** A full page of small print as a picture, which takes the reader several seconds. */
+async function denseScan() {
+  const canvas = createCanvas(2480, 3508)
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, 2480, 3508)
+  ctx.fillStyle = '#111'
+  ctx.font = '34px Helvetica, Arial, sans-serif'
+  for (let l = 0; l < 75; l++) ctx.fillText(`Line ${l} of a long letter with so many words that reading it takes a good while, number ${l * 7919}`, 150, 150 + l * 44)
+  return canvas.encode('jpeg', 90)
+}
+
+/** The same kind of thing as a scan: a picture of printed lines, with no text behind it. */
+async function personalScan() {
+  const canvas = createCanvas(1654, 1100)
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, 1654, 1100)
+  ctx.fillStyle = '#111'
+  ctx.font = '44px Helvetica, Arial, sans-serif'
+  ;['Loan application', 'Aadhaar: 2345 6789 0124', 'Email: asha@example.com', 'Thank you for your visit.'].forEach((l, i) => ctx.fillText(l, 150, 200 + i * 140))
+  return canvas.encode('jpeg', 92)
+}
+
+/**
  * Two versions of a contract for Compare. v1: intro, terms (rent 500), schedule, a drawn plan (no text), an annex.
  * v2: intro, terms (rent 650), a new page, schedule, the plan drawn differently; the annex is gone.
  */
@@ -148,6 +241,11 @@ export default async function globalSetup() {
   write('contract-v1-resaved.pdf', await PDFDocument.load(await contractPdf(1)).then((d) => d.save({ useObjectStreams: false })))
   write('contract-v2.pdf', await contractPdf(2))
   write('form.pdf', await formPdf())
+  write('personal.pdf', await personalPdf())
+  write('Aadhaar 2345 6789 0124 asha.pdf', await personalPdf())
+  write('personal-scan.jpg', await personalScan())
+  write('codes.pdf', await codesPdf())
+  write('dense-scan.jpg', await denseScan())
   write('mixed-sizes.pdf', await mixedSizesPdf())
   write('scan.pdf', await scanPdf(3))
   write('scan-small.pdf', await smallScanPdf())

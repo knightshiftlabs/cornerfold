@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boxesOnPhoto, pixelBoxes } from '../src/lib/redactGeometry'
+import { boxFromPhoto, boxesOnPhoto, pixelBoxes } from '../src/lib/redactGeometry'
 
 describe('redaction boxes on a picture', () => {
   it('turns fractions into whole pixels, a pixel larger on every side so no edge is left', () => {
@@ -41,6 +41,13 @@ describe('boxes placed on a page, mapped onto a photo on it', () => {
     // points from the page top: x 200..300, y 392..492, i.e. a quarter to a half across the photo, a sixth to a half down
     const [b] = boxesOnPhoto([{ x: 200 / 595, y: 392 / 842, w: 100 / 595, h: 100 / 842 }], page, photo)
     near(b, 0.25, 50 / 300, 0.25, 100 / 300)
+  })
+  it('a box on a photo goes to its place on the page, and back to where it was', () => {
+    const on = { x: 0.25, y: 50 / 300, w: 0.25, h: 100 / 300 }
+    const b = boxFromPhoto(on, page, photo)
+    near(b, 200 / 595, 392 / 842, 100 / 595, 100 / 842)
+    const [back] = boxesOnPhoto([b], page, photo)
+    near(back, on.x, on.y, on.w, on.h)
   })
   it('clips a box that overlaps the photo’s top-left corner to the part on the photo', () => {
     // x 50..200 and y 300..400 from the page top: the photo starts at x 100 and y 342

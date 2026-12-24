@@ -25,6 +25,13 @@ test('the redact link opens straight into Find and redact', async ({ page, app }
   await expect(page.getByRole('button', { name: /^(Find|Search)/i }).first()).toBeVisible({ timeout: 20_000 })
 })
 
+test('the mask-aadhaar link opens straight into Hide personal numbers, already looking', async ({ page, app }) => {
+  await visit(page, '/mask-aadhaar')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Mask Aadhaar')
+  await app.add('personal.pdf')
+  await expect(page.getByRole('dialog', { name: 'Hide personal numbers' }).getByRole('status')).toHaveText('9 found.', { timeout: 30_000 })
+})
+
 test('an address that is not a page is a real 404 with a way back', async ({ page }) => {
   // Asked outside the page, because the privacy guard rightly treats a page request for a missing path as a mistake.
   const missing = await page.request.get('/no-such-page')

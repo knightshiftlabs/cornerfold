@@ -115,6 +115,15 @@ export const TOOL_PAGES: ToolPage[] = [
     hint: 'Choose a file, then black out what must not be seen.',
   },
   {
+    path: '/mask-aadhaar',
+    name: 'Hide personal numbers',
+    blurb: 'Finds Aadhaar, PAN, phone and card numbers, and blacks them out.',
+    group: 'Edit and sign',
+    heading: 'Mask Aadhaar and other personal numbers without uploading them.',
+    title: 'Mask Aadhaar and personal numbers on your device',
+    hint: 'Choose a file. Check the numbers it finds, then cover the ones that must not be seen.',
+  },
+  {
     path: '/page-numbers',
     name: 'Add page numbers',
     blurb: 'Numbers on every page, in the position and style you pick.',

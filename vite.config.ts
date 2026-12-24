@@ -77,6 +77,11 @@ const VERSION = process.env.npm_package_version ?? 'dev'
  * code or styles gives a new name. That name goes into the page (a meta tag) and into version.json: a page whose name
  * differs from version.json's is out of date.
  */
+// Text never becomes HTML or a script on these pages unless src/lib/trusted.ts allows it. This is on the pages and not
+// in public/_headers because the headers also reach the workers, and the service worker and Tesseract's worker load
+// their own parts by address, in code that isn't Cornerfold's to change. A browser applies both policies.
+const SCRIPT_RULE = "require-trusted-types-for 'script'; trusted-types default"
+
 function startPages(): Plugin {
   return {
     name: 'cornerfold-start-pages',
@@ -89,7 +94,7 @@ function startPages(): Plugin {
       const build = createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 16)
       const html = String(index.source)
       if (!html.includes('<meta charset="UTF-8" />')) throw new Error('index.html has no <meta charset="UTF-8" />')
-      index.source = html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta name="cornerfold-build" content="${build}" />`)
+      index.source = html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${SCRIPT_RULE}" />\n    <meta name="cornerfold-build" content="${build}" />`)
       for (const page of TOOL_PAGES) this.emitFile({ type: 'asset', fileName: `tool${page.path}.html`, source: toolPageHtml(String(index.source), page) })
       this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: VERSION, build }) + '\n' })
     },

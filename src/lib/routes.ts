@@ -22,11 +22,12 @@ const openSign = () => {
 }
 const tool = (name: Parameters<ReturnType<typeof useStore.getState>['openTool']>[0]) => () => useStore.getState().openTool(name)
 
-let wantsRedact = false
-/** True once if the link was /redact, so the Sign panel opens straight into Find and redact. */
+export type Finding = 'words' | 'numbers'
+let wantsFinding: Finding | null = null
+/** Which finder the Sign panel should open into, once: for /redact and /mask-aadhaar. */
 export const takeRedactIntent = () => {
-  const v = wantsRedact
-  wantsRedact = false
+  const v = wantsFinding
+  wantsFinding = null
   return v
 }
 
@@ -45,9 +46,13 @@ const OPENERS: Record<string, () => void> = {
   '/crop': tool('layout'),
   '/sign': openSign,
   '/redact': () => {
-      wantsRedact = true
-      openSign()
-    },
+    wantsFinding = 'words'
+    openSign()
+  },
+  '/mask-aadhaar': () => {
+    wantsFinding = 'numbers'
+    openSign()
+  },
   '/page-numbers': tool('numbers'),
   '/header-footer': tool('bands'),
   '/highlight': openSign,

@@ -46,6 +46,11 @@ Only the latest version is supported. Cornerfold is a website, so everyone using
 [cornerfold.org](https://cornerfold.org) automatically runs the newest release. Fixes are shipped
 as new releases, listed in the [release history](https://cornerfold.org/changes.html).
 
+## What has been checked
+
+[docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md) lists what Cornerfold protects, how each part is tested, what the last
+review found, and what is not covered. It is a self-review by the AI that writes Cornerfold, not an independent audit.
+
 ## Scope
 
 In scope: the Cornerfold app and its website at cornerfold.org, and the code in this repository.

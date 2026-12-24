@@ -16,6 +16,8 @@ vi.mock('../src/lib/actions', async (original) => ({ ...(await original<typeof i
 
 const { collectText, exportProtected, exportStamped, saveImages, savePictures } = await import('../src/lib/exporters')
 const { useStore } = await import('../src/lib/store')
+const { setNameCleaner } = await import('../src/lib/actions')
+setNameCleaner((name) => name) // as Fill and sign does when it loads, but leaving the made-up names here alone
 
 const pagesOf = (n: number) => Array.from({ length: n }, (_, index) => ({ id: `p${index + 1}`, sourceId: 'a', index, rotation: index === 1 ? 90 : 0 }))
 const toast = () => useStore.getState().toast

@@ -43,3 +43,10 @@ export function boxesOnPhoto(boxes: readonly Box[], page: [number, number], phot
   }
   return out
 }
+
+/** The other way round: a box on a photo, as fractions of the page the photo sits on. */
+export function boxFromPhoto(b: Box, page: [number, number], photo: { x: number; y: number; width: number; height: number }): Box {
+  const [pw, ph] = page
+  const top = ph - (photo.y + photo.height)
+  return { x: (photo.x + b.x * photo.width) / pw, y: (top + b.y * photo.height) / ph, w: (b.w * photo.width) / pw, h: (b.h * photo.height) / ph }
+}
