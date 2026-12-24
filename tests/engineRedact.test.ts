@@ -6,7 +6,7 @@ class FakeWorker {
   onmessage: ((e: { data: unknown }) => void) | null = null
   postMessage(m: (typeof posted)[number] & { id: number }) {
     posted.push(m)
-    queueMicrotask(() => this.onmessage?.({ data: { id: m.id, ok: true, files: [] } }))
+    queueMicrotask(() => this.onmessage?.({ data: { id: m.id, ok: true, files: [{ name: 'page', bytes: new Uint8Array([1]) }] } }))
   }
   terminate() {}
 }
