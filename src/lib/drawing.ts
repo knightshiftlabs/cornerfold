@@ -1,10 +1,12 @@
 // Shapes, pictures, groups, tables and the text in them, as PowerPoint and Excel describe what is drawn (DrawingML). What
 // a shape doesn't say itself, it takes from its style, its placeholder on the slide's layout, and the file's theme.
 import { shapeOf, type Outline } from './geometry'
-import { BLACK, WHITE, colourIn, mixed, paler, type Colour, type Theme } from './officeColour'
+import { BLACK, WHITE, colourIn, mixed, paler, readColour, type Colour, type Theme } from './officeColour'
 import type { Region } from './numberFormat'
 import type { Link, Package } from './package'
-import { boxPath, type Box, type Fill, type Gradient, type Pen, type Pictures, type Seg, type Stroke } from './paint'
+import { unsymbolled } from './symbols'
+import { oldPictures } from './vml'
+import { boxPath, type Box, type Changes, type Fill, type Gradient, type Pen, type Pictures, type Seg, type Stroke } from './paint'
 import { breakLines, type Line, type Span, type Style, type Type } from './textSet'
 import { flag, kid, kids, num, within, type Node } from './xml'
 
@@ -80,7 +82,7 @@ export async function readFill(n: Node | undefined, s: Scene, own?: Colour, grou
     return { gradient: { stops, angle: num(kid(n, 'lin')?.attrs.ang) / 60_000 } }
   }
   if (n.name === 'blipFill') {
-    const picture = await readPicture(n, s)
+    const picture = await readPicture(n, s, own)
     if (!picture) return null
     const tile = kid(n, 'tile')
     if (tile) {
@@ -91,7 +93,7 @@ export async function readFill(n: Node | undefined, s: Scene, own?: Colour, grou
   }
   return undefined
 }
-async function readPicture(blipFill: Node | undefined, s: Scene) {
+async function readPicture(blipFill: Node | undefined, s: Scene, own?: Colour) {
   const blip = kid(blipFill, 'blip')
   const at = s.file.linked(s.part, blip?.attrs['r:embed'])
   if (!at) {
@@ -99,13 +101,32 @@ async function readPicture(blipFill: Node | undefined, s: Scene) {
     if (blip) s.missed()
     return null
   }
-  const image = await s.pictures.get(at, s.file.bytes(at))
+  const image = await s.pictures.get(at, s.file.bytes(at), changesOf(blip!, s, own))
   if (!image) return null
   const c = kid(blipFill, 'srcRect')?.attrs
   const solid = kid(blip, 'alphaModFix')
   // Room left round a picture ("fillRect") is written as a crop the other way.
   const crop = c && { l: pct(c.l), t: pct(c.t), r: pct(c.r), b: pct(c.b) }
   return { image, ...(crop ? { crop } : {}), ...(solid ? { alpha: pct(solid.attrs.amt, 1) } : {}) }
+}
+
+/** What is done to a picture's colours: two in place of all, grey, lighter, starker, or one made clear. */
+function changesOf(blip: Node, s: Scene, own?: Colour): Changes | undefined {
+  const c: Changes = {}
+  const two = kid(blip, 'duotone')
+  if (two) {
+    const [a, b] = two.kids.map((k) => readColour(k, s.theme, own))
+    if (a && b) c.two = [a, b]
+  }
+  if (kid(blip, 'grayscl')) c.grey = true
+  const level = kid(blip, 'biLevel')
+  if (level) c.level = pct(level.attrs.thresh, 0.5)
+  const lum = kid(blip, 'lum')?.attrs
+  if (lum && (num(lum.bright) || num(lum.contrast))) c.light = [pct(lum.bright), pct(lum.contrast)]
+  const clear = kid(blip, 'clrChange')
+  const [from, to] = [colourIn(kid(clear, 'clrFrom'), s.theme), colourIn(kid(clear, 'clrTo'), s.theme)]
+  if (from && to) c.swap = [from, to]
+  return Object.keys(c).length ? c : undefined
 }
 
 const DASHES: Record<string, number[]> = { dot: [1, 3], sysDot: [1, 1], dash: [4, 3], sysDash: [3, 1], lgDash: [8, 3], dashDot: [4, 3, 1, 3], sysDashDot: [3, 1, 1, 1], sysDashDotDot: [3, 1, 1, 1, 1, 1], lgDashDot: [8, 3, 1, 3], lgDashDotDot: [8, 3, 1, 3, 1, 3] }
@@ -134,6 +155,9 @@ export async function readLine(n: Node | undefined, s: Scene, own?: Colour, unde
   return { colour, width, dash, round: n.attrs.cap === 'rnd' || kid(n, 'round') !== undefined, head: tip(kid(n, 'headEnd')) ?? under?.head, tail: tip(kid(n, 'tailEnd')) ?? under?.tail }
 }
 
+/** A theme's own pictures belong to the theme, whose links aren't the slide's. */
+export const ofTheme = (s: Scene): Scene => (s.theme.part ? { ...s, part: s.theme.part } : s)
+
 /** A shape's looks from its style: numbers into the theme's lists, and a colour for each. */
 async function styleOf(style: Node | undefined, s: Scene) {
   const pick = (ref: string, list: Node[]) => {
@@ -143,8 +167,8 @@ async function styleOf(style: Node | undefined, s: Scene) {
   }
   const [f, l] = [pick('fillRef', s.theme.styles.fills), pick('lnRef', s.theme.styles.lines)]
   return {
-    fill: f.none ? undefined : ((await readFill(f.node, s, f.own)) ?? f.own),
-    line: l.none ? undefined : ((await readLine(l.node, s, l.own)) ?? (l.own ? { colour: l.own, width: 0.75 } : undefined)),
+    fill: f.none ? undefined : ((await readFill(f.node, ofTheme(s), f.own)) ?? f.own),
+    line: l.none ? undefined : ((await readLine(l.node, ofTheme(s), l.own)) ?? (l.own ? { colour: l.own, width: 0.75 } : undefined)),
     text: colourIn(kid(style, 'fontRef'), s.theme),
     font: kid(style, 'fontRef')?.attrs.idx,
   }
@@ -324,7 +348,13 @@ async function drawFrame(n: Node, s: Scene, inherit?: Parameters<typeof drawTree
   // Something from another program: the picture of it that is kept with it.
   const pic = [...within(data, 'pic')][0]
   if (pic) return drawPicture(pic, s)
-  s.missed()
+  // Older files keep that picture in a drawing of the old kind.
+  const old = kid(data, 'oleObj')?.attrs.spid
+  const vml = old && s.file.first(s.part, 'vmlDrawing')
+  const at = vml && oldPictures(s.file, vml).find((p) => p.id === old)?.part
+  if (!at) return s.missed()
+  const image = await s.pictures.get(at, s.file.bytes(at))
+  if (image) await turned(s.pen, f, async () => s.pen.picture({ image }, f.box))
 }
 function diagramShapes(s: Scene, ids: Node): string | undefined {
   const parts = [...s.file.rels(s.part).values()].filter((l: Link) => l.type === 'diagramDrawing' && s.file.bytes(l.target))
@@ -428,7 +458,7 @@ function readPara(p: Node, s: Scene, from: TextFrom, own: Node | undefined, shri
       bullet = { text: numbered(marks.attrs.type ?? 'arabicPeriod', counters[level]), style }
     } else {
       counters[level] = 0
-      bullet = { text: marks.name === 'buBlip' ? '•' : symbol(marks.attrs.char ?? '•', face), style: { ...style, bold: false, italic: false } }
+      bullet = { text: marks.name === 'buBlip' ? '•' : unsymbolled(marks.attrs.char ?? '•', face), style: { ...style, bold: false, italic: false } }
     }
   } else if (!empty) counters.length = Math.min(counters.length, level)
   const space = (n: Node | undefined, or: number) => (n ? (kid(n, 'spcPts') ? (num(kid(n, 'spcPts')!.attrs.val) / 100) * shrink : pct(kid(n, 'spcPct')?.attrs.val) * size * 1.2) : or)
@@ -447,13 +477,6 @@ function readPara(p: Node, s: Scene, from: TextFrom, own: Node | undefined, shri
   }
 }
 
-/** The marks of the old symbol fonts, as the letters that look like them. */
-const SYMBOLS: Record<string, string> = { '\u00a7': '\u25aa', '\u00d8': '\u203a', '\u00fc': '\u2713', '\u00fe': '\u2611', '\u00a8': '\u25a1', '\u006f': '\u25cb', '\u0071': '\u25a1', '\u006e': '\u25a0', '\u006c': '\u25cf', '\u0076': '\u2756', '\u00e0': '\u2192', '\u00f0': '\u2192', '\u00b7': '\u2022', '\u0075': '\u25c6', '\u00ab': '\u2605', '\u004a': '\u263a', '\u00fb': '\u2717', '\u0077': '\u25c6', '\u0070': '\u25a1', '\u0072': '\u2751' }
-function symbol(c: string, font: string | undefined) {
-  if (!/wingdings|symbol|webdings|marlett/i.test(font ?? '')) return c === '\uf0b7' || c === '\u00b7' ? '•' : c
-  const plain = c.length === 1 && c >= '\uf000' && c <= '\uf0ff' ? String.fromCharCode(c.charCodeAt(0) - 0xf000) : c
-  return SYMBOLS[plain] ?? '•'
-}
 function numbered(kind: string, n: number) {
   const letters = (k: number): string => (k > 0 ? letters(Math.floor((k - 1) / 26)) + String.fromCharCode(97 + ((k - 1) % 26)) : '')
   const roman = (k: number) => [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']].reduce((out, [v, r]) => { while (k >= (v as number)) (out += r), (k -= v as number); return out }, '') // prettier-ignore

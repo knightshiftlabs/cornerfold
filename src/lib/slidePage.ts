@@ -2,7 +2,7 @@
 // real text. Hidden slides are left out, as PowerPoint leaves them out; animations end where they end.
 import { PDFDocument } from '@cantoo/pdf-lib'
 import { drawChart } from './chart'
-import { EMU, drawTree, readFill, type Levels, type Scene } from './drawing'
+import { drawTree, EMU, type Levels, ofTheme, readFill, type Scene } from './drawing'
 import { colourIn, readTheme, type Theme } from './officeColour'
 import type { Region } from './numberFormat'
 import { BadOfficeError, type Package } from './package'
@@ -56,16 +56,17 @@ export async function layOutSlides(file: Package, region: Region): Promise<{ byt
     const layout = ground(file.first(part, 'slideLayout'))
     const master = ground(layout && file.first(layout.part, 'slideMaster'))
     const at = master && file.first(master.part, 'theme')
-    if (at && !themes.has(at)) themes.set(at, readTheme(file.xml(at)))
+    if (at && !themes.has(at)) themes.set(at, { ...readTheme(file.xml(at)), part: at })
     const theme = (at && themes.get(at)) || readTheme(undefined)
     const base = kid(master?.xml, 'clrMap')?.attrs
-    const mapped = (n: Node | undefined): Theme => {
-      const own = kid(n, 'clrMapOvr', 'overrideClrMapping')?.attrs ?? base
+    // A dark layout turns the colours round for the slides made from it, too.
+    const mapped = (...from: (Node | undefined)[]): Theme => {
+      const own = from.map((n) => kid(n, 'clrMapOvr', 'overrideClrMapping')?.attrs).find(Boolean) ?? base
       return own ? { ...theme, map: { ...theme.map, ...own } } : theme
     }
     const pen = new Pen(doc, doc.addPage(page), type)
     const scene = (of: string, look: Theme): Scene => ({ file, part: of, theme: look, pen, type, pictures, tables, text: [kid(xml, 'defaultTextStyle'), kid(master?.xml, 'txStyles', 'otherStyle')], field: (what, said) => (what === 'slidenum' ? String(first + i) : said), chart: drawChart, region, missed: () => void missed++ })
-    const mine = mapped(slide)
+    const mine = mapped(slide, layout?.xml)
     const under = mapped(layout?.xml)
     await background([[slide, part, mine], [layout?.xml, layout?.part, under], [master?.xml, master?.part, mapped(undefined)]], scene, { x: 0, y: 0, w: page[0], h: page[1] })
     // What the master and the layout draw themselves; their placeholders only show where a slide fills them.
@@ -90,9 +91,7 @@ async function background(from: [Node | undefined, string | undefined, Theme][],
     const own = kid(bg, 'bgPr')?.kids.find((k) => /Fill$/.test(k.name))
     const at = num(ref?.attrs.idx)
     const themed = at > 1000 ? theme.styles.backs[at - 1001] : theme.styles.fills[at - 1]
-    // A theme's own pictures belong to the theme, whose links aren't the slide's.
-    const themePart = ref && s.file.first(part, 'theme')
-    const fill = ref ? ((await readFill(themed, themePart ? { ...s, part: themePart } : s, colourIn(ref, theme))) ?? colourIn(ref, theme)) : await readFill(own, s)
+    const fill = ref ? ((await readFill(themed, ofTheme(s), colourIn(ref, theme))) ?? colourIn(ref, theme)) : await readFill(own, s)
     if (fill) s.pen.fill(boxPath(box), fill, box)
     return
   }

@@ -128,6 +128,8 @@ export interface Book {
   /** Sheets that are hidden, which Excel doesn't print either; and formulas saved without a result. */
   hidden: number
   unsaved: number
+  /** What is on the hidden ones, read only when a chart asks. */
+  unseen: Map<string, () => Sheet>
 }
 
 /** More cells than any screen could be scrolled through, and about what a tab can hold. */
@@ -165,21 +167,25 @@ export function readBook(file: Package, region: Region): Book {
   const { looks, changes } = readStyles(file.xml(file.first(root, 'styles')), theme, region)
   const strings = readStrings(file.text(file.first(root, 'sharedStrings') ?? ''), theme)
   const font = looks[0]?.font
-  const book: Book = { sheets: [], looks, changes, theme, from1904: flag(kid(xml, 'workbookPr')?.attrs.date1904), region, file, digit: digitWidth(font?.font ?? 'Calibri', font?.size ?? 11), hidden: 0, unsaved: 0 }
+  const book: Book = { sheets: [], looks, changes, theme, from1904: flag(kid(xml, 'workbookPr')?.attrs.date1904), region, file, digit: digitWidth(font?.font ?? 'Calibri', font?.size ?? 11), hidden: 0, unsaved: 0, unseen: new Map() }
   const names = kids(kid(xml, 'definedNames'), 'definedName')
   let cells = 0
+  const count = () => {
+    if (++cells > MOST_CELLS) throw new Error(TOO_MANY_CELLS)
+  }
   for (const [i, s] of kids(kid(xml, 'sheets'), 'sheet').entries()) {
+    const part = file.linked(root, s.attrs['r:id'])
     if (s.attrs.state && s.attrs.state !== 'visible') {
       book.hidden++
+      // A chart may still be made from it.
+      let read: Sheet | undefined
+      if (part) book.unseen.set(s.attrs.name ?? '', () => (read ??= readSheet(file.text(part)!, part, s.attrs.name ?? '', { area: '', titles: '' }, { ...book }, strings, count)))
       continue
     }
-    const part = file.linked(root, s.attrs['r:id'])
     // A chart on a sheet of its own has no cells; it is drawn from its picture (sheetPage.ts).
     if (!part) continue
     const mine = (name: string) => names.find((n) => n.attrs.name?.toLowerCase() === `_xlnm.${name}` && num(n.attrs.localSheetId, -1) === i)?.text ?? ''
-    const sheet = readSheet(file.text(part)!, part, s.attrs.name ?? '', { area: mine('print_area'), titles: mine('print_titles') }, book, strings, () => {
-      if (++cells > MOST_CELLS) throw new Error(TOO_MANY_CELLS)
-    })
+    const sheet = readSheet(file.text(part)!, part, s.attrs.name ?? '', { area: mine('print_area'), titles: mine('print_titles') }, book, strings, count)
     book.sheets.push(sheet)
   }
   return book

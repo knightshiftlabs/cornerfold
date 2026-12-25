@@ -6,6 +6,7 @@ import { StandardFonts, type PDFDocument, type PDFFont } from '@cantoo/pdf-lib'
 import type { Colour } from './officeColour'
 import { WIDTHS } from './fontWidths'
 import { measure as deviceWidth, type Look } from './scriptText'
+import { unsymbolled } from './symbols'
 import { cleanText, runs } from './wordLayout'
 import type { Notes } from './wordRead'
 
@@ -45,16 +46,17 @@ const FACES: Record<string, Face> = {
   'segoe ui': face('sans', 0.95, 0.99, 1.079, 0.251), tahoma: face('sans', 1.03, 0.98, 1, 0.207), verdana: face('sans', 1.03, 1.125, 1.005, 0.21), 'trebuchet ms': face('sans', 0.99, 0.97, 0.939, 0.222),
   'century gothic': face('sans', 1.02, 1.07, 1.006, 0.22), 'arial narrow': face('sans', 1, 0.82, 0.936, 0.212), 'gill sans mt': face('sans', 0.86, 0.9, 0.918, 0.23), 'franklin gothic book': face('sans', 0.98, 0.95, 0.89, 0.24),
   candara: face('sans', 0.89, 0.94, 0.953, 0.267), corbel: face('sans', 0.89, 0.92, 0.953, 0.267), 'open sans': face('sans', 1.01, 1.04, 1.069, 0.293), roboto: face('sans', 1, 1, 0.928, 0.244), lato: face('sans', 0.96, 0.96, 0.987, 0.213),
-  montserrat: face('sans', 0.98, 1.13, 0.968, 0.251), poppins: face('sans', 1.03, 1.1, 1.05, 0.35), 'source sans pro': face('sans', 0.92, 0.935, 0.984, 0.273), 'noto sans': face('sans', 1.01, 1.04, 1.069, 0.293), 'arial black': face('sans', 1, 1.2, 1.1, 0.31), impact: face('sans', 1.2, 0.95, 1.009, 0.21),
+  montserrat: face('sans', 0.98, 1.13, 0.968, 0.251), poppins: face('sans', 1.03, 1.1, 1.05, 0.35), 'source sans pro': face('sans', 0.92, 0.935, 0.984, 0.273), 'noto sans': face('sans', 1.01, 1.04, 1.069, 0.293), 'arial black': face('sans', 1, 1.12, 1.1, 0.31), impact: face('sans', 1.2, 0.87, 1.009, 0.21),
+  'lucida sans unicode': face('sans', 1.02, 1.05, 1.096, 0.441), 'lucida sans': face('sans', 1.02, 1.05, 0.967, 0.211), 'lucida grande': face('sans', 1.02, 1.05, 0.967, 0.211),
   georgia: face('serif', 1.05, 1.075, 0.917, 0.219), garamond: face('serif', 0.87, 0.9, 0.862, 0.263), 'book antiqua': face('serif', 1, 1.06, 0.923, 0.283), 'palatino linotype': face('serif', 1.02, 1.06, 1.05, 0.283), constantia: face('serif', 1, 1.03, 0.953, 0.267), 'century schoolbook': face('serif', 1.02, 1.1, 0.985, 0.215), 'bookman old style': face('serif', 1.05, 1.17, 0.93, 0.24),
-  consolas: face('mono', 1, 0.916, 0.743, 0.257), 'courier new': MONO, courier: MONO, 'lucida console': face('mono', 1.05, 1.004, 0.79, 0.21), 'cascadia code': face('mono', 1, 0.976, 0.93, 0.23), menlo: face('mono', 1.1, 1.003, 0.93, 0.24), monaco: face('mono', 1.1, 1, 1, 0.25),
+  symbol: SERIF, consolas: face('mono', 1, 0.916, 0.743, 0.257), 'courier new': MONO, courier: MONO, 'lucida console': face('mono', 1.05, 1.004, 0.79, 0.21), 'cascadia code': face('mono', 1, 0.976, 0.93, 0.23), menlo: face('mono', 1.1, 1.003, 0.93, 0.24), monaco: face('mono', 1.1, 1, 1, 0.25),
 }
 /** The nearest of the standard fonts for a name, going by what is known of it, or else by the name. */
 export function faceOf(name: string): Face {
   const n = name.toLowerCase().trim()
   const known = FACES[n] ?? FACES[n.replace(/ (light|semilight|semibold|medium|black|thin|display|text|regular|bold)$/, '')]
   if (known) return known
-  if (/mono|code|consol|courier|typewriter/.test(n)) return MONO
+  if (/mono|\bcode|consol|courier|typewriter/.test(n)) return MONO
   if (/times|serif(?<!sans.?serif)|roman|garamond|georgia|book|palat|century|didot|bodoni|baskerville|caslon|minion|song|ming|mincho|playfair|merriweather|slab|rockwell|lora/.test(n) && !/sans|gothic/.test(n)) return SERIF
   return SANS
 }
@@ -79,6 +81,9 @@ const FILES: Record<Kind, [StandardFonts, StandardFonts, StandardFonts, Standard
   mono: [StandardFonts.Courier, StandardFonts.CourierBold, StandardFonts.CourierOblique, StandardFonts.CourierBoldOblique],
 }
 
+/** What may be in one of the two fonts of signs: a quick look first. */
+const SIGNS = /[\u0391-\u03d6\u2032\u2033\u2044\u2111-\u27be\u2308-\u232a]/
+
 interface Letters {
   font: PDFFont
   /** Each letter's width at size 1, and its number in the font. */
@@ -93,14 +98,15 @@ export class Type {
   readonly notes: Notes = { replaced: 0, pictures: 0 }
   constructor(readonly doc: PDFDocument) {}
 
-  private fontFor(kind: Kind, s: Pick<Style, 'bold' | 'italic'>) {
-    const file = FILES[kind][(s.bold ? 1 : 0) + (s.italic ? 2 : 0)]
+  private fontFor(kind: Kind, s: Partial<Style>) {
+    const heavy = s.bold || /\b(black|heavy|impact|extrabold)\b/i.test(s.font ?? '')
+    const f = this.file(FILES[kind][(heavy ? 1 : 0) + (s.italic ? 2 : 0)])
+    this.shown ??= new globalThis.Set(f.font.getCharacterSet())
+    return f
+  }
+  private file(file: StandardFonts) {
     let f = this.fonts.get(file)
-    if (!f) {
-      f = { font: this.doc.embedStandardFont(file), letters: new Map() }
-      this.fonts.set(file, f)
-      this.shown ??= new globalThis.Set(f.font.getCharacterSet())
-    }
+    if (!f) this.fonts.set(file, (f = { font: this.doc.embedStandardFont(file), letters: new Map() }))
     return f
   }
 
@@ -117,7 +123,39 @@ export class Type {
   }
 
   /** `text` as it will be drawn, piece by piece: what the standard fonts have, and what the device draws instead. */
-  set(text: string, s: Style): Set[] {
+  set(said: string, s: Style): Set[] {
+    const text = unsymbolled(said, s.font)
+    // Arrows, ticks, Greek letters in a formula: every PDF program has two fonts of those as well.
+    if (SIGNS.test(text)) return this.pieces(text).flatMap((p) => (p.sign ? this.signs(p.text, p.sign, s) : this.words(p.text, s)))
+    return this.words(text, s)
+  }
+  /** `text`, split where the letters end and the signs begin. */
+  private pieces(text: string) {
+    const out: { text: string; sign?: StandardFonts }[] = []
+    this.fontFor('sans', {})
+    // A word in Greek is Greek, not mathematics.
+    const words = /[\u0384-\u0390\u03aa-\u03b0\u03ca-\u03ce\u1f00-\u1fff]|[Α-ω]{4}/.test(text)
+    for (const part of text) {
+      const c = part.codePointAt(0)!
+      const sign = this.shown!.has(c) || (words && /[Α-ω]/.test(part)) ? undefined : this.signSet(StandardFonts.Symbol).has(c) ? StandardFonts.Symbol : this.signSet(StandardFonts.ZapfDingbats).has(c) ? StandardFonts.ZapfDingbats : undefined
+      const last = out.at(-1)
+      if (last && last.sign === sign) last.text += part
+      else out.push({ text: part, sign })
+    }
+    return out
+  }
+  private sets = new Map<StandardFonts, globalThis.Set<number>>()
+  private signSet(file: StandardFonts) {
+    let set = this.sets.get(file)
+    if (!set) this.sets.set(file, (set = new globalThis.Set(this.file(file).font.getCharacterSet())))
+    return set
+  }
+  private signs(text: string, file: StandardFonts, s: Style): Set {
+    const font = this.file(file)
+    const size = s.shift ? s.size * 0.66 : s.size
+    return { text, codes: [...text].map((ch) => this.letter(font, ch).code).join(''), font: font.font, size, squeeze: 1, spacing: s.spacing ?? 0, width: this.standIn(font, text) * size + (s.spacing ?? 0) * [...text].length }
+  }
+  private words(text: string, s: Style): Set[] {
     const f = faceOf(s.font)
     const font = this.fontFor(f.kind, s)
     const size = s.shift ? s.size * 0.66 : s.size

@@ -58,6 +58,8 @@ export interface Theme {
   fonts: { major: string; minor: string }
   /** The fills, lines and backgrounds a shape's style picks from, by number. */
   styles: { fills: Node[]; lines: Node[]; backs: Node[] }
+  /** Where in the file it is, for the pictures it brings. */
+  part?: string
 }
 const OFFICE: Record<string, string> = { dk1: '000000', lt1: 'ffffff', dk2: '44546a', lt2: 'e7e6e6', accent1: '4472c4', accent2: 'ed7d31', accent3: 'a5a5a5', accent4: 'ffc000', accent5: '5b9bd5', accent6: '70ad47', hlink: '0563c1', folHlink: '954f72' }
 const MAP: Record<string, string> = { tx1: 'dk1', bg1: 'lt1', tx2: 'dk2', bg2: 'lt2' }
@@ -73,6 +75,9 @@ export function readTheme(xml: Node | undefined): Theme {
   const list = (name: string) => kid(parts, 'fmtScheme', name)?.kids ?? []
   return { ...plain, fonts: { major: font('majorFont'), minor: font('minorFont') }, styles: { fills: list('fillStyleLst'), lines: list('lnStyleLst'), backs: list('bgFillStyleLst') } }
 }
+
+/** So much of a colour, and the rest dark, as light mixes: a "shade". */
+export const darker = (c: Colour, v: number): Colour => [curved(clamp(linear(c[0]) * v)), curved(clamp(linear(c[1]) * v)), curved(clamp(linear(c[2]) * v)), c[3]]
 
 const COLOUR = /^(srgbClr|schemeClr|sysClr|prstClr|scrgbClr|hslClr)$/
 /** The colour written in a node, with what is done to it. `own` stands for "phClr": the colour of the shape being drawn. */
@@ -93,7 +98,7 @@ export function readColour(n: Node, theme: Theme, own?: Colour): Colour | undefi
     else if (k.name === 'alphaMod') c = [c[0], c[1], c[2], clamp(c[3] * v)]
     else if (k.name === 'alphaOff') c = [c[0], c[1], c[2], clamp(c[3] + v)]
     else if (k.name === 'tint') c = paler(c, v)
-    else if (k.name === 'shade') c = [...c.slice(0, 3).map((x) => curved(clamp(linear(x) * v))), c[3]] as Colour
+    else if (k.name === 'shade') c = darker(c, v)
     else if (/^(lum|sat|hue)(Mod|Off)?$/.test(k.name)) {
       const [h, s, l] = toHsl(c)
       const [what, how] = [k.name.slice(0, 3), k.name.slice(3)]

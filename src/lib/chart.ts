@@ -2,7 +2,7 @@
 // bubbles and radars, alone or together, on one or two axes. Charts "in 3-D" are drawn flat, which says the same more
 // clearly. What isn't one of these (surfaces, maps, waterfalls) is left out, and said to be.
 import { readFill, readLine, type Scene } from './drawing'
-import { BLACK, WHITE, colourIn, tinted, type Colour } from './officeColour'
+import { BLACK, WHITE, colourIn, darker, paler, tinted, type Colour } from './officeColour'
 import { arc, boxPath, ellipsePath, type Box, type Fill, type Seg, type Stroke } from './paint'
 import { PLAIN_REGION, writeNumber } from './numberFormat'
 import { breakLines, faceOf, type Line, type Style } from './textSet'
@@ -32,6 +32,11 @@ interface Group {
   axes: string[]
   vary: boolean
 }
+/** Which of Office's ready-made looks the chart has, and how many series share its colours. */
+interface Looks {
+  look: number
+  many: number
+}
 interface Axis {
   id: string
   n: Node
@@ -60,7 +65,7 @@ export async function drawChart(s: Scene, part: string, box: Box): Promise<boole
   const area = kid(chart, 'plotArea')
   if (space?.name !== 'chartSpace' || !area) return false
   // A chart may bring its own theme; its links are its own in any case.
-  const scene: Scene = { ...s, part }
+  const scene: Scene & Looks = { ...s, part, look: num(val(space, 'style'), 2), many: kids(area).reduce((n, g) => n + (/Chart$/.test(g.name) ? kids(g, 'ser').length : 0), 0) }
   const own = kid(space, 'clrMapOvr')?.attrs
   if (own) scene.theme = { ...s.theme, map: { ...s.theme.map, ...own } }
   const groups: Group[] = []
@@ -70,6 +75,7 @@ export async function drawChart(s: Scene, part: string, box: Box): Promise<boole
     if (!kind) return false
     groups.push(await readGroup(n, kind, scene, groups))
   }
+  if (!groups.some((g) => g.series.length)) return true // nothing in it yet
   if (!groups.some((g) => g.series.some((x) => x.values.some((v) => v !== null)))) return false
   await new Chart(scene, space, chart!, area, groups, box).draw()
   return true
@@ -100,13 +106,21 @@ function list(n: Node | undefined, s: Scene): { texts: string[]; numbers: Point[
 }
 
 /** The theme's six accents, then the same made darker and lighter, as Office goes on. */
-function accent(i: number, s: Scene): Colour {
+function accent(i: number, s: Scene & Looks, of = s.many): Colour {
+  // One of Office's ready-made looks: greys, or a single accent from dark to light.
+  const [group, one] = [s.look > 0 && s.look < 49 ? Math.floor((s.look - 1) / 8) : 0, s.look > 0 && s.look < 49 ? (s.look - 1) % 8 : 1]
+  if (one !== 1 && group < 6) {
+    if (!one) return paler(s.theme.colours.dk1 ?? BLACK, [0.885, 0.55, 0.78, 0.925, 0.7, 0.3][i % 6])
+    const c = s.theme.colours[`accent${one - 1}`] ?? BLACK
+    const by = ((i + 1) / (of + 1)) * 1.4 - 0.7
+    return Math.abs(by) < 0.001 ? c : by < 0 ? darker(c, 1 + by) : paler(c, 1 - by)
+  }
   const c = s.theme.colours[`accent${(i % 6) + 1}`] ?? BLACK
   const round = Math.floor(i / 6) % 4
   return round ? tinted(c, [0, -0.4, 0.4, -0.2][round]) : c
 }
 
-async function readGroup(n: Node, kind: Group['kind'], s: Scene, before: Group[]): Promise<Group> {
+async function readGroup(n: Node, kind: Group['kind'], s: Scene & Looks, before: Group[]): Promise<Group> {
   const vary = flag(val(n, 'varyColors'), kid(n, 'varyColors') !== undefined || kind === 'pie' || kind === 'ring')
   const already = before.reduce((a, g) => a + g.series.length, 0)
   const series: Series[] = []
@@ -120,6 +134,8 @@ async function readGroup(n: Node, kind: Group['kind'], s: Scene, before: Group[]
     const filled = kind !== 'line' && kind !== 'scatter' && kind !== 'stock' && !(kind === 'radar' && val(n, 'radarStyle') !== 'filled')
     const fill = await readFill(pr?.kids.find((k) => /Fill$/.test(k.name)), s)
     const line = await readLine(kid(pr, 'ln'), s, undefined, filled ? null : { colour, width: 2.25 })
+    // Lines "in 3-D" are ribbons, coloured like bars.
+    const ribbon = n.name === 'line3DChart' && !line && fill ? (Array.isArray(fill) ? fill : 'gradient' in fill ? fill.gradient.stops[fill.gradient.stops.length >> 1].colour : colour) : undefined
     const points: Series['points'] = new Map()
     for (const p of kids(x, 'dPt')) {
       const q = kid(p, 'spPr')
@@ -128,8 +144,8 @@ async function readGroup(n: Node, kind: Group['kind'], s: Scene, before: Group[]
     series.push({
       n: x, index, cats: cat.texts, xs: cat.numbers, values: values.numbers, sizes: list(kid(x, 'bubbleSize'), s).numbers, format: values.format, points,
       name: kid(tx, 'v')?.text ?? list(tx, s).texts.join(' ') ?? '',
-      fill: fill === undefined ? (filled ? colour : null) : fill,
-      line: line ?? null,
+      fill: fill === undefined ? (filled ? colour : null) : filled ? fill : null,
+      line: ribbon ? { colour: ribbon, width: 2.25 } : (line ?? null),
     })
     const catFormat = cat.format
     // Dates and amounts along the bottom are written in their own format.
@@ -162,7 +178,7 @@ class Chart {
   private base: Style
   private axes: Axis[] = []
   constructor(
-    private s: Scene,
+    private s: Scene & Looks,
     private space: Node,
     private chart: Node,
     private area: Node,
@@ -334,7 +350,7 @@ class Chart {
   private pointFill(g: Group, x: Series, i: number): Fill | null {
     const p = x.points.get(i)
     if (p?.fill !== undefined) return p.fill
-    return g.vary && (g.kind === 'pie' || g.kind === 'ring' || (g.series.length === 1 && g.kind === 'bar' && !kid(x.n, 'spPr'))) ? accent(i, this.s) : x.fill
+    return g.vary && (g.kind === 'pie' || g.kind === 'ring' || (g.series.length === 1 && g.kind === 'bar' && !kid(x.n, 'spPr'))) ? accent(i, this.s, x.values.length) : x.fill
   }
 
   // ---- Axes ----

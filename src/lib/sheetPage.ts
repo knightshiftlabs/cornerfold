@@ -7,6 +7,8 @@ import { BLACK, WHITE, hex, mixed, type Colour } from './officeColour'
 import type { Package } from './package'
 import { Pen, Pictures, boxPath, ellipsePath, type Box, type Seg } from './paint'
 import { general, writeNumber, writeText, type Region, type Written } from './numberFormat'
+import { kid } from './xml'
+import { oldPictures, type OldPicture } from './vml'
 import { drawingsOf, type Placed } from './sheetDrawings'
 import { looksOf, type Extra, type Looks } from './sheetLook'
 import { MAX_COL, colName, readBook, type Book, type Cell, type Edge, type Edges, type FontLook, type Look, type Range, type Row, type Sheet } from './sheetRead'
@@ -49,7 +51,7 @@ export async function layOutBook(file: Package, region: Region, name: string, to
       const page = doc.addPage(plan.paper)
       const pen = new Pen(doc, page, type)
       await plan.draw(pen, p, pictures)
-      await plan.edges(pen, { first: i === 0, number: number++, total, name, today })
+      await plan.edges(pen, pictures, { first: i === 0, number: number++, total, name, today })
       pen.finish()
       done++
     }
@@ -254,7 +256,7 @@ class Plan {
           let end = i
           for (let again = true; again; ) {
             again = false
-            for (const [a, b] of whole) if (a < end && b >= end && at[a] - at[start] > (room - spent) * 0.4 && at[b + 1] - at[a] <= room - spent) (end = a), (again = true)
+            for (const [a, b] of whole) if (a < end && b >= end && at[a] - at[start] > (room - spent) / 2 && at[b + 1] - at[a] <= room - spent) (end = a), (again = true)
           }
           out.push([start, end - 1])
           i = start = end
@@ -632,7 +634,8 @@ class Plan {
   }
 
   /** The header and footer, whose text says what stands left, in the middle and right, and in which letters. */
-  async edges(pen: Pen, o: { first: boolean; number: number; total: number; name: string; today: Date }) {
+  private logos: OldPicture[] | undefined
+  async edges(pen: Pen, pictures: Pictures, o: { first: boolean; number: number; total: number; name: string; today: Date }) {
     const { setup } = this.sheet
     const even = o.number % 2 === 0
     const header = o.first && setup.firstHeader !== undefined ? setup.firstHeader : even && setup.evenHeader !== undefined ? setup.evenHeader : setup.header
@@ -641,6 +644,17 @@ class Plan {
     const serial = Math.floor((Date.UTC(o.today.getFullYear(), o.today.getMonth(), o.today.getDate()) - Date.UTC(1899, 11, 30)) / 86_400_000) + (o.today.getHours() * 60 + o.today.getMinutes()) / 1440
     const say = (code: string) => (code === 'P' ? String(o.number) : code === 'N' ? String(o.total) : code === 'D' ? writeNumber(serial, this.book.region.short, this.book.region).text : code === 'T' ? writeNumber(serial, 'h:mm AM/PM', this.book.region).text : code === 'F' ? o.name : code === 'A' ? this.sheet.name : '')
     for (const [text, top] of [[header, true], [footer, false]] as const) {
+      // Pictures up there (a letterhead, a logo) are kept apart, named for where they stand: "LH", "CF"...
+      for (const m of /&G/i.test(text) ? text.matchAll(/&G/gi) : []) {
+        const side = (/.*&([LCR])/is.exec(text.slice(0, m.index).replace(/&&/g, ''))?.[1] ?? 'C').toUpperCase()
+        const id = side + (top ? 'H' : 'F') + ((top ? header === setup.firstHeader : footer === setup.firstFooter) && o.first ? 'FIRST' : (top ? setup.evenHeader : setup.evenFooter) !== undefined && even ? 'EVEN' : '')
+        const p = (this.logos ??= oldPictures(this.book.file, this.book.file.linked(this.sheet.part, kid(this.sheet.xml, 'legacyDrawingHF')?.attrs['r:id']))).find((x) => x.id.toUpperCase() === id)
+        const image = p && (await pictures.get(p.part, this.book.file.bytes(p.part)))
+        if (!p || !image) continue
+        const [w, h] = [p.width || image.width * 0.75, p.height || image.height * 0.75]
+        const x = side === 'L' ? setup.margins.left : side === 'R' ? this.paper[0] - setup.margins.right - w : setup.margins.left + (this.width - w) / 2
+        pen.picture({ image }, { x, y: top ? setup.margins.header : this.paper[1] - setup.margins.footer - h, w, h })
+      }
       for (const [where, spans] of Object.entries(headerParts(text, { ...plain, size: 10 }, say))) {
         if (!spans.length) continue
         const lines = breakLines(this.type, spans, this.width, true)

@@ -2,6 +2,7 @@
 import { drawChart } from './chart'
 import { EMU, drawTree, type Scene } from './drawing'
 import type { Box, Pen, Pictures } from './paint'
+import { oldPictures } from './vml'
 import { rangeRef, type Book, type Sheet } from './sheetRead'
 import { kid, kids, num, type Node } from './xml'
 
@@ -24,9 +25,9 @@ const PLAIN = node('lstStyle', {}, ...Array.from({ length: 9 }, (_, i) => node(`
 
 export function drawingsOf(sheet: Sheet, book: Book): Placed[] {
   const part = book.file.linked(sheet.part, kid(sheet.xml, 'drawing')?.attrs['r:id'])
+  const out = oldOnes(sheet, book)
   const xml = book.file.xml(part)
-  if (!part || !xml) return []
-  const out: Placed[] = []
+  if (!part || !xml) return out
   for (const a of xml.kids.slice(0, 10_000)) {
     if (!/Anchor$/.test(a.name)) continue
     const what = a.kids.find((k) => /^(sp|pic|graphicFrame|grpSp|cxnSp)$/.test(k.name))
@@ -57,6 +58,21 @@ export function drawingsOf(sheet: Sheet, book: Book): Placed[] {
   return out
 }
 
+/** What other programs made, whose pictures are still pinned the old way: in dots on a screen, 96 to the inch. */
+function oldOnes(sheet: Sheet, book: Book): Placed[] {
+  return oldPictures(book.file, book.file.linked(sheet.part, kid(sheet.xml, 'legacyDrawing')?.attrs['r:id'])).flatMap((p): Placed[] => {
+    if (!p.anchor) return []
+    const [c1, x1, r1, y1, c2, x2, r2, y2] = p.anchor
+    return [{
+      from: [r1 + 1, c1 + 1], fromBy: [x1 * 0.75, y1 * 0.75], to: [r2 + 1, c2 + 1], toBy: [x2 * 0.75, y2 * 0.75],
+      async draw(pen, box, pictures) {
+        const image = await pictures.get(p.part, book.file.bytes(p.part))
+        if (image) pen.picture({ image }, box)
+      },
+    }]
+  })
+}
+
 /** The same shape where its cells put it, which is what counts; its own note of its place may be out of date. */
 function moved(n: Node, b: Box): Node {
   const e = (v: number) => String(Math.round(v * EMU))
@@ -75,7 +91,8 @@ function moved(n: Node, b: Box): Node {
 export function cellsOf(book: Book, ref: string): (string | number | null)[] {
   const out: (string | number | null)[] = []
   for (const m of ref.matchAll(/(?:'((?:[^']|'')+)'|([^'!(),]+))!([$A-Z\d:]+)/gi)) {
-    const sheet = book.sheets.find((s) => s.name === (m[1]?.replace(/''/g, "'") ?? m[2]))
+    const name = m[1]?.replace(/''/g, "'") ?? m[2]
+    const sheet = book.sheets.find((s) => s.name === name) ?? book.unseen.get(name)?.()
     if (!sheet) continue
     const r = rangeRef(m[3])
     for (let y = r.r1; y <= Math.min(r.r2, sheet.last[0]) && out.length < 20_000; y++) {

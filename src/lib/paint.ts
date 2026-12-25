@@ -1,9 +1,10 @@
 // Drawing on a PDF page the way Office files describe it: from the top left, down and to the right, in points. What is
 // drawn is written straight into the page's own instructions, packed when the page is done, so a sheet of a hundred
 // thousand cells doesn't pile up in memory.
-import { PDFArray, PDFDict, PDFName, PDFString, type PDFDocument, type PDFImage, type PDFPage, type PDFRef } from '@cantoo/pdf-lib'
+import { PDFArray, PDFDict, PDFName, PDFString, type PDFDocument, type PDFPage, type PDFRef } from '@cantoo/pdf-lib'
 import type { Colour } from './officeColour'
 import { admit } from './imageLimits'
+import { drawMetafile, isMetafile } from './metafile'
 import { wordOperators } from './ocrLayer'
 import { devicePicture, searchFont, wordSpots } from './scriptText'
 import type { Line, Set as TextSet, Span, Style, Type } from './textSet'
@@ -21,8 +22,14 @@ export interface Gradient {
   angle?: number
   from?: [number, number]
 }
+/** A picture put in the file: dots, or a drawing that behaves like them. */
+export interface Pictured {
+  ref: PDFRef
+  width: number
+  height: number
+}
 export interface Picture {
-  image: PDFImage
+  image: Pictured
   /** What is cut off each side, as shares of the picture. */
   crop?: { l: number; t: number; r: number; b: number }
   alpha?: number
@@ -71,8 +78,38 @@ export function arc(cx: number, cy: number, rx: number, ry: number, start: numbe
   return out
 }
 
+/** What a pen draws on: a page, or a drawing used on pages. */
+interface Surface {
+  height: number
+  resources: () => PDFDict
+  put: (instructions: string, links: PDFRef[]) => void
+}
+const onPage = (doc: PDFDocument, page: PDFPage): Surface => ({
+  height: page.getHeight(),
+  resources: () => page.node.normalizedEntries().Resources,
+  put(instructions, links) {
+    const ctx = doc.context
+    page.node.set(N('Contents'), ctx.register(ctx.flateStream(instructions)))
+    if (!links.length) return
+    const annots = PDFArray.withContext(ctx)
+    links.forEach((l) => annots.push(l))
+    page.node.set(N('Annots'), annots)
+  },
+})
+/** Makes a drawing that can be placed like a picture. `work` says whether anything came of it. */
+export async function drawnApart(doc: PDFDocument, type: Type, width: number, height: number, work: (pen: Pen) => Promise<boolean>): Promise<Pictured | null> {
+  const ctx = doc.context
+  const resources = ctx.obj({}) as PDFDict
+  let ref: PDFRef | undefined
+  const pen = new Pen(doc, { height, resources: () => resources, put: (instructions) => void (ref = ctx.register(ctx.flateStream(instructions, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, width, height], Matrix: [1 / width, 0, 0, 1 / height, 0, 0], Resources: resources }))) }, type)
+  if (!(await work(pen))) return null
+  pen.finish()
+  return ref ? { ref, width, height } : null
+}
+
 export class Pen {
   private out: string[] = []
+  private on: Surface
   private fonts = new Map<PDFRef, string>()
   private images = new Map<PDFRef, string>()
   private looks = new Map<string, string>()
@@ -82,14 +119,15 @@ export class Pen {
   private last = { fill: '', stroke: '' }
   constructor(
     readonly doc: PDFDocument,
-    readonly page: PDFPage,
+    on: PDFPage | Surface,
     readonly type: Type,
   ) {
-    this.out.push(`1 0 0 -1 0 ${n(page.getHeight())} cm`)
+    this.on = 'resources' in on ? on : onPage(doc, on)
+    this.out.push(`1 0 0 -1 0 ${n(this.on.height)} cm`)
   }
 
   private resource(kind: 'Font' | 'XObject' | 'ExtGState' | 'Shading', name: string, value: PDFRef | PDFDict) {
-    const { Resources } = this.page.node.normalizedEntries()
+    const Resources = this.on.resources()
     let of = Resources.lookupMaybe(N(kind), PDFDict)
     if (!of) Resources.set(N(kind), (of = this.doc.context.obj({}) as PDFDict))
     of.set(N(name), value)
@@ -103,18 +141,23 @@ export class Pen {
 
   /** Does `work` with everything it changes put back afterwards. */
   within(work: () => void) {
-    this.out.push('q')
-    const kept = { ...this.last }
+    this.save()
     work()
-    this.out.push('Q')
-    this.last = kept
+    this.restore()
   }
   async withinAsync(work: () => Promise<void>) {
-    this.out.push('q')
-    const kept = { ...this.last }
+    this.save()
     await work()
+    this.restore()
+  }
+  private kept: { fill: string; stroke: string }[] = []
+  save() {
+    this.out.push('q')
+    this.kept.push({ ...this.last })
+  }
+  restore() {
     this.out.push('Q')
-    this.last = kept
+    this.last = this.kept.pop()!
   }
   matrix(a: number, b: number, c: number, d: number, e: number, f: number) {
     this.out.push(`${[a, b, c, d].map((v) => +v.toFixed(6)).join(' ')} ${n(e)} ${n(f)} cm`)
@@ -143,6 +186,14 @@ export class Pen {
     const key = `${n(fill)}/${n(stroke)}`
     const name = this.once(this.looks, key, () => this.resource('ExtGState', `G${this.looks.size + 1}`, this.doc.context.obj({ Type: 'ExtGState', ca: fill, CA: stroke }) as PDFDict))
     this.out.push(`${name} gs`)
+  }
+  /** Mixes what `work` draws with what is there: `Multiply` keeps what is darker, `Screen` what is lighter. */
+  mix(how: 'Multiply' | 'Screen', work: () => void) {
+    this.within(() => {
+      const name = this.once(this.looks, how, () => this.resource('ExtGState', `G${this.looks.size + 1}`, this.doc.context.obj({ Type: 'ExtGState', BM: how }) as PDFDict))
+      this.out.push(`${name} gs`)
+      work()
+    })
   }
   private see(alpha: number, work: () => void) {
     if (alpha >= 0.999) return work()
@@ -298,21 +349,15 @@ export class Pen {
     if (!this.linkOffset || !/^(https?|mailto|tel):/i.test(url) || url.length > 2000) return
     const [dx, dy, k] = this.linkOffset
     const [x, y, w, h] = [b.x * k + dx, b.y * k + dy, b.w * k, b.h * k]
-    const top = this.page.getHeight()
+    const top = this.on.height
     const ctx = this.doc.context
     this.links.push(ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [x, top - y - h, x + w, top - y], Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: PDFString.of(encodeURI(decodeSafely(url))) } })))
   }
 
   /** Puts what was drawn on the page. */
   finish() {
-    const ctx = this.doc.context
-    this.page.node.set(N('Contents'), ctx.register(ctx.flateStream(this.out.join('\n'))))
+    this.on.put(this.out.join('\n'), this.links)
     this.out = []
-    if (this.links.length) {
-      const annots = PDFArray.withContext(ctx)
-      this.links.forEach((l) => annots.push(l))
-      this.page.node.set(N('Annots'), annots)
-    }
   }
 }
 const decodeSafely = (url: string) => {
@@ -323,33 +368,67 @@ const decodeSafely = (url: string) => {
   }
 }
 
+export interface Changes {
+  two?: [Colour, Colour]
+  grey?: boolean
+  level?: number
+  light?: [number, number]
+  swap?: [Colour, Colour]
+}
+/** Makes the changes a file asks for to a picture's dots, four numbers each. */
+export function change(d: Uint8ClampedArray, c: Changes) {
+  const [from, to] = (c.swap ?? []).map((x) => x.map((v) => Math.round(v * 255)))
+  const slope = c.light ? (c.light[1] >= 1 ? 1e6 : c.light[1] > 0 ? 1 / (1 - c.light[1]) : 1 + c.light[1]) : 1
+  for (let i = 0; i < d.length; i += 4) {
+    if (from && Math.abs(d[i] - from[0]) + Math.abs(d[i + 1] - from[1]) + Math.abs(d[i + 2] - from[2]) < 4) {
+      ;[d[i], d[i + 1], d[i + 2]] = to
+      d[i + 3] = Math.min(d[i + 3], to[3])
+    }
+    if (c.light) for (let k = 0; k < 3; k++) d[i + k] = ((d[i + k] / 255 - 0.5) * slope + 0.5 + c.light[0]) * 255
+    if (!c.grey && !c.two && c.level === undefined) continue
+    const grey = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255
+    for (let k = 0; k < 3; k++) d[i + k] = 255 * (c.two ? c.two[0][k] + (c.two[1][k] - c.two[0][k]) * grey : c.level !== undefined ? Number(grey >= c.level) : grey)
+  }
+}
+
 /** The pictures of one document, each put in once, however often it is shown. */
 export class Pictures {
-  private made = new Map<string, Promise<PDFImage | null>>()
+  private made = new Map<string, Promise<Pictured | null>>()
   constructor(
     readonly doc: PDFDocument,
     readonly type: Type,
   ) {}
-  get(key: string, bytes: Uint8Array | undefined): Promise<PDFImage | null> {
+  get(name: string, bytes: Uint8Array | undefined, changes?: Changes): Promise<Pictured | null> {
+    const key = changes ? name + JSON.stringify(changes) : name
     let p = this.made.get(key)
     if (!p) {
-      p = this.embed(bytes).catch(() => null)
+      p = this.embed(bytes, changes).catch(() => null)
       this.made.set(key, p)
       void p.then((i) => i || this.type.notes.pictures++)
     }
     return p
   }
-  private async embed(b: Uint8Array | undefined): Promise<PDFImage | null> {
+  private async embed(b: Uint8Array | undefined, changes?: Changes): Promise<Pictured | null> {
     if (!b?.length) return null
+    if ((b[0] === 0x1f && b[1] === 0x8b) || isMetafile(b)) return drawMetafile(b, this.doc, this.type, (inside) => (isMetafile(inside) ? Promise.resolve(null) : this.embed(inside).catch(() => null)))
     admit(b)
-    if (b[0] === 0x89 && b[1] === 0x50) return this.doc.embedPng(b)
-    if (b[0] === 0xff && b[1] === 0xd8) return this.doc.embedJpg(b)
-    // Other kinds, if the browser knows them. Drawings made for Windows (EMF, WMF) it never does.
+    if (!changes && b[0] === 0x89 && b[1] === 0x50) return this.doc.embedPng(b)
+    if (!changes && b[0] === 0xff && b[1] === 0xd8) return this.doc.embedJpg(b)
+    // Other kinds, if the browser knows them.
     const bmp = await createImageBitmap(new Blob([b as BlobPart]))
     const canvas = new OffscreenCanvas(bmp.width, bmp.height)
     try {
-      canvas.getContext('2d')!.drawImage(bmp, 0, 0)
-      return await this.doc.embedPng(new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer()))
+      const g = canvas.getContext('2d')!
+      g.drawImage(bmp, 0, 0)
+      if (changes) {
+        const dots = g.getImageData(0, 0, bmp.width, bmp.height)
+        change(dots.data, changes)
+        g.putImageData(dots, 0, 0)
+      }
+      // A photo stays a photo, unless part of it was made clear.
+      const photo = b[0] === 0xff && !changes?.swap
+      const out = new Uint8Array(await (await canvas.convertToBlob(photo ? { type: 'image/jpeg', quality: 0.9 } : { type: 'image/png' })).arrayBuffer())
+      return await (photo ? this.doc.embedJpg(out) : this.doc.embedPng(out))
     } finally {
       bmp.close()
       canvas.width = canvas.height = 0
