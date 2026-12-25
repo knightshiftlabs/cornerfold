@@ -41,6 +41,7 @@ hold on to another, 20 PDFs and 23 Word files built to hang or crash the page, t
 | A word of millions of letters, a picture that claims 60,000 × 60,000 pixels, or 200,000 page breaks in a Word file | Reading went on until it was cancelled | Lines are broken in a few steps whatever the length; the limits on pictures and pages count here too |
 | Form fields named like something built into JavaScript | Program code was written into the field | Only answers that were given are looked up |
 | A half-destroyed part kept in a repaired file | The file could be shown but not exported | The repair reads its own result back |
+| Two browser tests for a PDF reader that stops answering didn't stop it | They passed without testing anything, and failed when the work was quick. The recovery itself turned out to work | The tests now show that the reader is stuck before they go on |
 
 What was tried and did nothing: script in names and settings, web addresses and local files named in Word files, styles and
 footnotes that refer to themselves, tables 20,000 deep, pages of impossible sizes, and settings of any kind of nonsense.
@@ -92,6 +93,8 @@ others that Cornerfold doesn't use are switched off for the site.
 
 - A picture placed on a kept page through a pattern, a mask or a stamp's own look, when a redacted page shows more of the
   same picture. Clipping to a shape that isn't a box counts as the box around it.
+- A page that stays and whose own content is damaged in the middle, or packed in a rare way the PDF library can't undo.
+  What it uses can't be told, so it keeps every drawing on a list it shares with a page that was left out.
 - An independent audit, and formal penetration testing.
 - The browser itself, extensions, and the device. An extension allowed to read pages can read an open file.
 - Cloudflare and GitHub. Someone with control of either account could change the site; the daily check would notice, but
