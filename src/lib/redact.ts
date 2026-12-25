@@ -12,7 +12,7 @@
 // pages as images), so there is no way to export a redacted page without it. The export engine also refuses a
 // redaction that reaches it (markDraw.ts), which is the last line of defence.
 import { throwIfCancelled } from './cancel'
-import { forgetSources, runJob } from './engine'
+import { forgetSources, otherViewsOf, runJob } from './engine'
 import { hasRedactions, redactionsOf, type Mark } from './marks'
 import { placeImage } from './paper'
 import { clearWords, openPdf, pdfPageSize, releaseSource, renderRedacted } from './pdf'
@@ -88,11 +88,21 @@ async function withAdditions<T>(page: Page, added: Mark[], use: (whole: Source) 
  * and the sources to use for them. Pages without redactions come back untouched.
  */
 export async function withRedactions(pages: Page[]): Promise<{ pages: Page[]; sources: Record<string, Source> }> {
+  if (!needsRedacting(pages)) return { pages, sources: { ...useStore.getState().sources } }
+  // A page that is another view of something on a redacted one still holds what was covered there, out of sight.
+  const views = new Set<Page>()
+  for (const id of new Set(pages.filter((p) => hasRedactions(p.marks)).map((p) => p.sourceId))) {
+    if (useStore.getState().sources[id].kind !== 'pdf') continue
+    const of = pages.filter((p) => p.sourceId === id)
+    const rest = of.filter((p) => !hasRedactions(p.marks))
+    if (!rest.length) continue
+    const found = await otherViewsOf(rest, [...new Set(of.filter((p) => hasRedactions(p.marks)).map((p) => p.index))])
+    for (const p of rest) if (found.includes(p.index)) views.add(p)
+  }
   const sources = { ...useStore.getState().sources }
-  if (!needsRedacting(pages)) return { pages, sources }
   const out: Page[] = []
   for (const p of pages) {
-    if (!hasRedactions(p.marks)) {
+    if (!hasRedactions(p.marks) && !views.has(p)) {
       out.push(p)
       continue
     }

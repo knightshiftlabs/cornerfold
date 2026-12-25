@@ -34,6 +34,11 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `markup.test.ts` | Highlights, outlines and freehand lines, and headers and footers: the geometry and what reaches the PDF |
 | `openWith.test.ts` | Files opened from the computer's own file menus |
 | `bombs.test.ts` | Deliberately malicious files: images that claim to be enormous, data that unpacks far beyond what it declares, fake page counts, absurd nesting, loops in form fields |
+| `endless.test.ts`, `wordHostile.test.ts`, `pageLimit.test.ts` | PDFs and Word files built to have no end, or that claim more pages than can be open |
+| `leftOut.test.ts` | Pages left out of an export: 28 ways another page can hold on to one, through five kinds of export, and what the pages that stay must keep |
+| `leftOutParts.test.ts` | What the parts of a page that stays may bring along: stamps, drawn letters, masks, patterns, private data, content cut short |
+| `otherViews.test.ts` | Pages that show part of a picture or drawing a redacted page shows: by their edges, placing, clipping, or within other drawings; 800 random placements compared with a count of points |
+| `fieldNames.test.ts` | Form fields named like something built into JavaScript |
 | `jpeg.test.ts` | Removing a photo's hidden details (camera, date, GPS, previews, comments, trailing data) without touching the picture: baseline, progressive and CMYK files |
 | `photoPrivacy.test.ts` | The same promise end to end: a photo or PNG added through the real import code and exported by the real engine carries none of it |
 | `report.test.ts` | The "Report a problem" email draft: only the version and the browser, safely encoded |

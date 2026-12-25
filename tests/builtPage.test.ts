@@ -88,9 +88,14 @@ describe('the How it’s built page', () => {
     const spec = read('tests/e2e/redact-everywhere.spec.ts')
     for (const way of ['Export', 'Split into separate PDFs', 'Split by ranges', 'Compress', 'Protect with password', 'Page numbers', 'Header and footer', 'Watermark', 'Trim or resize', '/^Save as images/', '/^Save as text/']) expect(spec).toContain(way)
     expect(read('tests/e2e/redacted.ts')).toContain('enumerateIndirectObjects') // every object, used or not
+    const left = read('tests/leftOut.test.ts')
+    const ways = left.slice(left.indexOf('const WAYS'), left.indexOf('\n}\n', left.indexOf('const WAYS')))
+    expect(ways.match(/^  '.*?': \(x\) =>/gm)).toHaveLength(28)
+    expect(text).toContain('28 ways of doing so are tried through five kinds of export')
+    expect(left.slice(left.indexOf('const EXPORTS'), left.indexOf('] as const', left.indexOf('const EXPORTS'))).match(/^  \['/gm)).toHaveLength(5)
     const stryker = JSON.parse(read('stryker.config.json'))
     expect(stryker.thresholds.break).toBe(85)
-    expect(stryker.mutate).toContain('src/lib/redact.ts')
+    for (const f of ['redact', 'leftOut', 'otherViews']) expect(stryker.mutate).toContain(`src/lib/${f}.ts`)
     // Parts of files are named by line, and lines move. Each must still start where the function it is for does.
     const starts = (stryker.mutate as string[]).filter((m) => m.includes(':')).map((m) => {
       const [, file, line] = /^(.+):(\d+)-\d+$/.exec(m)!
