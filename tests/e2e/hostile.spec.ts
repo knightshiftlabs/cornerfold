@@ -64,6 +64,25 @@ test('a Word file that unpacks to far more than it should is refused, with the r
   await app.thumbnails(4)
 })
 
+test('a PDF of 2 KB that says it has 33 million pages is refused, and one that says it has fewer than none is repaired; the page carries on', async ({ page, app }) => {
+  const pdf = (objects: string[]) => {
+    let out = '%PDF-1.7\n'
+    const at = objects.map((o, i) => ((out += `${i + 1} 0 obj\n${o}\nendobj\n`), out.lastIndexOf(`${i + 1} 0 obj`)))
+    return Buffer.from(`${out}xref\n0 ${at.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<</Size ${at.length + 1}/Root 1 0 R>>\nstartxref\n${out.length}\n%%EOF`)
+  }
+  // Each list of pages names the next one twice, 25 deep: 2 to the 25th.
+  const endless = pdf(['<</Type/Catalog/Pages 2 0 R>>', ...Array.from({ length: 25 }, (_, i) => `<</Type/Pages/Count ${2 ** (25 - i)}/Kids[${i + 3} 0 R ${i + 3} 0 R]>>`), '<</Type/Page/MediaBox[0 0 300 300]>>'])
+  await app.open()
+  await addFiles(page, [{ name: 'endless.pdf', mimeType: 'application/pdf', buffer: endless }])
+  await expect(page.getByText(/endless\.pdf says it has 33,554,432 pages, more than Cornerfold can open/)).toBeVisible({ timeout: 20_000 })
+  const words = '<</Length 18>>stream\n0 0 100 100 re f  \nendstream'
+  await addFiles(page, [{ name: 'minus.pdf', mimeType: 'application/pdf', buffer: pdf(['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Count -5/Kids[3 0 R]>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]/Contents 4 0 R>>', words]) }])
+  await expect(page.getByText(/minus\.pdf was damaged\. Cornerfold repaired a copy/)).toBeVisible({ timeout: 20_000 })
+  await app.thumbnails(1)
+  await app.add('report.pdf')
+  await app.thumbnails(5)
+})
+
 test('a name that tries to climb out of a folder gives plain names inside the zip', async ({ page, app }) => {
   const doc = await PDFDocument.create()
   doc.addPage([300, 300])
