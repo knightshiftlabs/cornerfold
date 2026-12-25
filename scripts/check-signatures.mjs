@@ -68,8 +68,8 @@ async function main() {
           continue
         }
         try {
-          const path = p.name.replace('/', '%2f')
-          const { dist } = await ask(`${path}/${p.version}`)
+          const path = encodeURIComponent(p.name)
+          const { dist } = await ask(`${path}/${encodeURIComponent(p.version)}`)
           const old = dist.signatures?.some((s) => NPM_KEYS.find((k) => k.keyid === s.keyid)?.expires)
           const problem = problemWith(p, dist.signatures, old ? (await ask(path)).time?.[p.version] : undefined)
           if (problem) problems.push(`${id} ${problem}`)
