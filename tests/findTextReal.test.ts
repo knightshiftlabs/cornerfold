@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { resolve } from 'node:path'
 import { PDFDocument, StandardFonts } from '@cantoo/pdf-lib'
 import { createCanvas } from '@napi-rs/canvas'
-import { findInPieces, snapToInk, type Piece, type Raster } from '../src/lib/findText'
+import { cutNumber, findInPieces, snapToInk, type Piece, type Raster } from '../src/lib/findText'
 
 const W = 700
 const H = 800
@@ -20,11 +20,11 @@ const fonts = [
 const FONT_DATA = resolve('node_modules/pdfjs-dist/standard_fonts') + '/'
 
 /** Where the letters of `term` really are: drawn on their own at their exact place, then found as ink on a picture. */
-async function inkSpan(fontName: StandardFonts, y: number, before: string, term: string): Promise<[number, number]> {
+async function inkSpan(fontName: StandardFonts, before: string, term: string): Promise<[number, number]> {
   const doc = await PDFDocument.create()
-  const page = doc.addPage([W, H])
+  const page = doc.addPage([W, 2 * SIZE]) // only as tall as the line: every pixel of it is looked at
   const font = await doc.embedFont(fontName)
-  page.drawText(term, { x: 50 + font.widthOfTextAtSize(before, SIZE), y, size: SIZE, font })
+  page.drawText(term, { x: 50 + font.widthOfTextAtSize(before, SIZE), y: SIZE * 0.6, size: SIZE, font })
   const bytes = await doc.save()
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const pdf = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, verbosity: 0, standardFontDataUrl: FONT_DATA }).promise
@@ -45,13 +45,15 @@ async function inkSpan(fontName: StandardFonts, y: number, before: string, term:
   return [lo / scale, hi / scale]
 }
 
-async function pieces() {
+let made: ReturnType<typeof makePieces> | undefined
+const pieces = () => (made ??= makePieces())
+async function makePieces(line = LINE) {
   const doc = await PDFDocument.create()
   const page = doc.addPage([W, H])
   const metrics = new Map<string, (s: string) => number>()
   for (const f of fonts) {
     const font = await doc.embedFont(f.name)
-    page.drawText(LINE, { x: 50, y: f.y, size: SIZE, font })
+    page.drawText(line, { x: 50, y: f.y, size: SIZE, font })
     metrics.set(f.name, (s) => font.widthOfTextAtSize(s, SIZE))
   }
   const bytes = await doc.save()
@@ -94,7 +96,7 @@ describe('boxes round words on a real page', () => {
       expect(hits).toHaveLength(4) // once on each of the four lines
       for (const f of fonts) {
         const at = LINE.indexOf(term)
-        const [left, right] = await inkSpan(f.name, f.y, LINE.slice(0, at), term) // where the letters really are, in points
+        const [left, right] = await inkSpan(f.name, LINE.slice(0, at), term) // where the letters really are, in points
         const top = H - (f.y + SIZE * 0.75) // the letters' tops, in points from the top of the page
         const bottom = H - (f.y - SIZE * 0.2)
         const hit = hits.find((h) => Math.abs(h.boxes[0].y * H + (h.boxes[0].h * H) / 2 - (H - f.y - SIZE * 0.375)) < SIZE)!
@@ -112,4 +114,30 @@ describe('boxes round words on a real page', () => {
       }
     })
   }
+
+  for (const [number, stay] of [['12345678', 4], ['60161331926819', 4], ['8765 4321 1119', 4], ['4111 1111 1111 1111', 4]] as const) {
+    it(`leave the last four digits of "${number}" showing on every font, and nothing before them`, async () => {
+      const line = `Paid by account ${number} and closed.`
+      const { items, measure, toFraction, raster } = await makePieces(line)
+      const lines = findInPieces(items, number, {}, measure, toFraction)
+      expect(lines).toHaveLength(4)
+      const at = line.indexOf(number)
+      const hide = number.slice(0, -stay).trimEnd()
+      for (const [i, f] of fonts.entries()) {
+        const hidden = await inkSpan(f.name, line.slice(0, at), hide)
+        const kept = await inkSpan(f.name, line.slice(0, at + number.length - stay), number.slice(-stay))
+        const whole = lines[i].boxes.map((b, k, all) => snapToInk(b, raster, { left: k ? 'letter' : 'word', right: k < all.length - 1 ? 'letter' : 'word' }))
+        const box = cutNumber(whole, lines[i].wide, number, stay, (t) => measure(t, { family: 'sans-serif' } as Piece), raster)!
+        const end = (box.x + box.w) * W
+        // A hair's breadth of a digit's edge says nothing about which digit it is.
+        expect(end, `${f.name}: all that is hidden is covered`).toBeGreaterThanOrEqual(hidden[1] - SIZE * 0.06)
+        expect(end, `${f.name}: the last four are not`).toBeLessThanOrEqual(kept[0] + SIZE * 0.06)
+      }
+    })
+  }
+  it('a number that runs over two lines is not cut, so it is covered whole', async () => {
+    const { raster } = await pieces()
+    expect(cutNumber([{ x: 0.8, y: 0.1, w: 0.1, h: 0.02 }, { x: 0.1, y: 0.13, w: 0.1, h: 0.02 }], 0.2, '1234 5678', 4, (t) => t.length, raster)).toBeNull()
+    expect(cutNumber([], 0.2, '1234 5678', 4, (t) => t.length, raster)).toBeNull()
+  })
 })

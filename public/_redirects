@@ -9,6 +9,7 @@
 /crop /tool/crop 200
 /sign /tool/sign 200
 /redact /tool/redact 200
+/mask-aadhaar /tool/mask-aadhaar 200
 /page-numbers /tool/page-numbers 200
 /watermark /tool/watermark 200
 /metadata /tool/metadata 200

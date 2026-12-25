@@ -103,16 +103,19 @@ describe('shareable tool links', () => {
     }
   })
 
-  it('the redact link opens Sign and leaves a one-time note to start in Find and redact', () => {
+  it('the redact and mask links open Sign, and leave a one-time note of which finder to start in', () => {
     reset()
-    expect(takeRedactIntent()).toBe(false)
-    open('/redact')
-    expect(useStore.getState().tool).toBe('sign')
-    expect(takeRedactIntent()).toBe(true)
-    expect(takeRedactIntent()).toBe(false) // used up: opening Sign by hand later does not start in redact
+    expect(takeRedactIntent()).toBe(null)
+    for (const [path, finder] of [['/redact', 'words'], ['/mask-aadhaar', 'numbers']]) {
+      reset()
+      open(path)
+      expect(useStore.getState().tool).toBe('sign')
+      expect(takeRedactIntent()).toBe(finder)
+      expect(takeRedactIntent()).toBe(null) // used up: opening Sign by hand later doesn't start in a finder
+    }
     reset()
     open('/sign')
-    expect(takeRedactIntent()).toBe(false)
+    expect(takeRedactIntent()).toBe(null)
   })
 
   it('every route has a page title and a hint that names its tool', () => {

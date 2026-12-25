@@ -10,7 +10,7 @@ Live at https://cornerfold.org
 
 ## About this project
 
-Cornerfold is AI-coded. Most of the code, tests and documentation were written by Claude (Anthropic's AI model) working with KnightShift Labs, who set the requirements, review the changes, run the checks and make the releases. It has an automated test suite and checks on the live site (see below), but it has not had an independent security audit and it comes with no warranty (see the licence). Read the code and run the checks yourself before relying on it for anything important. Where this repository says a guarantee is "enforced", it means a named automated test or header does so, not that the code is proven correct.
+Cornerfold is AI-coded. Most of the code, tests and documentation were written by Claude (Anthropic's AI model) working with KnightShift Labs, who set the requirements, review the changes, run the checks and make the releases. It has an automated test suite and checks on the live site (see below), but it has not had an independent security audit (what its own reviews checked, and what they don't cover, is in `docs/SECURITY-REVIEW.md`) and it comes with no warranty (see the licence). Read the code and run the checks yourself before relying on it for anything important. Where this repository says a guarantee is "enforced", it means a named automated test or header does so, not that the code is proven correct.
 
 ## Run it
 
@@ -35,13 +35,15 @@ Every tool has a page of its own (cornerfold.org/merge, /ocr, /compare and so on
 
 Fill and sign (`src/components/tools/FillSign.tsx`) adds marks to pages (`src/lib/marks.ts`): text, highlights, outlines, freehand lines, signatures, ticks and crosses, placed as fractions of the page as it appears before any turn added in Cornerfold. Marks are stored on the page itself, so reordering, rotating, duplicating, undo and every export carry them without extra code. The worker draws them (`src/lib/markDraw.ts`) and fills form answers on a fresh copy of each file. It must redraw the fields' appearances after filling (`form.updateFieldAppearances()`): pdf-lib otherwise only does that when a document is saved, and a filled copy whose pages are copied elsewhere is never saved, so it would keep its old look. Signatures live only in the store, in memory.
 
+Find and redact and Hide personal numbers (`src/components/tools/FindRedact.tsx`) place redaction boxes. `src/lib/pageFind.ts` reads a page's text, form answers, notes and text added in Cornerfold; `src/lib/personal.ts` picks out Aadhaar, PAN, phone, card, account and other numbers by their shape, check digits and the words beside them; `src/lib/qrFind.ts` finds QR codes in the page's picture without reading them. A number that only might be personal is listed as unsure instead of being left out. Boxes are fitted to the page's own ink (`src/lib/findText.ts`), because the place of a word inside a line can only be estimated from its text.
+
 `src/lib/store.ts` holds the page list. Every edit goes through `commit()`, so everything is undoable (100 steps).
 
 `src/lib/ingest.ts` reads dropped, picked or pasted files. An upright JPEG is embedded without being re-encoded, after `src/lib/jpeg.ts` strips the hidden details a photo carries (camera, date, GPS location, previews, comments); PNGs go in as they are, and the PDF writer keeps only their pixels. Rotated phone photos are redrawn upright using their EXIF orientation, which drops those details too. Protected PDFs are opened with the password the person types: `src/lib/passwords.ts` asks for it, one file at a time, and `src/lib/unlock.ts` decrypts a copy inside the worker into a file with no password and no restrictions. The password is never stored. Adding a password goes the other way: `src/lib/protect.ts` locks the exported file with AES-256 using qpdf (the C++ library behind many PDF tools, compiled to WebAssembly and shipped as `@neslinesli93/qpdf-wasm`, pinned to one exact version). The engine runs in its own worker (`src/lib/protect.worker.ts`) and is downloaded only when someone protects a file. It needs `'wasm-unsafe-eval'` in the page's security policy, which allows WebAssembly and nothing else: scripts still cannot use `eval`.
 
 `src/lib/compress.ts` keeps its memory in check: decoded pictures are cached only up to a budget (48 million pixels by default, less on devices that report little memory), anything over the budget is freed the moment it has been used, compressed pictures are cached up to a byte budget, and jobs take turns. Output is byte-for-byte the same whatever the budget; only speed changes. `src/lib/ingest.ts` reads at most three files at a time. When fields of merged forms share a name, `src/lib/worker.ts` numbers the later ones (`name`, `name_2`) so copies of a form stay independent.
 
-`src/lib/pdf.ts` renders thumbnails with pdf.js only when a card scrolls near view, three at a time, cached per session. pdf.js is lazy-loaded and prefetched on idle, so first paint is about 72 KB of gzipped JS.
+`src/lib/pdf.ts` renders thumbnails with pdf.js only when a card scrolls near view, three at a time, cached per session. pdf.js is lazy-loaded and prefetched on idle, so first paint is about 75 KB of gzipped JS.
 
 Word files go through `src/lib/wordRead.ts`, which uses mammoth to read the .docx into plain blocks (headings, styled text, lists, tables, pictures, page breaks) plus the page size, margins, body size and font from the file itself. The export worker lays those blocks out with pdf-lib's standard fonts (`src/lib/wordLayout.ts`), so the converter the page downloads doesn't carry a second copy of pdf-lib; it is loaded only when a Word file is added. The result is added like any PDF.
 
@@ -109,7 +111,7 @@ Any change to the privacy policy or terms gets its own changelog line. The "Last
 
 See `CHANGELOG.md` for everything that has shipped.
 
-Next: a few small tools that need no server, such as a command search (⌘K), shapes in Fill and sign, and reading tables without tags into Markdown.
+Being looked at: reading tables without tags into Markdown, Excel and CSV, and saving a PDF as a Word file.
 
 Later, if they can be done well on the device: creating form fields, Excel and HTML files to PDF, and balancing the last column of Word sections.
 

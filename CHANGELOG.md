@@ -8,6 +8,25 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-25
+
+### Added
+- Hide personal numbers. Looks through every page for Aadhaar, PAN, phone, card and bank account numbers, emails and UPI IDs, passport, voter, licence and Social Security numbers, birth dates and QR codes, and lists them by kind. You check the list, and the ones left ticked are blacked out for good. Aadhaar, card and account numbers can keep their last four digits. For scans it offers to read the page first. It can't find names or addresses, and it can miss a number, so look over the pages before you share them. It has its own page, cornerfold.org/mask-aadhaar.
+- Once a page is redacted, personal numbers in the file's own name are left out of the names of exported files.
+
+### Changed
+- Cornerfold's pages now tell the browser never to turn text into HTML or a script (Trusted Types), so a slip in the code couldn't be used by a file made to attack the page. Chrome, Edge and recent Safari and Firefox enforce it.
+- The site switches off about 25 more browser features it doesn't use, such as screen capture, reading the clipboard and motion sensors.
+- Releases are signed and published by a job that runs no third-party packages, and every package used is checked against npm's signature. What was reviewed, and what isn't covered, is in docs/SECURITY-REVIEW.md in the source.
+- Find and redact also finds words in form answers, typed notes, and text you added in Cornerfold. Before, it only searched the page's own text.
+
+### Security
+- Text added in Cornerfold and then covered by a redaction box is now removed for good. Before, text typed with Fill and sign was drawn on top of the finished redacted page. Under a black box it couldn't be seen, but it could still be selected and copied out of the exported file. This was the case in versions 1.8.0 to 1.31.0. If you typed something on a page in Cornerfold, covered it with a redaction and shared the file, export it again and share the new one. Text that was already in the PDF was never affected.
+
+### Fixed
+- Cancel works in the middle of a page in Read text in scans. If a page was being read when you pressed it, Cornerfold stayed busy and nothing else could be done until it was reloaded, which closes your files. Automatic language detection can be stopped the same way.
+- Form answers on a redacted page are kept in the export, as part of the page's picture. They used to be left out.
+
 ## [1.31.0] - 2026-12-24
 
 ### Added

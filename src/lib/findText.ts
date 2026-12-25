@@ -35,6 +35,8 @@ export interface Hit {
   /** Whether the match starts / ends at the edge of a word, rather than part-way through one. */
   startsWord: boolean
   endsWord: boolean
+  /** How wide its letters are estimated to be, as a share of the page's width: its boxes without their room to spare. */
+  wide: number
 }
 
 /** How wide `str` is in some font, in any one unit: only the proportions matter. */
@@ -51,24 +53,25 @@ const fold = (c: string) => {
   return l.length === 1 ? l : c // a few letters lower-case to two (İ), which would put every later position out
 }
 
-/**
- * The words matching `query` on one page. Whitespace of any kind and any amount matches any whitespace, a line
- * break counts as a space, and matching ignores capitals unless asked not to.
- */
-export function findInPieces(pieces: readonly Piece[], query: string, options: FindOptions, measure: Measure, toFraction: ToFraction): Hit[] {
-  const wanted = query.trim().replace(/\s+/gu, ' ')
-  if (!wanted) return []
+/** A page's text as one line of letters, with where each letter came from. */
+interface Line {
+  letters: string[]
+  /** The piece each letter belongs to, or -1 for a space added between lines. */
+  owner: number[]
+  /** The letter's place inside its piece. */
+  offset: number[]
+}
 
-  // The page's text as one string, with where each letter came from.
-  let text = ''
-  const owner: number[] = [] // the piece each letter belongs to, or -1 for a space added between lines
-  const offset: number[] = [] // the letter's place inside its piece
+function lineOf(pieces: readonly Piece[]): Line {
+  const letters: string[] = []
+  const owner: number[] = []
+  const offset: number[] = []
   let lastY: number | null = null
   let last: Piece | null = null
   const push = (c: string, piece: number, at: number) => {
     const space = /\s/u.test(c)
-    if (space && (text === '' || text.endsWith(' '))) return
-    text += space ? ' ' : c
+    if (space && (!letters.length || letters[letters.length - 1] === ' ')) return
+    letters.push(space ? ' ' : c)
     owner.push(space ? -1 : piece)
     offset.push(at)
   }
@@ -77,14 +80,40 @@ export function findInPieces(pieces: readonly Piece[], query: string, options: F
     if (lastY !== null && Math.abs(y - lastY) > 2 && p.str.trim()) push(' ', -1, 0)
     // Words on one line are often handed over as separate runs with no space between them, only a gap.
     else if (last && p.str.trim() && p.transform[0] > 0 && last.transform[0] > 0 && p.transform[4] - (last.transform[4] + last.width) > 0.15 * (p.height || 0)) push(' ', -1, 0)
+    // Counted in letters (code points), as everything here is.
     ;[...p.str].forEach((c, at) => push(c, i, at))
     if (p.hasEOL) push(' ', -1, 0)
     lastY = y
     last = p
   })
+  return { letters, owner, offset }
+}
 
-  // Positions are counted in letters (code points), as the loops above counted them.
-  const letters = [...text]
+/** The letters from `at` up to `end` as a hit, or null when they have no place on the page. */
+function hitAt(pieces: readonly Piece[], { letters, owner, offset }: Line, at: number, end: number, measure: Measure, toFraction: ToFraction): Hit | null {
+  const boxes = boxesFor(pieces, owner, offset, at, end, measure, toFraction)
+  if (!boxes.length) return null
+  return {
+    upright: uprightAt(pieces, owner, at, toFraction),
+    startsWord: !isLetter(letters[at - 1]),
+    endsWord: !isLetter(letters[end]),
+    text: letters.slice(at, end).join(''),
+    before: letters.slice(Math.max(0, at - 24), at).join('').trimStart(),
+    after: letters.slice(end, end + 24).join('').trimEnd(),
+    boxes: boxes.map((b) => b.box),
+    wide: Math.max(...boxes.map((b) => b.to)) - Math.min(...boxes.map((b) => b.from)),
+  }
+}
+
+/**
+ * The words matching `query` on one page. Whitespace of any kind and any amount matches any whitespace, a line
+ * break counts as a space, and matching ignores capitals unless asked not to.
+ */
+export function findInPieces(pieces: readonly Piece[], query: string, options: FindOptions, measure: Measure, toFraction: ToFraction): Hit[] {
+  const wanted = query.trim().replace(/\s+/gu, ' ')
+  if (!wanted) return []
+  const line = lineOf(pieces)
+  const { letters } = line
   const hay = options.matchCase ? letters : letters.map(fold)
   const needle = [...wanted].map((c) => (options.matchCase ? c : fold(c)))
   const hits: Hit[] = []
@@ -109,19 +138,21 @@ export function findInPieces(pieces: readonly Piece[], query: string, options: F
       from = at + 1
       continue
     }
-    const boxes = boxesFor(pieces, owner, offset, at, end, measure, toFraction)
-    if (!boxes.length) continue
-    hits.push({
-      upright: uprightAt(pieces, owner, at, toFraction),
-      startsWord: !isLetter(letters[at - 1]),
-      endsWord: !isLetter(letters[end]),
-      text: letters.slice(at, end).join(''),
-      before: letters.slice(Math.max(0, at - 24), at).join('').trimStart(),
-      after: letters.slice(end, end + 24).join('').trimEnd(),
-      boxes: boxes.map((b) => b.box),
-    })
+    const hit = hitAt(pieces, line, at, end, measure, toFraction)
+    if (hit) hits.push(hit)
   }
   return hits
+}
+
+/** Places on one page picked out by something that reads its text (personal.ts), each with what was said about it. */
+export function pickInPieces<T extends { start: number; end: number }>(pieces: readonly Piece[], pick: (letters: readonly string[]) => T[], measure: Measure, toFraction: ToFraction): (Hit & { found: T })[] {
+  const line = lineOf(pieces)
+  return pick(line.letters)
+    .slice(0, MAX_HITS)
+    .flatMap((found) => {
+      const hit = hitAt(pieces, line, found.start, found.end, measure, toFraction)
+      return hit ? [{ ...hit, found }] : []
+    })
 }
 
 /** Whether the first run of a match reads along the page's width rather than up or down it. */
@@ -134,7 +165,14 @@ function uprightAt(pieces: readonly Piece[], owner: number[], from: number, toFr
   return x1 > x0 && x1 - x0 > 3 * Math.abs(y1 - y0)
 }
 
-function boxesFor(pieces: readonly Piece[], owner: number[], offset: number[], from: number, to: number, measure: Measure, toFraction: ToFraction): { box: Box }[] {
+interface Placed {
+  box: Box
+  /** Where the letters themselves start and end across the page. */
+  from: number
+  to: number
+}
+
+function boxesFor(pieces: readonly Piece[], owner: number[], offset: number[], from: number, to: number, measure: Measure, toFraction: ToFraction): Placed[] {
   // For each piece the match touches, the first and last letter of it inside the match.
   const spans = new Map<number, [number, number]>()
   for (let i = from; i < to; i++) {
@@ -144,10 +182,10 @@ function boxesFor(pieces: readonly Piece[], owner: number[], offset: number[], f
     if (span) span[1] = offset[i] + 1
     else spans.set(p, [offset[i], offset[i] + 1])
   }
-  const out: { box: Box }[] = []
+  const out: Placed[] = []
   for (const [p, [i, j]] of spans) {
-    const box = pieceBox(pieces[p], i, j, measure, toFraction)
-    if (box) out.push({ box })
+    const placed = pieceBox(pieces[p], i, j, measure, toFraction)
+    if (placed) out.push(placed)
   }
   return out
 }
@@ -157,7 +195,7 @@ function boxesFor(pieces: readonly Piece[], owner: number[], offset: number[], f
  * stand-in font, stretched to the run's real width, then the box is made a little roomy on every side so a
  * slightly different real font still ends up covered.
  */
-function pieceBox(piece: Piece, i: number, j: number, measure: Measure, toFraction: ToFraction): Box | null {
+function pieceBox(piece: Piece, i: number, j: number, measure: Measure, toFraction: ToFraction): Placed | null {
   const [a, b, c, d, e, f] = piece.transform
   const letters = [...piece.str]
   if (!letters.length) return null
@@ -184,7 +222,8 @@ function pieceBox(piece: Piece, i: number, j: number, measure: Measure, toFracti
   const top = Math.max(0, Math.min(...ys))
   const right = Math.min(1, Math.max(...xs))
   const bottom = Math.min(1, Math.max(...ys))
-  return right > left && bottom > top ? { x: left, y: top, w: right - left, h: bottom - top } : null
+  const ends = [at(share(i) * W, 0)[0], at(share(j) * W, 0)[0]]
+  return right > left && bottom > top ? { box: { x: left, y: top, w: right - left, h: bottom - top }, from: Math.min(...ends), to: Math.max(...ends) } : null
 }
 
 /** A picture of the page: RGBA bytes, as a canvas gives them. */
@@ -200,6 +239,37 @@ export interface Snap {
   right: 'word' | 'letter'
 }
 
+/** Reads a box's stretch of the page as columns of pixels: where it starts and ends, and which columns have ink in them. */
+function columns(box: Box, raster: Raster) {
+  const { data, width, height } = raster
+  const top = Math.max(0, Math.floor(box.y * height))
+  const bottom = Math.min(height, Math.ceil((box.y + box.h) * height))
+  const rows = bottom - top
+  const left = Math.max(0, Math.floor(box.x * width))
+  const right = Math.min(width, Math.ceil((box.x + box.w) * width))
+  if (rows < 3 || right - left < 2) return null
+  // The middle of the line only: underlines and ruled lines run through the top and bottom, and would look like letters.
+  const y0 = top + Math.floor(rows * 0.3)
+  const y1 = bottom - Math.floor(rows * 0.3)
+  const lum = (x: number, y: number) => {
+    const i = (y * width + x) * 4
+    return 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]
+  }
+  // What the paper looks like here, so light-on-dark text counts as ink too.
+  const seen: number[] = []
+  for (let y = y0; y < y1; y += 2) for (let x = Math.max(0, left - 8); x < Math.min(width, right + 8); x += 2) seen.push(lum(x, y))
+  seen.sort((a, b) => a - b)
+  const paper = seen[Math.floor(seen.length / 2)] ?? 255
+  /** How dark a column gets, from 0 for bare paper, leaving out a share of the height at the top and the bottom. */
+  const ink = (x: number, skip = 0.3) => {
+    if (x < 0 || x >= width) return 0
+    let most = 0
+    for (let y = top + Math.floor(rows * skip); y < bottom - Math.floor(rows * skip); y++) most = Math.max(most, Math.abs(lum(x, y) - paper))
+    return most
+  }
+  return { left, right, rows, width, ink, inked: (x: number) => ink(x) > 60 }
+}
+
 /**
  * Widens a box sideways by looking at the page itself, so no part of a word is left showing beside it. Where words
  * are placed from their text the estimate is never exact (the page's real font is not the one used to measure it).
@@ -208,31 +278,10 @@ export interface Snap {
  * it cuts. It grows by at most about one letter either way, and leaves an end alone when it already sits in clear space.
  */
 export function snapToInk(box: Box, raster: Raster, snap: Snap = { left: 'letter', right: 'letter' }): Box {
-  const { data, width, height } = raster
-  const top = Math.max(0, Math.floor(box.y * height))
-  const bottom = Math.min(height, Math.ceil((box.y + box.h) * height))
-  const rows = bottom - top
-  if (rows < 3) return box
-  // The middle of the line only: underlines and ruled lines run through the top and bottom, and would look like letters.
-  const y0 = top + Math.floor(rows * 0.3)
-  const y1 = bottom - Math.floor(rows * 0.3)
-  const lum = (x: number, y: number) => {
-    const i = (y * width + x) * 4
-    return 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]
-  }
-  let left = Math.max(0, Math.floor(box.x * width))
-  let right = Math.min(width, Math.ceil((box.x + box.w) * width))
-  if (right - left < 2) return box
-  // What the paper looks like here, so light-on-dark text counts as ink too.
-  const seen: number[] = []
-  for (let y = y0; y < y1; y += 2) for (let x = Math.max(0, left - 8); x < Math.min(width, right + 8); x += 2) seen.push(lum(x, y))
-  seen.sort((a, b) => a - b)
-  const paper = seen[Math.floor(seen.length / 2)] ?? 255
-  const inked = (x: number) => {
-    if (x < 0 || x >= width) return false
-    for (let y = y0; y < y1; y++) if (Math.abs(lum(x, y) - paper) > 60) return true
-    return false
-  }
+  const seen = columns(box, raster)
+  if (!seen) return box
+  const { rows, width, inked } = seen
+  let { left, right } = seen
   const room = Math.ceil(rows * 0.8)
   const gap = Math.max(2, Math.round(rows * 0.14)) // a word gap is wider than this, the space between letters is not
   /** Whether there is ink in the `n` columns from `x` going outward (direction `dir`). */
@@ -264,6 +313,52 @@ export function snapToInk(box: Box, raster: Raster, snap: Snap = { left: 'letter
   left = Math.max(0, left - 1)
   right = Math.min(width, right + 1)
   return { ...box, x: left / width, w: (right - left) / width }
+}
+
+/**
+ * The box of a number, cut short so that its last digits (`stay` of its letters) are left showing.
+ *
+ * Where letters stand on a line of mixed text can only be estimated, by a digit or more in some fonts, so the number's
+ * own ink is measured instead. Digits are as wide as each other in nearly every font, so within the number the
+ * proportions hold, and the cut goes to the lightest column nearest to where they put it. Null when the number runs
+ * over two lines: cover all of it.
+ */
+export function cutNumber(whole: readonly Box[], wide: number, text: string, stay: number, width: (text: string) => number, raster: Raster): Box | null {
+  if (!whole.length) return null
+  const [y0, y1] = [Math.min(...whole.map((b) => b.y)), Math.max(...whole.map((b) => b.y + b.h))]
+  if (y1 - y0 > 1.5 * Math.min(...whole.map((b) => b.h))) return null
+  const x0 = Math.min(...whole.map((b) => b.x))
+  const all = { x: x0, y: y0, w: Math.max(...whole.map((b) => b.x + b.w)) - x0, h: y1 - y0 }
+  const seen = columns(all, raster)
+  if (!seen) return null
+  const { rows, ink } = seen
+  const clear = (x: number) => ink(x, 0.2) <= 60 // over the digits' full height: the hollow of a 0 and the foot of a 1 count
+  let [start, end] = [seen.left, seen.right] // of the number's ink
+  while (start < end && clear(start)) start++
+  while (end > start && clear(end - 1)) end--
+  // The box may have caught the end of the word before it. The number starts after a gap, about as far back from its end
+  // as it is wide.
+  const gap = Math.max(2, Math.round(rows * 0.2))
+  const about = end - wide * seen.width
+  let off = Math.abs(start - about)
+  for (let x = start + 1, empty = 0; x < end; x++) {
+    if (clear(x)) empty++
+    else {
+      if (empty >= gap && Math.abs(x - about) < off) (off = Math.abs(x - about)), (start = x)
+      empty = 0
+    }
+  }
+  const guess = start + ((end - start) * width(text.slice(0, text.length - stay))) / Math.max(1e-6, width(text))
+  // The lightest column close by: between two small digits the space is seldom quite clear. Judged over the digits' full
+  // height, so the hollow of a 0 isn't taken for it.
+  const near = Math.max(1, Math.round(rows * 0.12))
+  let cut = Math.round(guess)
+  let least = Infinity
+  for (let at = Math.max(start + 1, cut - near); at <= Math.min(end - 1, Math.round(guess) + near); at++) {
+    const cost = ink(at, 0.2) + (40 * Math.abs(at - guess)) / near
+    if (cost < least) (least = cost), (cut = at)
+  }
+  return { ...all, w: cut / seen.width - all.x }
 }
 
 /** A word left visible by redaction: where its baseline starts and ends, as fractions of the page as seen. */
