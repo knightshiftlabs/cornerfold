@@ -8,6 +8,18 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Added
+- PDF to Word. Save as Word makes a .docx with the text, headings, lists, tables, columns, headers and footers as parts you can edit, and the pictures where they were. Charts and other drawings go in as pictures. It works out paragraphs and tables from how the page looks, so check the result against the PDF. It has its own page, cornerfold.org/pdf-to-word.
+- PDF to Excel. Save as Excel finds the tables, with or without lines round their cells, and puts each on a sheet of its own. A table that goes on over several pages, such as a bank statement, becomes one. Amounts (lakhs and crores too) and dates become real numbers and dates that look as they did; account numbers, and dates that could be read two ways, stay text. It has its own page, cornerfold.org/pdf-to-excel.
+- Both apply your redactions before anything is read. A page with a redaction goes into Word as a picture and is left out of Excel, and Cornerfold says so. Scanned pages need Read text in scans first.
+
+### Changed
+- Save as Markdown makes real tables from PDFs without accessibility tags, where their entries used to come out as lines of text. It reads columns one after the other, and pages printed sideways.
+
+### Fixed
+- Save as Markdown finds headings that are only bold. It looked for them before, but the PDF reader wasn't asked for the names of the fonts, so it never saw one.
+- A hyphen that belongs to a word ("moisture-resistant") stays in Save as Markdown when the word is broken at the end of a line.
+
 ## [1.32.1] - 2026-12-25
 
 ### Security

@@ -19,9 +19,28 @@ describe('from how a page looks', () => {
     expect(md).toBe('- Pens and pencils\n- Paper\n1. First\n2. Second\n')
   })
   it('puts words broken at a line’s end together, and spaces where there are gaps', () => {
-    expect(toMarkdown([page([['a long line that ends with an exam-', 10], ['ple of a word', 10]])])).toBe('a long line that ends with an example of a word\n')
+    expect(toMarkdown([page([['a long line that ends with an exam-', 10], ['ple of a word', 10], ['Another example is here.', 10, { y: 300 }]])])).toBe('a long line that ends with an example of a word\n\nAnother example is here.\n')
+    // Lines that all end at the same place are where words are broken.
+    expect(toMarkdown([page([['a line of text set flush', 10, { width: 200 }], ['on both sides with an exam-', 10, { width: 200 }], ['ple of a word', 10]])])).toBe('a line of text set flush on both sides with an example of a word\n')
+  })
+  it('keeps a hyphen that is the word’s own', () => {
+    expect(toMarkdown([page([['boards that are moisture-', 10], ['resistant cost more', 10]])])).toBe('boards that are moisture-resistant cost more\n')
+    expect(toMarkdown([page([['a line of text set flush', 10, { width: 200 }], ['with boards both moisture-', 10, { width: 200 }], ['resistant and light', 10], ['Moisture-resistant boards', 10, { y: 300 }]])])).toContain('both moisture-resistant and light')
+    // As in a tagged file.
+    const pieces = [['boards are moisture-', 0], ['resistant and an exam-', 1], ['ple, an example', 2]].map(([str, i]) => ({ str: str as string, x: 60, y: 60 + (i as number) * 12, width: 100, size: 10, id: 'a' }))
+    expect(toMarkdown([{ pieces, tree: { role: 'Root', children: [{ role: 'P', children: [{ type: 'content', id: 'a' }] }] } }])).toBe('boards are moisture-resistant and an example, an example\n')
+  })
+  it('puts a space where there is a gap', () => {
     const y = 80
     expect(toMarkdown([{ pieces: [{ str: 'Total', x: 60, y, width: 25, size: 10 }, { str: '42', x: 95, y, width: 10, size: 10 }, { str: '%', x: 105, y, width: 5, size: 10 }] }])).toBe('Total 42%\n')
+  })
+  it('makes tables of what stands in columns, or between lines', () => {
+    const row = (y: number, cells: string[]) => cells.map((str, i) => ({ str, x: 60 + i * 120, y, width: str.length * 5, size: 10 }))
+    const pieces = [...row(80, ['Item', 'Qty', 'Price']), ...row(100, ['Paper | card', '12', '240.00']), ...row(120, ['Pens', '40', '10.50']), ...row(140, ['Clips', '7', '35.25'])]
+    expect(toMarkdown([{ pieces }])).toBe('| Item | Qty | Price |\n| --- | --- | --- |\n| Paper \\| card | 12 | 240.00 |\n| Pens | 40 | 10.50 |\n| Clips | 7 | 35.25 |\n')
+  })
+  it('gives words written sideways too, after the rest', () => {
+    expect(toMarkdown([{ ...page([['On the level.', 10]]), turned: ['Up the side'] }])).toBe('On the level.\n\nUp the side\n')
   })
   it('text that looks like Markdown stays as it was written', () => {
     expect(toMarkdown([page([['# not a heading *or* [link] a_b <tag>', 10]])])).toBe('\\# not a heading \\*or\\* \\[link\\] a\\_b \\<tag>\n')

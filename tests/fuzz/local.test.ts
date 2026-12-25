@@ -1,8 +1,14 @@
 // Fuzzing Cornerfold's own readers of text and pictures: whatever a page holds, they must come back quickly, stay on
 // the page, and not miss what was plainly put there. The PDF engines are fuzzed in pdf.test.ts.
 import { expect, it } from 'vitest'
+import { unzipSync } from 'fflate'
+import { JSDOM } from 'jsdom'
 import { cutNumber, snapToInk } from '../../src/lib/findText'
 import { findCorners, flatSize, inOrder, isSheet, trueShape, type Corners, type Point } from '../../src/lib/flattenPhoto'
+import { buildDoc } from '../../src/lib/officeDoc'
+import { writeDocx } from '../../src/lib/docxWrite'
+import { sheetsOf, writeXlsx } from '../../src/lib/xlsxWrite'
+import type { Block, PageParts } from '../../src/lib/pageModel'
 import { toMarkdown, type PagePieces, type Tag } from '../../src/lib/markdown'
 import { findPersonal, KINDS, luhn, nameWithoutNumbers, verhoeff, type Kind } from '../../src/lib/personal'
 import { findQrCodes } from '../../src/lib/qrFind'
@@ -219,5 +225,44 @@ it('Markdown: any page and any tags come out as text, with nothing a viewer woul
     // Every < and [ is written with a backslash before it, so none of it is a tag or a link.
     expect(out).not.toMatch(/(^|[^\\])(\\\\)*<\/?(script|img)/)
     expect(out).not.toMatch(/(^|[^\\])(\\\\)*\]\(javascript/)
+  })
+})
+
+it('pages put together for Word and Excel: proper files, in good time, with every word in them once', () => {
+  const said = (b: Block): string => (b.kind === 'para' ? b.runs.map((r) => r.text).join('') : b.kind === 'table' ? b.rows.map((r) => r.cells.map((c) => c?.paras.map(said).join(' ') ?? '').join(' ')).join(' ') : '')
+  const parser = new (new JSDOM('').window.DOMParser)()
+  rounds(0.15, (t) => {
+    const place = (most: number) => t.pick([() => t.int(0, most), () => t.int(0, most), () => t.int(0, 10) * 60, () => t.int(0, 50) * 12, () => t.pick([-50, 0, 1e7, -1e9, 0.0001])])()
+    let n = 0
+    const pages = Array.from({ length: t.int(1, 4) }, (): PageParts => {
+      const words = Array.from({ length: t.int(0, 150) }, () => {
+        const size = t.pick([0, 0.5, 6, 10, 10, 10, 14, 24, 900])
+        return { str: `${t.pick(['', '• ', '1. ', '(a) ', '₹ ', '<b>&"', '\u0000', '\ud800', '-'])}q${++n}z`, x: place(600), y: place(800), width: t.pick([0, 5, 30, 30, 30, 200, -4]), size, font: t.pick(['Arial', 'A & B', undefined]), bold: t.r() < 0.2, color: t.pick([undefined, '#ffffff', '#12ab34', 'red;"']), rtl: t.r() < 0.05 || undefined, role: t.pick([undefined, undefined, 'H1', 'TD']), link: t.pick([undefined, undefined, 'https://example.com/"&<']), stretch: t.pick([undefined, 58]) }
+      })
+      const rules = Array.from({ length: t.pick([0, 4, 60]) }, () => {
+        const [a, b, c] = [place(600), place(800), place(600)]
+        return t.r() < 0.5 ? { x1: Math.min(a, c), x2: Math.max(a, c), y1: b, y2: b, thick: t.pick([0, 1, 40]), color: t.pick(['#000000', '']) } : { x1: a, x2: a, y1: Math.min(b, c), y2: Math.max(b, c) }
+      })
+      const fills = Array.from({ length: t.pick([0, 0, 30]) }, () => ({ x: place(600), y: place(800), w: t.int(0, 600), h: t.int(0, 300), color: t.pick(['#ffffff', '#ddeeff', 'none']) }))
+      return { width: t.pick([600, 1, 14400]), height: t.pick([800, 1]), words, rules, fills, pictures: t.r() < 0.2 ? [{ x: place(600), y: place(800), w: t.int(0, 300), h: t.int(0, 300), key: 'a' }] : [] }
+    })
+    const [docx, xlsx] = timed(4000, () => {
+      const doc = buildDoc(pages)
+      const { sheets, tables } = sheetsOf(doc)
+      const all = [doc.header && said(doc.header.para), ...doc.pages.map((p) => p.bands.map((b) => b.columns.map((c) => c.blocks.map(said).join(' ')).join(' ')).join(' '))].join(' ')
+      const got = all.match(/q\d+z/g) ?? []
+      const lost = pages.flatMap((p) => p.words).filter((w) => !got.includes(/q\d+z/.exec(w.str)![0]))
+      if (!doc.header && !doc.footer) expect([lost.map((w) => ({ ...w })), got.length]).toEqual([[], n])
+      return [writeDocx({ ...doc, images: { a: { bytes: new Uint8Array([1]), type: 'png' } } }), tables ? writeXlsx(sheets) : null]
+    })
+    for (const file of [docx, xlsx]) {
+      if (!file) continue
+      for (const [name, bytes] of Object.entries(unzipSync(file))) {
+        if (!/\.(xml|rels)$/.test(name)) continue
+        const xml = new TextDecoder().decode(bytes)
+        expect(parser.parseFromString(xml, 'application/xml').querySelector('parsererror')?.textContent, name).toBeUndefined()
+        expect(xml, name).not.toMatch(/NaN|Infinity|undefined/)
+      }
+    }
   })
 })

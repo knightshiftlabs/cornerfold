@@ -30,6 +30,12 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `repair.test.ts` | Damaged PDFs put together again: no index, no start, junk in front, parts cut off, and every possible cut of a file |
 | `sheets.test.ts` | Pages per sheet and booklets: the arithmetic, and the finished file with turned pages and filled-in forms |
 | `markdown.test.ts` | Markdown from tags, and from how a page looks |
+| `pageWalk.test.ts` | Reading a page's drawing steps: lines, boxes, pictures, colours, clipping and see-through colours |
+| `pageModel.test.ts` | Pages put together again: lines, paragraphs, lists, columns, shading, and tables of every kind; 150 made-up pages where no word may be lost or said twice |
+| `pageParts.test.ts` | Real PDFs read into parts: fonts, colours, links, pages written sideways, and which drawings become pictures |
+| `cellValue.test.ts` | What is a number or a date in Excel, how it is shown, and what must stay text |
+| `officeFiles.test.ts` | The Word and Excel files opened again: proper XML in every part, headings, lists, tables, columns, headers and footers, tables that go on over pages, never a formula |
+| `office.test.ts` | What Cornerfold says about the file it made |
 | `frames.test.ts` | Drawing goes on in a tab that gets no frames, runs each step once, and can be called off |
 | `markup.test.ts` | Highlights, outlines and freehand lines, and headers and footers: the geometry and what reaches the PDF |
 | `openWith.test.ts` | Files opened from the computer's own file menus |
@@ -91,6 +97,7 @@ that installs with the other packages.
 | `clean-scans.spec.ts` | Clean up scans in the browser: a crooked grey scan comes out straight and white and can be undone; pages with text or a redaction are left alone |
 | `special-files.spec.ts` | What Cornerfold says about XFA forms, portfolios and PDF/A files, tags after export and compression, and hidden layers on a redacted page |
 | `flatten-repair.spec.ts` | A photo at an angle flattened and read, corners placed by hand and keyboard, damaged files opened and exported, and Markdown |
+| `office.spec.ts` | PDF to Word and Excel: headings, tables, real amounts and dates, redacted pages found nowhere in either file, scans, Cancel, their own pages, and tables in Markdown |
 | `background.spec.ts` | Jobs finish while the tab is hidden |
 | `personal.spec.ts` | Hide personal numbers: every kind listed and gone from the export, QR codes put on the page five ways, reading stopped half way, the last four digits left showing, scans read first, text typed in Cornerfold, and the file's name |
 | `redact-typed.spec.ts` | Text typed on a page, form answers, and text typed on a photo are gone for good once covered by a redaction |
