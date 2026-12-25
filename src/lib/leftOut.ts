@@ -7,7 +7,7 @@
 // fields, and whatever points at one finds nothing there. Then what the copied pages carry but don't use is taken off.
 // None of it happens when every page of a file is copied: then there is nothing to keep back.
 import {
-  PDFArray, PDFDict, PDFDocument, PDFName, PDFNull, PDFObjectCopier, PDFPage, PDFRawStream, PDFRef, PDFStream, decodePDFRawStream,
+  PDFArray, PDFDict, PDFDocument, PDFName, PDFNull, PDFNumber, PDFObjectCopier, PDFPage, PDFRawStream, PDFRef, PDFStream, decodePDFRawStream,
   type PDFObject,
 } from '@cantoo/pdf-lib'
 import { Unzlib } from 'fflate'
@@ -148,6 +148,11 @@ const KINDS = ['ExtGState', 'ColorSpace', 'Pattern', 'Shading', 'XObject', 'Font
 const UNNAMED = new Set(['DefaultGray', 'DefaultRGB', 'DefaultCMYK'].map(N))
 /** More content than this on one page isn't drawing; such a stream is taken to use everything it was given. */
 const MOST_CONTENT = 256 * 1024 * 1024
+/** Packed bytes unpacked at a time: at most about a thousand times as many come out. */
+const PIECE = 8192
+/** The most that is unpacked in one go, for content packed in other ways than the usual one. */
+const MOST_AT_ONCE = 512 * 1024
+const SHRINKS = new Set(['FlateDecode', 'Fl', 'LZWDecode', 'LZW', 'RunLengthDecode', 'RL'].map(N))
 const NAME = /\/([^\s()<>[\]{}/%]*)/g
 
 /** Reads every name written in a content stream into `names`; false when it can't be read. */
@@ -160,39 +165,52 @@ const readNames = (stream: PDFObject | undefined, names: Set<PDFName>) =>
 export function contentText(doc: PDFDocument, contents: PDFObject | undefined, most: number): string | null {
   const list = doc.context.lookup(contents)
   let text = ''
-  for (const o of list instanceof PDFArray ? list.asArray() : [contents]) if (!readStream(doc.context.lookup(o), (t) => (text.length > most ? 0 : (text += t)), 0)) return null
+  for (const o of list instanceof PDFArray ? list.asArray() : [contents]) if (!readStream(doc.context.lookup(o), (t) => (text += t), 0, most - text.length)) return null
   return text.length > most ? null : text
 }
 
-/** Unpacks a content stream and hands it over piece by piece, each starting with the last few letters (`again`) of the one before. */
-function readStream(stream: PDFObject | undefined, scan: (text: string) => void, again: number): boolean {
+/**
+ * Unpacks a content stream and hands it over piece by piece, each starting with the last few letters (`again`) of the one
+ * before. False when it can't be read, or comes to more than `limit`.
+ */
+function readStream(stream: PDFObject | undefined, scan: (text: string) => void, again: number, limit = MOST_CONTENT): boolean {
   if (!isThere(stream)) return true
   if (!(stream instanceof PDFStream)) return false
   if (!(stream instanceof PDFRawStream)) return scan(`${latin1((stream as unknown as { getUnencodedContents?: () => Uint8Array }).getUnencodedContents?.() ?? stream.getContents())}\n`), true
-  const filter = stream.dict.lookup(N('Filter'))
-  const only = filter instanceof PDFArray && filter.size() === 1 ? filter.lookup(0) : filter
-  if (only === N('FlateDecode') && !stream.dict.has(N('DecodeParms'))) {
-    // Unpacked a piece at a time, so that a stream made to unpack to gigabytes never does.
+  const each = (o: PDFObject | undefined) => (o instanceof PDFArray ? o.asArray().map((x) => stream.dict.context.lookup(x)) : o ? [o] : [])
+  // The PDF writer unpacks these without undoing the way they were foretold, which would garble every name in them.
+  for (const p of each(stream.dict.lookup(N('DecodeParms')))) {
+    const how = p instanceof PDFDict ? p.lookup(N('Predictor')) : undefined
+    if (how instanceof PDFNumber && how.asNumber() > 1) return false
+  }
+  const filters = each(stream.dict.lookup(N('Filter')))
+  if (filters.length === 1 && (filters[0] === N('FlateDecode') || filters[0] === N('Fl'))) {
+    // Unpacked a little at a time, so that a stream made to unpack to gigabytes never does. The end is never announced:
+    // one that is cut short then gives what it has, which is what a reader shows of it too.
     let size = 0
     let rest = ''
     try {
       const unpack = new Unzlib((chunk) => {
-        if ((size += chunk.length) > MOST_CONTENT) throw new Error('too much')
+        if ((size += chunk.length) > limit) throw new Error('too much')
         const text = rest + latin1(chunk)
         // A name can be cut in two by the end of a piece: the last few letters are read again with the next one.
         const cut = Math.max(0, text.length - again)
         scan(text)
         rest = text.slice(cut)
       })
-      unpack.push(stream.contents, true)
+      for (let i = 0; i < stream.contents.length; i += PIECE) unpack.push(stream.contents.subarray(i, i + PIECE), false)
       scan('\n')
       return true
     } catch {
-      if (size > MOST_CONTENT || stream.contents.length > 1024 * 1024) return false
+      return false
     }
   }
+  // Other ways of packing are unpacked in one go, so only what can't come to much: small, and not packed twice over.
+  if (stream.contents.length > MOST_AT_ONCE || filters.filter((f) => SHRINKS.has(f as PDFName)).length > 1) return false
   try {
-    scan(`${latin1(decodePDFRawStream(stream).decode())}\n`)
+    const all = decodePDFRawStream(stream).decode()
+    if (all.length > limit) return false
+    scan(`${latin1(all)}\n`)
     return true
   } catch {
     return false
