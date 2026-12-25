@@ -8,6 +8,17 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Added
+- Excel to PDF. Add an .xlsx file like any other and its sheets become pages: cell colours and borders, merged cells, number and date formats (lakhs and crores included), conditional colours, tables, charts, pictures, and headers and footers. The print area, paper, margins, page breaks and repeated title rows the file sets are followed. Where it sets nothing, a wide sheet's columns are kept together on one page, and a number too wide for its cell is made to fit instead of showing as ####. It has its own page, cornerfold.org/excel-to-pdf.
+- PowerPoint to PDF. Each slide of a .pptx becomes a page, with its shapes, text, lists, tables, charts, SmartArt and pictures where they were. It has its own page, cornerfold.org/ppt-to-pdf.
+- Both use the fonts every PDF program has in place of the file's own, squeezed to the same widths so lines break where they did. Formulas are not worked out here: the results saved in the file are shown. Hidden sheets and slides, animations and notes are left out. Cornerfold says what it could not show. Older .xls and .ppt files, and ones locked with a password, can't be opened.
+- iPhone photos (HEIC) open in every browser, upright and in their own colours. Before, only Safari could open them. The decoder is fetched from this site the first time one is added, and works offline after that. They have their own page, cornerfold.org/heic-to-pdf.
+- Office files open from the computer's own file menus once Cornerfold is installed as an app: .xlsx and .pptx as well as .docx, and .heic photos.
+
+### Changed
+- Word files keep pictures that are not JPEG or PNG, such as GIFs and the old Windows drawings (EMF and WMF) that logos and equations were often saved as. They were left out before.
+- A Word file that is locked with a password, or is really an older .doc under a .docx name, is now said to be that, not damaged.
+
 ## [1.33.0] - 2026-12-25
 
 ### Added

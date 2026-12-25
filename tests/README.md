@@ -37,6 +37,16 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `cellValue.test.ts` | What is a number or a date in Excel, how it is shown, and what must stay text |
 | `officeFiles.test.ts` | The Word and Excel files opened again: proper XML in every part, headings, lists, tables, columns, headers and footers, tables that go on over pages, never a formula |
 | `office.test.ts` | What Cornerfold says about the file it made |
+| `xml.test.ts` | The reader of the XML in Excel and PowerPoint files: what it takes, what it refuses, and that links never lead outside the file |
+| `numberFormat.test.ts` | Numbers, dates and money written as Excel writes them: 776 formats and values with Excel's own answers (`fixtures/excel-formats.json`, from Apache POI's test workbooks), and Indian grouping |
+| `sheetPage.test.ts`, `sheetLook.test.ts` | Excel to PDF, by what is on the page: text, places and colours; page setup, print areas, repeated rows, headers, merged cells, links; conditional formats and table styles |
+| `slidePage.test.ts` | PowerPoint to PDF: shapes, placeholders, lists, groups, tables, pictures, backgrounds, links, and every one of the ready-made shapes |
+| `chart.test.ts` | Charts: columns as tall as their numbers, pies, lines with gaps, titles, and where they stand on sheets |
+| `metafile.test.ts` | The old Windows drawings (EMF, WMF), played from instructions written one by one |
+| `officeParts.test.ts` | Colours as Office tints them, letters and line breaks, the old symbol fonts, and what the person is told |
+| `realOffice.test.ts` | Whole workbooks and presentations (`fixtures/office`, made by the script beside them) |
+| `officeHostile.test.ts` | Excel and PowerPoint files built to have no end, to claim more than can be held, or to reach outside themselves |
+| `heif.test.ts`, `heic.test.ts` | iPhone photos: known by their first bytes, their colours turned into a screen's, one at a time, and the decoder put away when it is done |
 | `frames.test.ts` | Drawing goes on in a tab that gets no frames, runs each step once, and can be called off |
 | `markup.test.ts` | Highlights, outlines and freehand lines, and headers and footers: the geometry and what reaches the PDF |
 | `openWith.test.ts` | Files opened from the computer's own file menus |
@@ -98,6 +108,8 @@ that installs with the other packages.
 | `clean-scans.spec.ts` | Clean up scans in the browser: a crooked grey scan comes out straight and white and can be undone; pages with text or a redaction are left alone |
 | `special-files.spec.ts` | What Cornerfold says about XFA forms, portfolios and PDF/A files, tags after export and compression, and hidden layers on a redacted page |
 | `flatten-repair.spec.ts` | A photo at an angle flattened and read, corners placed by hand and keyboard, damaged files opened and exported, and Markdown |
+| `excel-powerpoint.spec.ts` | Excel and PowerPoint files added in the real app: pages, text, charts and scripts in the export, what is said about older files, and their own pages |
+| `heic.spec.ts` | iPhone photos in every browser, upright and in their colours; damaged ones; and what is said when the decoder can't be fetched |
 | `office.spec.ts` | PDF to Word and Excel: headings, tables, real amounts and dates, redacted pages found nowhere in either file, scans, Cancel, their own pages, and tables in Markdown |
 | `hindi.spec.ts` | Hindi in PDFs from Chrome and LibreOffice: read as typed, saved as Word, and a name found, covered and gone from the export |
 | `background.spec.ts` | Jobs finish while the tab is hidden |
@@ -137,6 +149,9 @@ the one that reads files and draws thumbnails, and the one that exports: merging
 page numbers and a watermark (on turned pages), splitting by size, and making a blank page. Rejecting a
 broken file is fine. A hang, a crash, or a broken PDF produced from an accepted file is not, and the
 offending input is saved to `tests/fuzz/failures/` so it can be replayed.
+
+`tests/fuzz/word.test.ts` and `tests/fuzz/office.test.ts` do the same to Word, Excel and PowerPoint files, half as many of each, and to
+the old Windows drawings inside them.
 
 `tests/fuzz/local.test.ts` does the same to Cornerfold's own readers of text and pictures: random text and
 pictures, with numbers and QR codes planted in them that must be found, and rules that must hold whatever

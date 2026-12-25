@@ -87,6 +87,13 @@ test('Word files are converted', async ({ app: page }) => {
   await expect(page.locator('li[aria-label^="Page "]').first()).toBeVisible({ timeout: 60_000 })
 })
 
+test('Excel and PowerPoint files are converted', async ({ app: page }) => {
+  await add(page, 'invoice.xlsx')
+  await expect(page.locator('li[aria-label^="Page "]')).toHaveCount(1, { timeout: 60_000 })
+  await add(page, 'deck.pptx')
+  await expect(page.locator('li[aria-label^="Page "]')).toHaveCount(10, { timeout: 60_000 })
+})
+
 test('protect with a password works (qpdf runs from the file)', async ({ app: page }) => {
   await add(page, 'report.pdf')
   await thumbnails(page, 4)

@@ -16,7 +16,7 @@
     "src/lib/said.ts",
     "src/lib/markDraw.ts",
     "src/lib/findText.ts:380-423",
-    "src/lib/engine.ts:81-90",
+    "src/lib/engine.ts:83-92",
     "src/lib/exporters.ts:59-82",
     "src/lib/exporters.ts:123-155"
   ],
