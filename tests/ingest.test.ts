@@ -124,10 +124,10 @@ describe('files that must be refused, each with its own explanation', () => {
     expect(toast()).toBe('empty.pdf is empty.')
   })
 
-  it('an iPhone photo the browser can’t decode, with a fix', async () => {
+  it('a broken iPhone photo, with a way round it', async () => {
     await ingestFiles([file(new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]), 'IMG_0001.HEIC', 'image/heic')])
     expect(pageCount()).toBe(0)
-    expect(toast()).toMatch(/iPhone photo \(HEIC\).*Most Compatible/)
+    expect(toast()).toMatch(/IMG_0001.HEIC couldn’t be opened as a HEIC photo.*Share it as a JPEG/)
   })
 
   it('a picture whose ending says image but whose bytes are not one gets the same notice as any undecodable picture', async () => {

@@ -5,6 +5,7 @@
 import pdfWorkerSource from 'pdfjs-dist/build/pdf.worker.min.mjs?raw'
 import EngineWorker from './worker.ts?worker&inline'
 import ProtectWorker from './protect.worker.ts?worker&inline'
+import HeicWorker from './heic.worker.ts?worker&inline'
 import fontDataUrl from '@fontsource/caveat/files/caveat-latin-400-normal.woff2?inline'
 import { relaxedSimd, simd } from 'wasm-feature-detect'
 
@@ -65,6 +66,7 @@ export const PDFJS_DATA = { BinaryDataFactory: PageData, useWorkerFetch: false, 
 
 export const engineWorker = () => new EngineWorker()
 export const protectWorker = () => new ProtectWorker()
+export const heicWorker = () => new HeicWorker()
 
 export const signatureFontUrl = async () => fontDataUrl
 

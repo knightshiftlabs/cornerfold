@@ -10,6 +10,7 @@ import { stage } from './motion'
 import { getWorker, layoutInWorker, unlockInWorker } from './engine'
 import { askRestricted, questionsFor } from './passwords'
 import { stripJpegMetadata } from './jpeg'
+import { NoDecoderError, decodePicture } from './heic'
 import { imageType } from './imageType'
 import { ImageTooLargeError, UNKNOWN_PICTURE_PIXELS, admit, decodeBudget } from './imageLimits'
 
@@ -47,7 +48,11 @@ class EmptyError extends Error {}
 class OldWordError extends Error {}
 class BadWordError extends Error {}
 class UnsupportedImageError extends Error {
-  constructor(readonly heic: boolean) {
+  constructor(
+    readonly heic: boolean,
+    /** The part that opens such photos couldn't be fetched. */
+    readonly missing = false,
+  ) {
     super()
   }
 }
@@ -234,7 +239,7 @@ async function readFile(f: File, wordNotes: string[] = []): Promise<Read> {
     img = await normalizeImage(f)
   } catch (e) {
     if (e instanceof ImageTooLargeError) throw e
-    throw new UnsupportedImageError(isHeic(f))
+    throw new UnsupportedImageError(isHeic(f), e instanceof NoDecoderError)
   }
   return {
     source: { id, name: stem(f.name), kind: 'image', pageCount: 1, ...img },
@@ -300,8 +305,10 @@ function describe(f: File, e: unknown) {
   if (e instanceof ImageTooLargeError) return `${f.name} is ${Math.round(e.pixels / 1e6)} megapixels, more than Cornerfold can open safely here (the limit is ${Math.round(e.limit / 1e6)}). Make it smaller first and add it again.`
   if (e instanceof UnsupportedProtectionError) return `${f.name} uses a kind of protection Cornerfold can’t open, such as one that needs a certificate.`
   if (e instanceof UnsupportedImageError)
-    return e.heic
-      ? `${f.name} is an iPhone photo (HEIC), which this browser can’t open. Share it as a JPEG instead, or set your iPhone camera to “Most Compatible”.`
+    return e.missing
+      ? `The part of Cornerfold that opens iPhone photos (HEIC) couldn’t be loaded. It is fetched from this site the first time one is added, so check your connection, then add ${f.name} again.`
+      : e.heic
+      ? `${f.name} couldn’t be opened as a HEIC photo. It may be damaged. Share it as a JPEG instead and add that.`
       : `${f.name} is in an image format this browser can’t open. Try a JPEG or PNG.`
   if (e instanceof EngineError) return 'Cornerfold was updated while this tab was open. Reload the page, then add your files again.'
   return `Couldn’t read ${f.name}. It is damaged beyond what Cornerfold can repair, or it isn’t really a PDF.`
@@ -349,7 +356,7 @@ async function decodeImage(f: File, buf: ArrayBuffer) {
     return { bytes: cleaned ?? new Uint8Array(buf), mime: type as 'image/png' | 'image/jpeg', width, height }
   }
 
-  const bmp = await createImageBitmap(new Blob([buf], { type }), { imageOrientation: 'from-image' })
+  const bmp = await decodePicture(new Blob([buf], { type }))
   const canvas = document.createElement('canvas')
   let keepAlpha = false
   try {

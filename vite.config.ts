@@ -134,6 +134,7 @@ export default defineConfig({
               'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
               'image/jpeg': ['.jpg', '.jpeg'],
               'image/png': ['.png'],
+              'image/heic': ['.heic'],
             },
           },
         ],
@@ -150,7 +151,7 @@ export default defineConfig({
         // The locking engine (.wasm) is cached too, so Protect with password works offline like everything else.
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,txt,wasm,bcmap,pfb,ttf,icc}'],
         // The link-preview image is for chat apps and social sites, not for the app itself.
-        globIgnores: ['og.png', 'ocr/**'],
+        globIgnores: ['og.png', 'ocr/**', 'assets/{libheif,heic.worker}-*'],
         // Text recognition's engine and data: kept the first time they are used, then served from that copy, so OCR
         // works offline after one use. A new engine has a new folder; the old one's files age out of the cache.
         runtimeCaching: [
@@ -169,6 +170,12 @@ export default defineConfig({
             urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/ocr/'),
             handler: 'CacheFirst',
             options: { cacheName: 'ocr', expiration: { maxEntries: 60, purgeOnQuotaError: true } },
+          },
+          // The decoder for iPhone photos, in the same way: Safari never needs it, and nor do most people.
+          {
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/assets\/(libheif|heic\.worker)-/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'heic', expiration: { maxEntries: 4, purgeOnQuotaError: true } },
           },
         ],
         // pdf.js worker is ~1 MB; cache it so the app works fully offline.
