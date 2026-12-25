@@ -1,6 +1,7 @@
 # Security review
 
-What was looked at, what was found, and what is not covered. Written on 24 December 2026, for the release after 1.31.0.
+What was looked at, what was found, and what is not covered. Written on 24 December 2026, for the release after 1.31.0,
+and added to on 25 December 2026, when a copy of the app was attacked again before 1.32.1.
 
 **Who did it.** The same AI that writes Cornerfold (Claude), working with KnightShift Labs. It is a self-review, not an
 independent audit: it can find mistakes, but it shares its author's blind spots. No outside person has audited
@@ -24,6 +25,25 @@ Cornerfold. Reports from anyone who looks are welcome (see [SECURITY.md](../SECU
 | The job that publishes releases also ran every package used to build them, with the right to push to the repository and to sign | One bad package could have published or signed something | Split in two: the job that runs packages can only read, and the one that tags, signs and publishes runs none |
 | Cancel in the middle of a page in Read text in scans was never answered by the text reader | Cornerfold stayed busy until it was reloaded, losing the open files. Nothing leaked | Stopping now ends the wait itself, and the abandoned work can no longer change anything |
 | Weekly mutation testing named one part of the redaction code by line numbers that later edits would have moved | It would have quietly tested the wrong lines | A test fails when a range no longer starts at its function |
+
+## Found and fixed in the second round (25 December 2026)
+
+A copy of the app was set up away from the live site and attacked with files made for the purpose: 28 ways for one page to
+hold on to another, 20 PDFs and 23 Word files built to hang or crash the page, ten kinds of tampered saved settings, and
+4,500 files broken at random.
+
+| What | Effect | Fixed by |
+|---|---|---|
+| A page that stayed could bring what a redacted, deleted or split-off page held into the export: through a list of drawings they share, a chain of actions, a reply to a note, an article, private data of the program that made the file, or accessibility tags | In every version up to 1.32.0, 23 of the 28 ways left the original in the file, unseen but there. It broke promise 2 below for files made in those ways | Pages that are left out are emptied while the others are copied, so whatever points at one finds nothing there. Then each page keeps only what it uses (`src/lib/leftOut.ts`) |
+| Two pages that each show a part of one picture or drawing | Redacting one left its part in the other, off the edge or under a clip | Such pages are found and exported as pictures of what they show (`src/lib/otherViews.ts`). If it can't be told, the page counts as one |
+| A file of 5 KB can say it has 33 million pages | The tab froze | A limit of 10,000 pages open at once, with a message |
+| Lists in a PDF that name each other without end (destinations, attached files, page labels, form fields) | An export went on until it was cancelled, or failed | Each part of a file is read once |
+| A word of millions of letters, a picture that claims 60,000 × 60,000 pixels, or 200,000 page breaks in a Word file | Reading went on until it was cancelled | Lines are broken in a few steps whatever the length; the limits on pictures and pages count here too |
+| Form fields named like something built into JavaScript | Program code was written into the field | Only answers that were given are looked up |
+| A half-destroyed part kept in a repaired file | The file could be shown but not exported | The repair reads its own result back |
+
+What was tried and did nothing: script in names and settings, web addresses and local files named in Word files, styles and
+footnotes that refer to themselves, tables 20,000 deep, pages of impossible sizes, and settings of any kind of nonsense.
 
 ## How each promise is kept, and checked
 
@@ -70,6 +90,8 @@ others that Cornerfold doesn't use are switched off for the site.
 
 ## Not covered
 
+- A picture placed on a kept page through a pattern, a mask or a stamp's own look, when a redacted page shows more of the
+  same picture. Clipping to a shape that isn't a box counts as the box around it.
 - An independent audit, and formal penetration testing.
 - The browser itself, extensions, and the device. An extension allowed to read pages can read an open file.
 - Cloudflare and GitHub. Someone with control of either account could change the site; the daily check would notice, but
