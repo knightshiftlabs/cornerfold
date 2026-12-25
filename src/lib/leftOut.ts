@@ -70,6 +70,7 @@ function tidy(doc: PDFDocument, page: PDFPage, done: Set<PDFObject>) {
 
   const annots = listOf(doc, page.node.get(N('Annots')))
   const here: PDFObject[] = []
+  const actions = new Map<PDFObject, boolean>()
   for (const ref of annots) {
     const a = ctx.lookup(ref)
     if (!(a instanceof PDFDict)) continue
@@ -78,9 +79,9 @@ function tidy(doc: PDFDocument, page: PDFPage, done: Set<PDFObject>) {
     if (gone('IRT')) for (const k of ['IRT', 'RT']) a.delete(N(k))
     if (a.get(N('Subtype')) === N('Popup') && gone('Parent')) continue
     if (gone('Popup')) a.delete(N('Popup'))
-    for (const k of ['A', 'PA']) leadsSomewhere(doc, a, k)
+    for (const k of ['A', 'PA']) leadsSomewhere(doc, a, k, actions)
     const more = ctx.lookup(a.get(N('AA')))
-    if (more instanceof PDFDict) for (const k of more.keys()) leadsSomewhere(doc, more, k.decodeText())
+    if (more instanceof PDFDict) for (const k of more.keys()) leadsSomewhere(doc, more, k.decodeText(), actions)
     here.push(ref)
   }
   if (here.length !== annots.length) page.node.set(N('Annots'), ctx.obj(here))
@@ -105,17 +106,28 @@ function dropPrivate(doc: PDFDocument, pages: readonly PDFPage[]) {
 }
 const isThere = (o: PDFObject | undefined) => !!o && o !== PDFNull
 
-/** Takes a jump to a page that is gone out of a chain of actions, and keeps the rest of the chain. */
-function leadsSomewhere(doc: PDFDocument, holder: PDFDict, key: string, depth = 0) {
+/**
+ * Takes a jump to a page that is gone out of a chain of actions, and keeps the rest of the chain. `known` holds the
+ * actions already looked at, true for the ones that stay: a chain can lead back to itself, or fan out without end.
+ */
+function leadsSomewhere(doc: PDFDocument, holder: PDFDict, key: string, known: Map<PDFObject, boolean>, depth = 0) {
   const ctx = doc.context
   const ok = (o: PDFObject | undefined) => {
     const a = ctx.lookup(o)
     if (!(a instanceof PDFDict) || depth > 32) return false
+    const before = known.get(a)
+    if (before !== undefined) return before
+    known.set(a, true)
+    const stays = check(a)
+    known.set(a, stays)
+    return stays
+  }
+  const check = (a: PDFDict) => {
     if (a.get(N('S')) === N('GoTo')) {
       const d = ctx.lookup(a.get(N('D')))
       if (d instanceof PDFArray && !isThere(ctx.lookup(d.get(0)))) return false
     }
-    if (a.has(N('Next'))) leadsSomewhere(doc, a, 'Next', depth + 1)
+    if (a.has(N('Next'))) leadsSomewhere(doc, a, 'Next', known, depth + 1)
     return true
   }
   const v = holder.get(N(key))

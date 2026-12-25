@@ -1,4 +1,5 @@
 import { useStore } from './store'
+import { DAMAGED } from './damaged'
 import { runJob } from './engine'
 import { ingestFiles } from './ingest'
 import { plain } from './bytes'
@@ -41,8 +42,8 @@ export function download(bytes: Uint8Array, name: string, type: string) {
 
 export const message = (e: unknown) => {
   const text = e instanceof Error ? e.message : String(e)
-  // The PDF engine's parser errors are unreadable; translate the common case.
-  if (/parse|invalid object|xref/i.test(text)) return 'one of the files is damaged in a way Cornerfold can’t repair.'
+  // What the PDF engine says about a file it can't follow is no use to anyone; say what it means.
+  if (DAMAGED.test(text)) return 'one of the files is damaged in a way Cornerfold can’t repair.'
   return text
 }
 

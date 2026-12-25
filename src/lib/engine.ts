@@ -1,5 +1,6 @@
 import { engineWorker } from './platform'
 import { TOO_SLOW, jobLimitMs, onStop, throwIfCancelled } from './cancel'
+import { DAMAGED } from './damaged'
 import { useStore, type Page, type Source } from './store'
 import type { UnlockResult } from './unlock'
 import type { Block, Notes, Setup } from './wordRead'
@@ -86,9 +87,6 @@ export async function runJob(op: 'merge' | 'split' | 'compress' | 'blank' | 'sta
   }
   return sendOrRepair(op, pages, name, () => useStore.getState().sources, options)
 }
-
-/** Errors that mean a file could be shown but not read well enough to write a new one from it. */
-const DAMAGED = /parse|invalid object|xref|cannot read propert|expected instance of|undefined is not/i
 
 /**
  * A damaged file can be shown (the reader is forgiving) and still fail on export (the writer is not). When that happens
