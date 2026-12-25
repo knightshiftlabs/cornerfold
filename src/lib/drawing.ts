@@ -36,6 +36,8 @@ export interface Scene {
   /** What cells hold, for a chart saved without its numbers: "Sheet1!$B$2:$B$9". */
   cells?(ref: string): (string | number | null)[]
   region?: Region
+  /** Inside a group: where its shapes, which are placed in the group's own measure, stand on the page. */
+  into?: (b: Box) => Box
   /** Something couldn't be drawn. */
   missed(): void
 }
@@ -46,12 +48,20 @@ interface Frame {
   flipH: boolean
   flipV: boolean
 }
-export function frameOf(xfrm: Node | undefined): Frame | undefined {
+function frameOf(xfrm: Node | undefined, s: Pick<Scene, 'into'>): Frame | undefined {
   const [off, ext] = [kid(xfrm, 'off'), kid(xfrm, 'ext')]
   if (!off || !ext) return undefined
-  const [x, y, w, h] = [pt(off.attrs.x), pt(off.attrs.y), pt(ext.attrs.cx), pt(ext.attrs.cy)]
-  if (![x, y, w, h].every((v) => Math.abs(v) < 1e5)) return undefined
-  return { box: { x, y, w: Math.max(0, w), h: Math.max(0, h) }, turn: num(xfrm!.attrs.rot) / 60_000, flipH: flag(xfrm!.attrs.flipH), flipV: flag(xfrm!.attrs.flipV) }
+  const turn = num(xfrm!.attrs.rot) / 60_000
+  const own = { x: pt(off.attrs.x), y: pt(off.attrs.y), w: pt(ext.attrs.cx), h: pt(ext.attrs.cy) }
+  let box = s.into?.(own) ?? own
+  // One lying on its side is made wider where the group is made taller.
+  if (s.into && Math.abs((((turn % 180) + 180) % 180) - 90) < 45) {
+    const [cx, cy] = [own.x + own.w / 2, own.y + own.h / 2]
+    const side = s.into({ x: cx - own.h / 2, y: cy - own.w / 2, w: own.h, h: own.w })
+    box = { x: side.x + (side.w - side.h) / 2, y: side.y + (side.h - side.w) / 2, w: side.h, h: side.w }
+  }
+  if (![box.x, box.y, box.w, box.h].every((v) => Math.abs(v) < 1e5)) return undefined
+  return { box: { ...box, w: Math.max(0, box.w), h: Math.max(0, box.h) }, turn, flipH: flag(xfrm!.attrs.flipH), flipV: flag(xfrm!.attrs.flipV) }
 }
 
 const FILLS = /^(noFill|solidFill|gradFill|blipFill|pattFill|grpFill)$/
@@ -73,7 +83,7 @@ export async function readFill(n: Node | undefined, s: Scene, own?: Colour, grou
       const colour = colourIn(g, s.theme, own)
       return colour ? [{ at: Math.min(1, Math.max(0, pct(g.attrs.pos))), colour }] : []
     })
-    if (stops.length < 2) return stops[0]?.colour ?? null
+    if (stops.length < 2) return stops[0]?.colour // none at all: it goes by the shape's style
     const path = kid(n, 'path')
     if (path) {
       const r = kid(path, 'fillToRect')?.attrs ?? {}
@@ -189,24 +199,18 @@ export async function drawTree(tree: Node | undefined, s: Scene, inherit?: (sp: 
     else if (n.name === 'grpSp' && depth < 30) {
       const pr = kid(n, 'grpSpPr')
       const x = kid(pr, 'xfrm')
-      const f = frameOf(x)
+      const f = frameOf(x, s)
       const own = await readFill(fillNode(pr), s, undefined, group)
-      const inner = () => drawTree(n, s, inherit, own === undefined ? group : own, depth + 1)
+      const inner = (scene: Scene) => drawTree(n, scene, inherit, own === undefined ? group : own, depth + 1)
       if (!f) {
-        await inner()
+        await inner(s)
         continue
       }
       const [from, size] = [kid(x, 'chOff')?.attrs, kid(x, 'chExt')?.attrs]
       const [kx, ky] = [pt(size?.cx) ? f.box.w / pt(size?.cx) : 1, pt(size?.cy) ? f.box.h / pt(size?.cy) : 1]
-      await turned(s.pen, f, async () => {
-        const [dx, dy] = [f.box.x - pt(from?.x) * kx, f.box.y - pt(from?.y) * ky]
-        s.pen.matrix(kx, 0, 0, ky, dx, dy)
-        const o = s.pen.linkOffset
-        const kept = o
-        s.pen.linkOffset = o && Math.abs(kx - ky) < 0.01 && !f.turn && !f.flipH && !f.flipV ? [o[0] + dx * o[2], o[1] + dy * o[2], o[2] * kx] : null
-        await inner()
-        s.pen.linkOffset = kept
-      })
+      // Only places and sizes follow the group: its lines stay as thick, and its letters as large, as they are.
+      const into = (b: Box): Box => ({ x: f.box.x + (b.x - pt(from?.x)) * kx, y: f.box.y + (b.y - pt(from?.y)) * ky, w: b.w * kx, h: b.h * ky })
+      await turned(s.pen, f, () => inner({ ...s, into }))
     }
   }
 }
@@ -229,14 +233,15 @@ async function drawShape(n: Node, s: Scene, inherit?: Parameters<typeof drawTree
   const own = kid(n, 'spPr')
   // Each thing is taken from the first that says it: the shape, its layout's, its master's.
   const line = [own, ...(from?.boxes ?? [])]
-  const f = line.map((p) => frameOf(kid(p, 'xfrm'))).find(Boolean)
+  const f = line.map((p) => frameOf(kid(p, 'xfrm'), s)).find(Boolean)
   if (!f) return
   const style = await styleOf(kid(n, 'style'), s)
   const geometry = line.find((p) => kid(p, 'prstGeom') ?? kid(p, 'custGeom'))
-  let fill: Fill | null | undefined
-  for (const p of line) if ((fill = await readFill(fillNode(p), s, undefined, group)) !== undefined) break
-  let stroke = await readLine(kid(line.find((p) => kid(p, 'ln')), 'ln'), s, undefined, style.line)
+  // Its own style comes before what the layout says.
+  let fill = await readFill(fillNode(own), s, undefined, group)
   if (fill === undefined) fill = style.fill
+  for (const p of line.slice(1)) if (fill === undefined) fill = await readFill(fillNode(p), s, undefined, group)
+  let stroke = await readLine(kid(own, 'ln'), s, undefined, style.line ?? (await readLine(kid(line.slice(1).find((p) => kid(p, 'ln')), 'ln'), s)))
   const shape = shapeOf(geometry, f.box)
   const isLine = n.name === 'cxnSp' || (f.box.w === 0 || f.box.h === 0)
   if (n.name === 'cxnSp' && stroke === undefined) stroke = { colour: BLACK, width: 0.75 }
@@ -299,7 +304,7 @@ async function drawPicture(n: Node, s: Scene, inherit?: Parameters<typeof drawTr
   const from = inherit?.(n)
   if (from === null) return
   const pr = kid(n, 'spPr')
-  const f = [pr, ...(from?.boxes ?? [])].map((p) => frameOf(kid(p, 'xfrm'))).find(Boolean)
+  const f = [pr, ...(from?.boxes ?? [])].map((p) => frameOf(kid(p, 'xfrm'), s)).find(Boolean)
   if (!f) return
   const picture = await readPicture(kid(n, 'blipFill'), s)
   const style = await styleOf(kid(n, 'style'), s)
@@ -319,7 +324,7 @@ async function drawPicture(n: Node, s: Scene, inherit?: Parameters<typeof drawTr
 async function drawFrame(n: Node, s: Scene, inherit?: Parameters<typeof drawTree>[2]) {
   const from = inherit?.(n)
   if (from === null) return
-  const f = frameOf(kid(n, 'xfrm')) ?? from?.boxes.map((p) => frameOf(kid(p, 'xfrm'))).find(Boolean)
+  const f = frameOf(kid(n, 'xfrm'), s) ?? from?.boxes.map((p) => frameOf(kid(p, 'xfrm'), s)).find(Boolean)
   const data = kid(n, 'graphic', 'graphicData')
   if (!f || !data) return
   const table = kid(data, 'tbl')
@@ -340,7 +345,10 @@ async function drawFrame(n: Node, s: Scene, inherit?: Parameters<typeof drawTree
       s.pen.move(f.box.x, f.box.y)
       const o = s.pen.linkOffset
       s.pen.linkOffset = o && [o[0] + f.box.x * o[2], o[1] + f.box.y * o[2], o[2]]
-      await drawTree(tree, { ...s, part })
+      // Its shapes are placed in its own measure: as large as it is itself, whatever a group round it makes of it.
+      const own = frameOf(kid(n, 'xfrm'), {})?.box ?? f.box
+      const [kx, ky] = [own.w ? f.box.w / own.w : 1, own.h ? f.box.h / own.h : 1]
+      await drawTree(tree, { ...s, part, into: s.into && ((b) => ({ x: b.x * kx, y: b.y * ky, w: b.w * kx, h: b.h * ky })) })
       s.pen.linkOffset = o
     })
     return
@@ -351,10 +359,25 @@ async function drawFrame(n: Node, s: Scene, inherit?: Parameters<typeof drawTree
   // Older files keep that picture in a drawing of the old kind.
   const old = kid(data, 'oleObj')?.attrs.spid
   const vml = old && s.file.first(s.part, 'vmlDrawing')
-  const at = vml && oldPictures(s.file, vml).find((p) => p.id === old)?.part
+  const at = vml && oldPictures(s.file, vml).find((p) => p.ids.includes(old))?.part
   if (!at) return s.missed()
   const image = await s.pictures.get(at, s.file.bytes(at))
   if (image) await turned(s.pen, f, async () => s.pen.picture({ image }, f.box))
+}
+/** Players, buttons and the like, whose last look is kept in a drawing of the old kind. */
+export async function drawControls(controls: Node | undefined, s: Scene) {
+  for (const c of kids(controls, 'control')) {
+    const pic = kid(c, 'pic')
+    if (pic) {
+      await drawPicture(pic, s)
+      continue
+    }
+    const vml = s.file.first(s.part, 'vmlDrawing')
+    const old = vml && c.attrs.spid ? oldPictures(s.file, vml).find((p) => p.ids.some((id) => id === c.attrs.spid || id === `_x0000_s${c.attrs.spid}`)) : undefined
+    const image = old && (await s.pictures.get(old.part, s.file.bytes(old.part)))
+    if (!old || !old.width || !old.height) s.missed()
+    else if (image) s.pen.picture({ image }, { x: old.left, y: old.top, w: old.width, h: old.height })
+  }
 }
 function diagramShapes(s: Scene, ids: Node): string | undefined {
   const parts = [...s.file.rels(s.part).values()].filter((l: Link) => l.type === 'diagramDrawing' && s.file.bytes(l.target))
@@ -405,9 +428,11 @@ function readPara(p: Node, s: Scene, from: TextFrom, own: Node | undefined, shri
     for (const [i, l] of looks.entries()) {
       // The shape's style colours its text unless the text itself says otherwise.
       if (from.colour && l !== r && i >= 0) break
-      const f = l.kids.find((k) => /^(solidFill|gradFill|noFill)$/.test(k.name))
+      const f = l.kids.find((k) => /^(solidFill|gradFill|pattFill|noFill)$/.test(k.name))
       if (!f) continue
-      colour = f.name === 'solidFill' ? colourIn(f, s.theme) : f.name === 'gradFill' ? colourIn(kid(f, 'gsLst', 'gs'), s.theme) : [0, 0, 0, 0]
+      const inside = f.name === 'gradFill' ? kid(f, 'gsLst', 'gs') : f.name === 'pattFill' ? kid(f, 'fgClr') : f
+      // Hollow letters show by their outline alone; they are set in its colour.
+      colour = f.name === 'noFill' ? (colourIn(kid(looks.find((x) => kid(x, 'ln')), 'ln', 'solidFill'), s.theme) ?? [0, 0, 0, 0]) : colourIn(inside, s.theme)
       break
     }
     if (linked && !(r && kid(r, 'solidFill') && kid(r, 'hlinkClick')?.kids.length)) colour = linked
@@ -465,7 +490,7 @@ function readPara(p: Node, s: Scene, from: TextFrom, own: Node | undefined, shri
   const ln = part('lnSpc')
   return {
     spans,
-    align: ALGN[attr('algn') ?? 'l'] ?? 'left',
+    align: ALGN[attr('algn') ?? (flag(attr('rtl')) ? 'r' : 'l')] ?? 'left',
     left: pt(attr('marL')),
     indent: pt(attr('indent')),
     before: space(part('spcBef'), 0),
@@ -495,17 +520,20 @@ function setText(body: Node, width: number, s: Scene, from: TextFrom, wrap: bool
   const own = kid(body, 'lstStyle')
   const paras: SetPara[] = kids(body, 'p').slice(0, 5000).map((p) => {
     const para = readPara(p, s, from, own, shrink, counters)
-    const first = para.indent < 0 && para.bullet ? 0 : para.indent
     const long = para.bullet ? s.type.width(`${para.bullet.text} `, para.bullet.style) : 0
     // A bullet wider than its room pushes the first line along.
     const push = para.bullet ? Math.max(0, long + para.indent) : 0
-    const lines = breakLines(s.type, para.spans, (i) => Math.max(1, width - para.left - (i === 0 ? Math.max(first, 0) + push : 0)), wrap)
+    const lines = breakLines(s.type, para.spans, (i) => Math.max(1, width - para.left - (i ? 0 : para.bullet ? push : para.indent)), wrap)
     const heights = lines.map((l) => (para.lines.points !== undefined ? para.lines.points : (l.above + l.below) * Math.max(0.1, (para.lines.times ?? 1) - tighten)))
     return { para, lines, heights }
   })
-  let tall = 0
-  paras.forEach((p, i) => (tall += (i ? p.para.before : 0) + p.heights.reduce((a, h) => a + h, 0) + (i < paras.length - 1 ? p.para.after : 0)))
-  return { paras, tall }
+  let [tall, needed] = [0, 0]
+  paras.forEach((p, i) => {
+    tall += (i ? p.para.before : 0) + p.heights.reduce((a, h) => a + h, 0)
+    if (p.para.spans.some((x) => x.text.trim())) needed = tall
+    if (i < paras.length - 1) tall += p.para.after
+  })
+  return { paras, tall, needed }
 }
 
 export async function drawText(body: Node, box: Box, s: Scene, from: TextFrom): Promise<void> {
@@ -530,8 +558,10 @@ export async function drawText(body: Node, box: Box, s: Scene, from: TextFrom): 
   const gap = pt(say('spcCol'))
   const width = cols > 1 ? (inner.w - gap * (cols - 1)) / cols : inner.w
   let set = setText(body, width, s, from, wrap, shrink, tighten)
-  // PowerPoint shrinks text to its box when it is opened there; files other programs make leave that to it.
-  if (fit?.name === 'normAutofit') for (let i = 0; i < 12 && set.tall > inner.h * cols * 1.02 && shrink > 0.3; i++) set = setText(body, width, s, from, wrap, (shrink *= 0.94), tighten)
+  // PowerPoint shrinks text to its box and writes down by how much; files other programs make leave that to it.
+  // As there, empty lines after the last words don't count.
+  if (fit?.name === 'normAutofit' && fit.attrs.fontScale === undefined && fit.attrs.lnSpcReduction === undefined)
+    for (let i = 0; i < 20 && set.needed > inner.h * cols * 1.03 && shrink > 0.3; i++) set = setText(body, width, s, from, wrap, (shrink *= 0.96), tighten)
   const anchor = say('anchor') ?? 't'
   const top = cols > 1 || anchor === 't' ? 0 : anchor === 'ctr' ? (inner.h - set.tall) / 2 : anchor === 'b' ? inner.h - set.tall : 0
   // Centred as a block, too, when the frame asks for it.
@@ -546,23 +576,25 @@ export async function drawText(body: Node, box: Box, s: Scene, from: TextFrom): 
         const x0 = inner.x + shift + col * (width + gap)
         const natural = line.above + line.below
         const base = y + (para.lines.points !== undefined ? heights[k] - line.below - Math.max(0, heights[k] - natural) * 0.2 : heights[k] - line.below)
+        // Written from right to left: set as if from the left, and then each piece put where a mirror would show it.
+        const put = (x: number, w: number) => (para.rtl ? 2 * x0 + width - x - w : x)
+        const align = para.rtl && para.align === 'right' ? 'left' : para.rtl && para.align === 'left' ? 'right' : para.align
         let x = x0 + para.left
         let room = width - para.left
         if (k === 0) {
           if (para.bullet) {
             const at = x0 + para.left + para.indent
-            const long = s.type.width(`${para.bullet.text} `, para.bullet.style)
-            const push = Math.max(0, long + para.indent)
+            const long = s.type.width(para.bullet.text, para.bullet.style)
+            const push = Math.max(0, s.type.width(`${para.bullet.text} `, para.bullet.style) + para.indent)
             x += push
             room -= push
-            const lead = para.align === 'center' ? (room - line.width) / 2 : para.align === 'right' ? room - line.width : 0
-            await s.pen.text(para.bullet.text, para.bullet.style, at + lead, base)
+            const lead = align === 'center' ? (room - line.width) / 2 : align === 'right' ? room - line.width : 0
+            await s.pen.text(para.bullet.text, para.bullet.style, put(at + lead, long), base)
           } else (x += para.indent), (room -= para.indent)
         }
-        const right = para.align === 'right' ? !para.rtl : para.rtl && para.align === 'left'
-        const spread = para.align === 'justify' && k < lines.length - 1
+        const spread = align === 'justify' && k < lines.length - 1
         const gaps = spread ? line.spans.reduce((n, q) => n + (q.text.match(/ /g)?.length ?? 0), 0) : 0
-        await s.pen.line(line, para.align === 'center' ? x + (room - line.width) / 2 : right ? x + room - line.width : x, base, gaps ? Math.max(0, (room - line.width) / gaps) : 0)
+        await s.pen.line(line, put(align === 'center' ? x + (room - line.width) / 2 : align === 'right' ? x + room - line.width : x, spread ? room : line.width), base, gaps ? Math.max(0, (room - line.width) / gaps) : 0)
         y += heights[k]
       }
       y += para.after

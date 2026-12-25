@@ -2,7 +2,7 @@
 // real text. Hidden slides are left out, as PowerPoint leaves them out; animations end where they end.
 import { PDFDocument } from '@cantoo/pdf-lib'
 import { drawChart } from './chart'
-import { drawTree, EMU, type Levels, ofTheme, readFill, type Scene } from './drawing'
+import { drawControls, drawTree, EMU, type Levels, ofTheme, readFill, type Scene } from './drawing'
 import { colourIn, readTheme, type Theme } from './officeColour'
 import type { Region } from './numberFormat'
 import { BadOfficeError, type Package } from './package'
@@ -75,6 +75,7 @@ export async function layOutSlides(file: Package, region: Region): Promise<{ byt
     if (ownsMaster && flag(layout?.xml.attrs.showMasterSp, true) && master) await drawTree(kid(master.xml, 'cSld', 'spTree'), scene(master.part, mapped(undefined)), plain)
     if (ownsMaster && layout) await drawTree(kid(layout.xml, 'cSld', 'spTree'), scene(layout.part, under), plain)
     await drawTree(kid(slide, 'cSld', 'spTree'), scene(part, mine), (n) => inherit(n, layout, master))
+    await drawControls(kid(slide, 'cSld', 'controls'), scene(part, mine))
     pen.finish()
   }
   if (!doc.getPageCount()) throw new Error(NOTHING_TO_PRINT)

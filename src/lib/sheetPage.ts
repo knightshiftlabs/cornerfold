@@ -647,7 +647,7 @@ class Plan {
       for (const m of /&G/i.test(text) ? text.matchAll(/&G/gi) : []) {
         const side = (/.*&([LCR])/is.exec(text.slice(0, m.index).replace(/&&/g, ''))?.[1] ?? 'C').toUpperCase()
         const id = side + (top ? 'H' : 'F') + ((top ? header === setup.firstHeader : footer === setup.firstFooter) && o.first ? 'FIRST' : (top ? setup.evenHeader : setup.evenFooter) !== undefined && even ? 'EVEN' : '')
-        const p = (this.logos ??= oldPictures(this.book.file, this.book.file.linked(this.sheet.part, kid(this.sheet.xml, 'legacyDrawingHF')?.attrs['r:id']))).find((x) => x.id.toUpperCase() === id)
+        const p = (this.logos ??= oldPictures(this.book.file, this.book.file.linked(this.sheet.part, kid(this.sheet.xml, 'legacyDrawingHF')?.attrs['r:id']))).find((x) => x.ids.some((i) => i.toUpperCase() === id))
         const image = p && (await pictures.get(p.part, this.book.file.bytes(p.part)))
         if (!p || !image) continue
         const [w, h] = [p.width || image.width * 0.75, p.height || image.height * 0.75]

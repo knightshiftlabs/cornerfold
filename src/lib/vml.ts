@@ -3,9 +3,12 @@
 import type { Package } from './package'
 
 export interface OldPicture {
-  id: string
+  /** What it is called, which may be in two places. */
+  ids: string[]
   /** The picture's own part of the file. */
   part: string
+  left: number
+  top: number
   width: number
   height: number
   /** On a sheet: from column, dots in, row, dots down, to the same of its other corner. */
@@ -26,11 +29,12 @@ export function oldPictures(file: Package, part: string | undefined): OldPicture
     const say = style?.[1] ?? style?.[2] ?? ''
     if (!target || /visibility:\s*hidden/i.test(say)) continue
     const long = (name: string) => {
-      const m = new RegExp(`(?:^|;)\\s*${name}:\\s*([\\d.]{1,12})(pt|px|in|cm|mm|pc)?`, 'i').exec(say)
-      return m ? Math.min(5000, Number(m[1]) * (UNITS[m[2]?.toLowerCase() ?? 'px'] ?? 1)) || 0 : 0
+      const m = new RegExp(`(?:^|;)\\s*${name}:\\s*(-?[\\d.]{1,12})(pt|px|in|cm|mm|pc)?`, 'i').exec(say)
+      return m ? Math.max(-5000, Math.min(5000, Number(m[1]) * (UNITS[m[2]?.toLowerCase() ?? 'px'] ?? 1))) || 0 : 0
     }
     const pins = /<x:Anchor>([\s\d,-]{1,200})<\/x:Anchor>/i.exec(piece)?.[1].split(',').map(Number)
-    out.push({ id: /(?:^|\s)id\s*=\s*["']([^"']{1,100})["']/i.exec(head)?.[1] ?? '', part: target, width: long('width'), height: long('height'), ...(pins?.length === 8 && pins.every((v) => v >= 0) ? { anchor: pins } : {}) })
+    const ids = [...head.matchAll(/(?:^|\s)(?:o:sp)?id\s*=\s*["']([^"']{1,100})["']/gi)].map((m) => m[1])
+    out.push({ ids, part: target, left: long('left') || long('margin-left'), top: long('top') || long('margin-top'), width: Math.max(0, long('width')), height: Math.max(0, long('height')), ...(pins?.length === 8 && pins.every((v) => v >= 0) ? { anchor: pins } : {}) })
   }
   return out
 }

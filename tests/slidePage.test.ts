@@ -4,7 +4,7 @@ import { installBrowserImageApis } from './helpers/canvas'
 import { NOTHING_TO_PRINT } from '../src/lib/sheetPage'
 import { SHAPES } from '../src/lib/shapeData'
 import { presetShape } from '../src/lib/geometry'
-import { deck, look, near, para, pngOf, pptx, shape, solid, xfrm } from './helpers/office'
+import { deck, look, near, para, pngOf, pptx, rels, shape, solid, xfrm } from './helpers/office'
 
 installBrowserImageApis()
 const THEME = `<theme><themeElements><clrScheme><dk1><srgbClr val="111111"/></dk1><lt1><srgbClr val="FFFFFF"/></lt1><dk2><srgbClr val="222266"/></dk2><lt2><srgbClr val="EEEEEE"/></lt2><accent1><srgbClr val="CC0000"/></accent1><accent2><srgbClr val="00CC00"/></accent2></clrScheme><fontScheme><majorFont><latin typeface="Georgia"/></majorFont><minorFont><latin typeface="Arial"/></minorFont></fontScheme><fmtScheme><fillStyleLst>${'<solidFill><schemeClr val="phClr"/></solidFill>'.repeat(3)}</fillStyleLst><lnStyleLst>${'<ln w="25400"><solidFill><schemeClr val="phClr"/></solidFill></ln>'.repeat(3)}</lnStyleLst><bgFillStyleLst/></fmtScheme></themeElements></theme>`
@@ -56,11 +56,75 @@ describe('PowerPoint to PDF', () => {
     expect(sizes[1]).toBeCloseTo(sizes[0] / 2, 1)
   })
 
+  it('trusts the size PowerPoint settled on, and shrinks text itself only where nothing says by how much', async () => {
+    const box = (fit: string, rest = '') => `<sp><nvSpPr><cNvPr id="2" name=""/><cNvSpPr/><nvPr/></nvSpPr><spPr>${xfrm(50, 50, 300, 100)}</spPr><txBody><bodyPr>${fit}</bodyPr>${para('words', '', '<rPr sz="4000"/>').repeat(2)}${rest}</txBody></sp>`
+    const sizes = await Promise.all([box(''), box('<normAutofit fontScale="90000"/>'), box('<normAutofit/>'), box('<normAutofit/>', '<p><endParaRPr sz="4000"/></p>'.repeat(9))].map(async (b) => (await look((await deck(pptx([b]))).bytes))[0].words[0].size))
+    const [whole, told, own, trailing] = sizes.map((v) => v / sizes[0])
+    expect(whole).toBe(1)
+    expect(told).toBeCloseTo(0.9, 2)
+    expect(own).toBeLessThan(1)
+    expect(own).toBeGreaterThan(0.85)
+    expect(trailing).toBeCloseTo(own, 5) // empty lines after the last words don't count (regression)
+  })
+
+  it('gives a first line that hangs out to the left all the room it has (regression)', async () => {
+    const [p] = await look((await deck(pptx([shape(xfrm(100, 100, 150, 60), '', para('Group of words', '<pPr marL="1270000" indent="-1270000"/>'))]))).bytes)
+    expect(p.words[0].text).toBe('Group of words')
+    expect(p.words[0].x).toBeCloseTo(107.2, 0)
+  })
+
+  it('sets writing from right to left at the right, its bullet before it (regression)', async () => {
+    const lists = '<pPr marL="254000" indent="-254000" rtl="1"><buChar char="•"/></pPr>'
+    const [p, q] = await look((await deck(pptx([shape(xfrm(100, 100, 400, 60), '', para('abc', lists)), shape(xfrm(100, 100, 400, 60), '', para('abc', '<pPr rtl="1" algn="l"/>'))]))).bytes)
+    const [mark, word] = [p.find('•')!, p.find('abc')!]
+    expect(mark.x + mark.width).toBeCloseTo(492.8, 0)
+    expect(word.x + word.width).toBeCloseTo(472.8, 0)
+    expect(q.find('abc')!.x).toBeCloseTo(107.2, 0)
+  })
+
+  it('a shape’s own style comes before what its layout says, and hollow letters show in their outline’s colour (regression)', async () => {
+    const style = '<style><lnRef idx="0"/><fillRef idx="1"><schemeClr val="accent1"/></fillRef><effectRef idx="0"/><fontRef idx="minor"/></style>'
+    const layout = holder('title', `${xfrm(100, 100, 300, 100)}${solid('00FF00')}`)
+    const styled = holder('title', '', para('.')).replace('<txBody>', `${style}<txBody>`)
+    const gradient = shape(xfrm(100, 300, 100, 50), '<gradFill><lin ang="0"/></gradFill>').replace('</spPr>', `</spPr>${style}`)
+    const hollow = shape(xfrm(300, 300, 300, 100), '', para('OOO', '', `<rPr sz="6000" b="1"><ln w="12700">${solid('FF00FF')}</ln><noFill/></rPr>`))
+    const [p] = await look((await deck(pptx([styled + gradient + hollow], { layout, theme: THEME }))).bytes)
+    expect(await p.colour(250, 150)).toBe('cc0000')
+    expect(await p.colour(150, 325)).toBe('cc0000') // a gradient without colours goes by the style, too
+    expect(near(await p.colour(...(await inkIn(p, p.find('OOO')!))), 'ff00ff', 60)).toBe(true)
+  })
+
+  it('shows what another program made, and a player’s last picture, from a drawing of the old kind (regression)', async () => {
+    const at = (id: string, more: string) => `<v:shape id="Object_x0020_2" ${id} style='position:absolute;${more}'><v:imagedata o:relid="p"/></v:shape>`
+    const vml = `<xml>${at('o:spid="_x0000_s1026"', 'left:45pt;top:99pt;width:1pt;height:1pt')}${at('o:spid="_x0000_s2053"', 'left:300pt;top:100pt;width:100pt;height:50pt')}</xml>`
+    const made = `<graphicFrame><nvGraphicFramePr/>${xfrm(50, 50, 100, 100)}<graphic><graphicData uri="ole"><oleObj spid="_x0000_s1026" name="Chart"/></graphicData></graphic></graphicFrame>`
+    const slide = `<sld><cSld><spTree>${made}</spTree><controls><control spid="2053" name="Player"/><control spid="9" name="Lost"/></controls></cSld></sld>`
+    const { bytes, notes } = await deck(pptx([slide], { slideRels: [['old', 'vmlDrawing', '../drawings/d.vml']], parts: { 'ppt/drawings/d.vml': vml, 'ppt/drawings/_rels/d.vml.rels': rels(['p', 'image', '../media/a.png']), 'ppt/media/a.png': pngOf(4, 4, () => [0, 0, 255]) } }))
+    const [p] = await look(bytes)
+    expect([await p.colour(100, 100), await p.colour(350, 125), await p.colour(350, 175)]).toEqual(['0000ff', '0000ff', 'ffffff'])
+    expect(notes.pictures).toBe(1)
+  })
+
   it('draws a group turned, scaled and moved as one', async () => {
     const group = `<grpSp><nvGrpSpPr><cNvPr id="9" name=""/></nvGrpSpPr><grpSpPr><xfrm><off x="1270000" y="1270000"/><ext cx="2540000" cy="1270000"/><chOff x="0" y="0"/><chExt cx="1270000" cy="635000"/></xfrm></grpSpPr>${shape(xfrm(0, 0, 50, 50), solid('0000FF'))}</grpSp>`
     const [p] = await look((await deck(pptx([group]))).bytes)
     expect(near(await p.colour(190, 190), '0000ff')).toBe(true) // twice as large, 100 points in
     expect(near(await p.colour(210, 150), 'ffffff')).toBe(true)
+  })
+
+  it('a group’s own measure changes places and sizes, never how thick a line or how large a letter is (regression)', async () => {
+    // Four inner units to a point across, one down: the way older decks write their groups.
+    const inner = `<sp><nvSpPr><cNvPr id="2" name=""/></nvSpPr><spPr><xfrm><off x="100" y="100"/><ext cx="400" cy="100"/></xfrm><prstGeom prst="rect"/><ln w="12700">${solid('000000')}</ln></spPr><txBody><bodyPr/>${para('label', '', '<rPr sz="1200"><latin typeface="Arial"/></rPr>')}</txBody></sp>`
+    const turned = `<sp><nvSpPr><cNvPr id="3" name=""/></nvSpPr><spPr><xfrm rot="5400000"><off x="600" y="100"/><ext cx="100" cy="100"/></xfrm><prstGeom prst="rect"/>${solid('00AA00')}</spPr></sp>`
+    const group = `<grpSp><grpSpPr><xfrm><off x="1270000" y="1270000"/><ext cx="2540000" cy="2540000"/><chOff x="100" y="100"/><chExt cx="800" cy="200"/></xfrm></grpSpPr>${inner}${turned}</grpSp>`
+    const [p] = await look((await deck(pptx([group]))).bytes)
+    expect(p.find('label')!.size).toBeCloseTo(12, 0)
+    expect(near(await p.colour(150, 170), 'ffffff')).toBe(true)
+    expect(near(await p.colour(100, 150), 'ffffff')).toBe(false) // the outline, a point thick, on the group's left edge
+    expect(near(await p.colour(104, 150), 'ffffff')).toBe(true)
+    // The turned one: a quarter as wide as the group's 200 points is 25, half as tall is 100.
+    expect(near(await p.colour(237, 110), '00aa00')).toBe(true)
+    expect(near(await p.colour(255, 150), 'ffffff')).toBe(true)
   })
 
   it('draws a table with its own fills, and rows as tall as their words need', async () => {

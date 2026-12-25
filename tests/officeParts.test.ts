@@ -108,8 +108,8 @@ describe('the old symbol fonts', () => {
 describe('pictures placed the old way', () => {
   const vml = (inside: string) => new Package(zip({ 'xl/d.vml': `<xml>${inside}<br></xml>`, 'xl/_rels/d.vml.rels': rels(['r1', 'image', 'media/a.png'], ['r2', 'image', 'https://example.com/a.png', true]), 'xl/media/a.png': 'x' }))
   it('are found with their size and where they are pinned, though the file isn’t proper XML', () => {
-    const [p, ...more] = oldPictures(vml(`<v:shape id="LH" style='position:absolute;width:96px;height:1in'><v:imagedata o:relid="r1" o:title="a"/><x:ClientData ObjectType="Pict"><x:Anchor>1, 5, 2, 0, 4, 10, 9, 3</x:Anchor></x:ClientData></v:shape>`), 'xl/d.vml')
-    expect(p).toEqual({ id: 'LH', part: 'xl/media/a.png', width: 72, height: 72, anchor: [1, 5, 2, 0, 4, 10, 9, 3] })
+    const [p, ...more] = oldPictures(vml(`<v:shape id="LH" o:spid="_x0000_s7" style='position:absolute;left:10pt;width:96px;height:1in'><v:imagedata o:relid="r1" o:title="a"/><x:ClientData ObjectType="Pict"><x:Anchor>1, 5, 2, 0, 4, 10, 9, 3</x:Anchor></x:ClientData></v:shape>`), 'xl/d.vml')
+    expect(p).toEqual({ ids: ['LH', '_x0000_s7'], part: 'xl/media/a.png', left: 10, top: 0, width: 72, height: 72, anchor: [1, 5, 2, 0, 4, 10, 9, 3] })
     expect(more).toEqual([])
   })
   it('leaves out hidden ones, ones kept elsewhere, and shapes with no picture', () => {
