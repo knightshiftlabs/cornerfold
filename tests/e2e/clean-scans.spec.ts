@@ -4,7 +4,8 @@ import { test, expect } from './fixtures'
 import { inkAt, pageSizes, seenText } from './pdf'
 import { redactTopOfPageOne } from './redacted'
 
-test.describe.configure({ timeout: 120_000 })
+// Long enough for the PDF reader to be started again, which takes 45 seconds when a browser leaves it unanswered.
+test.describe.configure({ timeout: 180_000 })
 
 /** The average brightness of a small patch of a page, 0 to 255, at each point (as fractions of the page). */
 async function brightness(bytes: Uint8Array, points: [number, number][]) {
@@ -43,7 +44,7 @@ test('a crooked grey scan comes out straight and white, and Undo brings it back'
   await expect(app.dialog().getByRole('img', { name: 'Page 1 cleaned' })).toBeVisible()
   await expect(app.dialog()).toContainText(/After, turned (2\.[89]|3\.[012])°/)
   await app.dialog().getByRole('button', { name: 'Clean up' }).click()
-  await expect(app.notice()).toHaveText(/Cleaned 1 page, and straightened it\./, { timeout: 60_000 })
+  await expect(app.notice()).toHaveText(/Cleaned 1 page, and straightened it\./, { timeout: 100_000 })
   // The page's own card shows the clean copy too: its left edge is no longer dark.
   const edge = () => app.card(1).locator('img').evaluate((i: HTMLImageElement) => {
     const c = document.createElement('canvas')
@@ -75,7 +76,7 @@ test('a photo of paper is cleaned too, and each fix can be switched off', async 
   await app.dialog().getByLabel('Straighten').uncheck()
   await app.dialog().getByLabel('Clear dark edges').uncheck()
   await app.dialog().getByRole('button', { name: 'Clean up' }).click()
-  await expect(app.notice()).toHaveText(/Cleaned 1 page\./, { timeout: 60_000 })
+  await expect(app.notice()).toHaveText(/Cleaned 1 page\./, { timeout: 100_000 })
   await app.tool(/Clean up scans/)
   await expect(app.dialog()).toContainText(/After, turned/, { timeout: 20_000 }) // still crooked
   for (const name of ['Straighten', 'Whiten the paper', 'Clear dark edges']) await app.dialog().getByLabel(name).uncheck()
@@ -89,7 +90,7 @@ test('pages with text are left alone, and it says so', async ({ app }) => {
   const before = (await seenText((await app.exportPdf()).bytes)).map((p) => p.items.length)
   await app.tool(/Clean up scans/)
   await app.dialog().getByRole('button', { name: 'Clean up' }).click()
-  await expect(app.notice()).toContainText('Cleaned 1 page', { timeout: 60_000 })
+  await expect(app.notice()).toContainText('Cleaned 1 page', { timeout: 100_000 })
   await expect(app.notice()).toContainText('4 pages with text, links or form fields aren’t plain scans and were left alone.')
   expect((await seenText((await app.exportPdf()).bytes)).map((p) => p.items.length)).toEqual(before)
 })

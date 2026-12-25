@@ -17,6 +17,9 @@
 /protect /tool/protect 200
 /unlock /tool/unlock 200
 /word-to-pdf /tool/word-to-pdf 200
+/excel-to-pdf /tool/excel-to-pdf 200
+/ppt-to-pdf /tool/ppt-to-pdf 200
+/heic-to-pdf /tool/heic-to-pdf 200
 /jpg-to-pdf /tool/jpg-to-pdf 200
 /pdf-to-jpg /tool/pdf-to-jpg 200
 /pdf-to-text /tool/pdf-to-text 200

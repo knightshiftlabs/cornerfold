@@ -34,7 +34,7 @@ export async function setDeviceText(doc: PDFDocument, field: PDFTextField, value
     const words: PlacedWord[] = []
     for (const [i, line] of lines.entries()) {
       if (!line.trim()) continue
-      const { image, p } = await devicePicture(doc, line, look)
+      const { image, p } = devicePicture(doc, line, look)
       const name = `Im${i}`
       xobjects[name] = image.ref
       const baseline = lines.length === 1 ? (h - size) / 2 + size * 0.22 : h - pad - (i + 1) * size * 1.2 + size * 0.25

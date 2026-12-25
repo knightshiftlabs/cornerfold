@@ -255,6 +255,8 @@ export default async function globalSetup() {
   // A JPEG 2000 picture (blue on the left, yellow on the right), which pdf.js draws with its own decoder.
   write('jpx.pdf', readFileSync('tests/fixtures/jpx.pdf'))
   write('memo.doc', Buffer.from('old Word file'))
+  for (const name of ['invoice.xlsx', 'sales.xlsx', 'charts.xlsx', 'letterhead.xlsx', 'deck.pptx']) write(name, readFileSync(join('tests/fixtures/office', name)))
+  write('accounts.xls', Buffer.from('old Excel file'))
   write('contract-v1.pdf', await contractPdf(1))
   write('contract-v1-resaved.pdf', await PDFDocument.load(await contractPdf(1)).then((d) => d.save({ useObjectStreams: false })))
   write('contract-v2.pdf', await contractPdf(2))

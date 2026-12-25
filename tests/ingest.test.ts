@@ -7,6 +7,7 @@ import { contains } from '../src/lib/bytes'
 import { fixture, formPdf, textPdf, unsupportedProtectionPdf } from './helpers/fixtures'
 import { PASSWORD, lockedPdf } from './helpers/lockedSamples'
 import { sampleDocx } from './helpers/word'
+import { rowsOf, xlsx } from './helpers/office'
 import { askPassword, askRestricted } from '../src/lib/passwords'
 import { stem } from '../src/lib/ingest'
 
@@ -22,7 +23,8 @@ vi.mock('../src/lib/pdf', async () => {
 vi.mock('../src/lib/engine', async () => {
   const { unlockPdf } = await import('../src/lib/unlock') // the real unlocking and layout, without the worker around them
   const { layOut } = await import('../src/lib/wordLayout')
-  return { getWorker: () => {}, runJob: vi.fn(), unlockInWorker: unlockPdf, layoutInWorker: layOut }
+  const { officeToPdf } = await import('../src/lib/officeToPdf')
+  return { getWorker: () => {}, runJob: vi.fn(), unlockInWorker: unlockPdf, layoutInWorker: layOut, officeInWorker: officeToPdf }
 })
 // The person's answers, scripted per test. A file's questions go through questionsFor, which here passes
 // each one to the same scripted askPassword and askRestricted.
@@ -58,6 +60,15 @@ describe('files that should be added', () => {
     expect(pageCount()).toBe(3)
     expect(useStore.getState().sources[useStore.getState().pages[0].sourceId].name).toBe('notes')
     expect(toast()).toBe('')
+  })
+
+  it('adds the pages of Excel and PowerPoint files, and says what was left out of them', async () => {
+    await ingestFiles([file(fixture('office/deck.pptx'), 'deck.pptx', ''), file(fixture('office/invoice.xlsx'), 'Invoice 42.xlsx', '')])
+    expect(pageCount()).toBe(10)
+    expect(Object.values(useStore.getState().sources).map((x) => x.name)).toEqual(['deck', 'Invoice 42'])
+    expect(toast()).toBe('')
+    await ingestFiles([file(fixture('office/sales.xlsx'), 'sales.xlsx', '')])
+    expect(toast()).toBe('sales.xlsx: 1 hidden sheet was left out.')
   })
 
   it('recognises a PDF by its name even when the browser gives no type', async () => {
@@ -124,10 +135,10 @@ describe('files that must be refused, each with its own explanation', () => {
     expect(toast()).toBe('empty.pdf is empty.')
   })
 
-  it('an iPhone photo the browser can’t decode, with a fix', async () => {
+  it('a broken iPhone photo, with a way round it', async () => {
     await ingestFiles([file(new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]), 'IMG_0001.HEIC', 'image/heic')])
     expect(pageCount()).toBe(0)
-    expect(toast()).toMatch(/iPhone photo \(HEIC\).*Most Compatible/)
+    expect(toast()).toMatch(/IMG_0001.HEIC couldn’t be opened as a HEIC photo.*Share it as a JPEG/)
   })
 
   it('a picture whose ending says image but whose bytes are not one gets the same notice as any undecodable picture', async () => {
@@ -143,18 +154,18 @@ describe('files that must be refused, each with its own explanation', () => {
   it('files that aren’t PDFs or images at all', async () => {
     await ingestFiles([file(new TextEncoder().encode('hello'), 'notes.txt', 'text/plain')])
     expect(pageCount()).toBe(0)
-    expect(toast()).toBe('notes.txt isn’t a PDF, an image or a Word file.')
+    expect(toast()).toBe('notes.txt isn’t a PDF, an image or a Word, Excel or PowerPoint file.')
     await ingestFiles([file(await textPdf(1), 'ok.pdf'), file(new Uint8Array(3), 'a.pages', 'application/octet-stream')])
     expect(pageCount()).toBe(1)
-    expect(toast()).toBe('a.pages isn’t a PDF, an image or a Word file.')
+    expect(toast()).toBe('a.pages isn’t a PDF, an image or a Word, Excel or PowerPoint file.')
   })
 
   it('names the files it couldn’t use, so a person who dropped a folder knows which (regression)', async () => {
     const junk = (name: string) => file(new Uint8Array(3), name, 'application/octet-stream')
-    await ingestFiles([junk('a.pages'), junk('b.xlsx')])
-    expect(toast()).toBe('a.pages and b.xlsx aren’t PDFs, images or Word files.')
-    await ingestFiles([junk('a.pages'), junk('b.xlsx'), junk('c.zip'), junk('d.mp4')])
-    expect(toast()).toBe('a.pages and 3 more files aren’t PDFs, images or Word files.')
+    await ingestFiles([junk('a.pages'), junk('b.odt')])
+    expect(toast()).toBe('a.pages and b.odt aren’t PDFs, images or Word, Excel or PowerPoint files.')
+    await ingestFiles([junk('a.pages'), junk('b.odt'), junk('c.zip'), junk('d.mp4')])
+    expect(toast()).toBe('a.pages and 3 more files aren’t PDFs, images or Word, Excel or PowerPoint files.')
   })
 
   it('turns a Word file into pages, with nothing to report when everything came across', async () => {
@@ -169,6 +180,23 @@ describe('files that must be refused, each with its own explanation', () => {
     expect(toast()).toBe('Couldn’t read broken.docx as a Word document. It may be damaged, or saved by a program that writes .docx differently.')
     await ingestFiles([file(new Uint8Array(3), 'old.doc', 'application/msword')])
     expect(toast()).toBe('old.doc is in Word’s older .doc format, which Cornerfold can’t read. Open it in Word and save it as .docx, then add it again.')
+  })
+
+  it('explains why an Excel or PowerPoint file can’t be opened: older, locked, damaged, or with nothing in it', async () => {
+    const container = (inside = '') => { const b = new Uint8Array(700); b.set([0xd0, 0xcf, 0x11, 0xe0]); b.set([...inside].flatMap((c) => [c.charCodeAt(0), 0]), 200); return b } // prettier-ignore
+    for (const [bytes, name, said] of [
+      [container(), 'accounts.xls', 'accounts.xls is in Excel’s older .xls format, which Cornerfold can’t read. Open it in Excel and save it as .xlsx, then add it again.'],
+      [container(), 'talk.ppt', 'talk.ppt is in PowerPoint’s older .ppt format'],
+      [container('EncryptedPackage'), 'pay.xlsx', 'pay.xlsx is locked with a password'],
+      [container('EncryptedPackage'), 'pay.docx', 'pay.docx is locked with a password'],
+      [new Uint8Array([1, 2, 3]), 'bad.pptx', 'Couldn’t read bad.pptx as a PowerPoint presentation'],
+      [xlsx(['<sheetData/>']), 'empty.xlsx', 'empty.xlsx has nothing in it to print'],
+      [xlsx([rowsOf([[1]])]), 'wrong.pptx', 'Couldn’t read wrong.pptx as a PowerPoint presentation'],
+    ] as const) {
+      await ingestFiles([file(bytes, name)])
+      expect(toast(), name).toContain(said)
+      expect(pageCount()).toBe(0)
+    }
   })
 })
 

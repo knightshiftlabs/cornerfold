@@ -35,7 +35,7 @@ export function EmptyState() {
             <>
               <h1 className="headline max-w-[13ch]">PDF tools that never see your files.</h1>
               <p className="mt-4 max-w-[46ch] text-base leading-relaxed text-muted sm:mt-7 sm:text-xl">
-                Merge, split, compress, sign, redact and read text in scans, and turn Word files into PDFs. Everything runs right here on your device, so your documents are
+                Merge, split, compress, sign, redact and read text in scans, and turn Word, Excel and PowerPoint files into PDFs. Everything runs right here on your device, so your documents are
                 never uploaded, stored or seen by anyone else.
               </p>
               <a href="#tools" className="mt-4 inline-block font-semibold text-link underline-offset-4 hover:underline">
@@ -77,7 +77,7 @@ export function EmptyState() {
             <button type="button" onClick={openSample} className="font-semibold text-link underline-offset-4 hover:underline">
               Try with a sample PDF
             </button>
-            <span className="hidden text-muted [@media(pointer:coarse)]:inline">Pick PDFs, photos or Word files from your phone. They stay on it.</span>
+            <span className="hidden text-muted [@media(pointer:coarse)]:inline">Pick PDFs, photos or Office files from your phone. They stay on it.</span>
           </div>
         </div>
         <PaperStack />

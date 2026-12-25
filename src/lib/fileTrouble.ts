@@ -13,3 +13,7 @@ export const TOO_LONG = 'too many pages'
 
 /** What a record holds under a name that comes from a file. A plain look-up would find JavaScript's own things under names like "constructor". */
 export const own = <T>(record: Record<string, T> | undefined, name: string): T | undefined => (record && Object.prototype.hasOwnProperty.call(record, name) ? record[name] : undefined)
+
+/** What the engine's reasons for not opening an Excel or PowerPoint file begin with; the reason follows. */
+export const OFFICE_TROUBLE = 'office: '
+export type OfficeTrouble = 'old' | 'locked' | 'bomb' | 'empty' | 'cells' | 'bad'

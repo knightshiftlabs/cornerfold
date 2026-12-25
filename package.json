@@ -64,6 +64,7 @@
     "@xmldom/xmldom": "0.8.15",
     "fflate": "^0.8.4",
     "jszip": "3.10.2",
+    "libheif-js": "1.23.7",
     "mammoth": "1.13.1",
     "pdfjs-dist": "6.5.438",
     "preact": "^11.3.0",
