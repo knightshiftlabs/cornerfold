@@ -266,7 +266,7 @@ export class Pen {
   }
   private async deviceRun(run: TextSet, x: number, y: number) {
     if (!run.text.trim()) return
-    const { image, p } = await devicePicture(this.doc, run.text, run.device!)
+    const { image, p } = devicePicture(this.doc, run.text, run.device!)
     this.picture({ image }, { x, y: y - p.ascent, w: p.width, h: p.ascent + p.descent })
     // The same words over it, unseen, so they can be searched and copied.
     const font = this.once(this.fonts, searchFont(this.doc), () => this.resource('Font', `F${this.fonts.size + 1}`, searchFont(this.doc)))

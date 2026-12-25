@@ -149,6 +149,7 @@ export class Type {
   }
 
   width(text: string, s: Style): number {
+    if (text.length > 100) return this.set(text, s).reduce((a, r) => a + r.width, 0)
     const key = `${s.font}|${s.size}|${s.bold ? 1 : 0}${s.italic ? 1 : 0}${s.shift ?? ''}|${s.spacing ?? 0}|${text}`
     let w = this.cache.get(key)
     if (w === undefined) {
