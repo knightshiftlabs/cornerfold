@@ -2,7 +2,7 @@
 // it is off again as soon as the scanner closes or the tab is hidden. What it sees stays in this tab: frames are looked
 // at to find the paper, and only the pictures that are taken are kept, until they are added or thrown away.
 
-export type CameraProblem = 'denied' | 'none' | 'busy' | 'unsupported'
+export type CameraProblem = 'denied' | 'none' | 'busy' | 'silent' | 'unsupported'
 export class CameraError extends Error {
   constructor(readonly problem: CameraProblem) {
     super(`camera: ${problem}`)

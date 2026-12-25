@@ -28,6 +28,12 @@ type View = { at: 'camera' } | { at: 'pages' } | { at: 'page'; id: string; corne
 
 /** How often the video is looked at while aiming. Each look waits for the last, so a slow phone just looks less often. */
 const LOOK_EVERY_MS = 110
+/**
+ * How long an open camera may show nothing before it is opened afresh, and how often that is tried. Some iPhones now and
+ * then open the camera and send no picture, above all in an app on the home screen.
+ */
+const SILENT_MS = 5000
+const SILENT_TRIES = 2
 /** Fewer dots an inch than this, and small print is hard to read. */
 const LOW_DPI = 150
 
@@ -35,6 +41,7 @@ const PROBLEMS: Record<CameraProblem, string> = {
   denied: 'Your browser isn’t allowed to use the camera here. You can allow it in the browser’s settings for this site, then try again.',
   none: 'No camera was found on this device.',
   busy: 'The camera is being used by another app. Close that one, then try again.',
+  silent: 'The camera opened, but no picture is coming from it. Try again, or use photos instead.',
   unsupported: 'This browser can’t show the camera here.',
 }
 const SAY: Record<Kind, Record<Aim, string>> = {
@@ -104,6 +111,7 @@ export default function ScanCamera() {
   const hand = useRef(steadyHand())
   const seen = useRef<{ corners: Corners | null; print: Float32Array | null }>({ corners: null, print: null })
   const busy = useRef(false)
+  const silent = useRef(0)
   /** What the loop below needs to know, without starting it afresh each time one of them changes. */
   const now = useRef({ auto, kind, shots, camera })
   now.current = { auto, kind, shots, camera }
@@ -175,8 +183,17 @@ export default function ScanCamera() {
     void video.current?.play().catch(() => {}) // a phone may have paused it meanwhile
     let wanted = true
     let timer: ReturnType<typeof setTimeout>
+    let lastPicture = performance.now()
     const step = async () => {
       const v = video.current
+      if (v && v.readyState >= 2 && v.videoWidth) (lastPicture = performance.now()), (silent.current = 0)
+      else if (performance.now() - lastPicture > SILENT_MS) {
+        if (silent.current++ < SILENT_TRIES) return setAttempt((n) => n + 1)
+        silent.current = 0
+        now.current.camera?.stop()
+        setProblem('silent')
+        return setCamera(null)
+      }
       if (v && v.readyState >= 2 && v.videoWidth && !busy.current) {
         const s = await scan().look(v).catch(() => null)
         if (!wanted) return

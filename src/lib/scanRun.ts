@@ -3,6 +3,7 @@ import { forgetSources, mergeWith } from './engine'
 import { UNKNOWN_PICTURE_PIXELS, admit, decodeBudget } from './imageLimits'
 import { openPdf } from './pdf'
 import { scanWorker } from './platform'
+import { restartable } from './restartable'
 import type { MadePage, PageJob } from './scanPage'
 import type { Corners } from './flattenPhoto'
 import type { ScanAsk } from './scan.worker'
@@ -44,66 +45,71 @@ export const frameOf = (video: HTMLVideoElement) =>
 
 type Answer = { id: number; look?: { corners: Corners | null; print: Float32Array | null }; page?: MadePage; error?: string }
 
-/** One scanning session: its worker, started with it and ended with it. */
-export function startScan() {
-  let worker: Worker | null = null
-  let last = 0
-  const waiting = new Map<number, { done: (a: Answer) => void; fail: (e: Error) => void }>()
-  const end = (why: Error) => {
-    worker?.terminate()
-    worker = null
-    for (const w of waiting.values()) w.fail(why)
-    waiting.clear()
-  }
-  const ask = (a: { picture: ImageData } & ({ what: 'look' } | { what: 'page'; job: PageJob })) =>
-    new Promise<Answer>((done, fail) => {
-      if (!worker) {
-        worker = scanWorker()
-        worker.onmessage = (e: MessageEvent<Answer>) => {
-          const w = waiting.get(e.data.id)
-          waiting.delete(e.data.id)
-          if (e.data.error) w?.fail(new Error(e.data.error))
-          else w?.done(e.data)
-        }
-        worker.onerror = worker.onmessageerror = () => end(new Error('The scanner stopped. Close it and open it again.'))
-      }
-      const id = ++last
-      waiting.set(id, { done, fail })
-      const { data, width, height } = a.picture
-      worker.postMessage({ ...a, id, picture: { data, width, height } } as ScanAsk, [data.buffer])
-    })
+/** How long a look at the video may take, and making a page, before the worker is replaced and asked again. */
+const LOOK_LIMITS = [4000, 8000]
+const PAGE_LIMITS = [30_000, 90_000]
 
+interface Helper {
+  worker: Worker
+  last: number
+  waiting: Map<number, { done: (a: Answer) => void; fail: (e: Error) => void }>
+}
+const startHelper = (): Helper => {
+  const h: Helper = { worker: scanWorker(), last: 0, waiting: new Map() }
+  h.worker.onmessage = (e: MessageEvent<Answer>) => {
+    const w = h.waiting.get(e.data.id)
+    h.waiting.delete(e.data.id)
+    if (e.data.error) w?.fail(new Error(e.data.error))
+    else w?.done(e.data)
+  }
+  h.worker.onerror = h.worker.onmessageerror = () => {
+    for (const w of h.waiting.values()) w.fail(new Error('The scanner stopped. Close it and open it again.'))
+    h.waiting.clear()
+  }
+  return h
+}
+/** Hands a picture over (its memory goes with it, so it can be handed over once only) and waits for the answer. */
+const ask = (h: Helper, a: { picture: ImageData } & ({ what: 'look' } | { what: 'page'; job: PageJob })) =>
+  new Promise<Answer>((done, fail) => {
+    const id = ++h.last
+    h.waiting.set(id, { done, fail })
+    const { data, width, height } = a.picture
+    h.worker.postMessage({ ...a, id, picture: { data, width, height } } as ScanAsk, [data.buffer])
+  })
+
+/** One scanning session: its worker, started with it and ended with it, and replaced if it ever stops answering. */
+export function startScan() {
+  const helper = restartable(startHelper, (h) => h.worker.terminate(), PAGE_LIMITS)
   /** Photos are made into pages one after another: two at once could take more memory than a phone's tab has. */
   let turn: Promise<unknown> = Promise.resolve()
 
   return {
     /** Where the paper is in the video now, and what is on it. */
-    look: async (video: HTMLVideoElement) => {
-      const [w, h] = [video.videoWidth, video.videoHeight]
-      const k = Math.min(1, LOOK / Math.max(w, h))
-      const size = [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))] as const
-      const picture = await onCanvas(...size, (ctx) => {
-        ctx.drawImage(video, 0, 0, ...size)
-        return ctx.getImageData(0, 0, ...size)
-      })
-      return (await ask({ what: 'look', picture })).look!
-    },
+    look: (video: HTMLVideoElement) =>
+      helper.use(async (h) => {
+        const [w, height] = [video.videoWidth, video.videoHeight]
+        const k = Math.min(1, LOOK / Math.max(w, height))
+        const size = [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(height * k))] as const
+        const picture = await onCanvas(...size, (ctx) => {
+          ctx.drawImage(video, 0, 0, ...size)
+          return ctx.getImageData(0, 0, ...size)
+        })
+        return (await ask(h, { what: 'look', picture })).look!
+      }, LOOK_LIMITS),
     /** Where the paper is in a photo. */
-    find: (photo: Blob) => decoded(photo, 1000, async (picture) => (await ask({ what: 'look', picture })).look!),
+    find: (photo: Blob) => helper.use((h) => decoded(photo, 1000, async (picture) => (await ask(h, { what: 'look', picture })).look!)),
     make: (photo: Blob, job: Omit<PageJob, 'longest'>): Promise<MadeShot> => {
-      const next = turn.then(() =>
-        decoded(photo, LONGEST, async (picture) => {
-          const page = (await ask({ what: 'page', picture, job: { ...job, longest: Math.max(picture.width, picture.height) } })).page!
-          return onCanvas(page.width, page.height, async (ctx, canvas) => {
-            ctx.putImageData(new ImageData(page.data, page.width, page.height), 0, 0)
-            return { picture: await toJpeg(canvas, job.look === 'mono' ? 0.75 : 0.88), width: page.width, height: page.height, points: page.points }
-          })
-        }),
-      )
+      const next = turn.then(async () => {
+        const page = await helper.use((h) => decoded(photo, LONGEST, async (picture) => (await ask(h, { what: 'page', picture, job: { ...job, longest: Math.max(picture.width, picture.height) } })).page!))
+        return onCanvas(page.width, page.height, async (ctx, canvas) => {
+          ctx.putImageData(new ImageData(page.data, page.width, page.height), 0, 0)
+          return { picture: await toJpeg(canvas, job.look === 'mono' ? 0.75 : 0.88), width: page.width, height: page.height, points: page.points }
+        })
+      })
       turn = next.catch(() => {})
       return next
     },
-    end: () => end(new Error('The scanner was closed')),
+    end: () => helper.end(new Error('The scanner was closed')),
   }
 }
 export type Scan = ReturnType<typeof startScan>

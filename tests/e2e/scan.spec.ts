@@ -15,7 +15,12 @@ async function scanner(page: Page, refuse?: string) {
   await page.getByRole('button', START).last().click()
   const dialog = page.getByRole('dialog', { name: 'Scan with camera' })
   await expect(dialog).toBeVisible()
-  const have = (n: number) => expect(dialog.getByRole('button', { name: `Look over ${n} page${n === 1 ? '' : 's'}` })).toBeVisible({ timeout: 25_000 })
+  const have = async (n: number) => {
+    const seen = await dialog.getByRole('button', { name: `Look over ${n} page${n === 1 ? '' : 's'}` }).waitFor({ timeout: 25_000 }).then(() => true, () => false)
+    // What it was showing instead, so that a failure on another machine can be understood.
+    const state = seen ? '' : await dialog.evaluate((d) => { const v = d.querySelector('video'); return JSON.stringify([(d as HTMLElement).innerText, v?.readyState, v?.videoWidth, v?.paused, v?.currentTime]) })
+    expect(seen, `${n} taken; the scanner said ${state}`).toBe(true)
+  }
   return { camera, dialog, have }
 }
 
@@ -48,7 +53,7 @@ test('pages are taken by themselves, one picture each, and become a PDF that can
   await app.thumbnails(2)
   expect(new URL(page.url()).pathname).toBe('/')
   const out = await app.exportPdf()
-  expect(out.name).toMatch(/^Scan \d+ \w+ \d+/)
+  expect(out.name).toMatch(/^Scan[ _]\d+[ _][A-Z][a-z]{2}[ _]\d{4}/) // Safari's engine gives spaces as underscores here
   expect(await pageSizes(out.bytes)).toEqual(['595x842', '595x842'])
   // Nothing about the phone or the photo goes into the file.
   expect(Buffer.from(out.bytes).toString('latin1')).not.toMatch(/Exif|GPS/)
