@@ -190,9 +190,9 @@ class Plan {
       const text = String(c.value)
       if (one <= tallest && !s.look.wrap && !text.includes('\n') && !s.look.turn) continue
       if (typeof s.look.turn === 'number' && s.look.turn) {
-        const long = this.type.width(this.textOf(c, s), this.style(s.font, s.colour))
+        const long = this.type.width(this.textOf(s), this.style(s.font, s.colour))
         tallest = Math.max(tallest, Math.min(409, long * Math.abs(Math.sin((s.look.turn * Math.PI) / 180)) + one))
-      } else if (s.look.wrap) tallest = Math.max(tallest, Math.min(409, this.linesOf(row.r, c, s, this.x[c.c + 1] - this.x[c.c] - 2 * PAD).length * one + 1))
+      } else if (s.look.wrap) tallest = Math.max(tallest, Math.min(409, this.linesOf(c, s, this.x[c.c + 1] - this.x[c.c] - 2 * PAD).length * one + 1))
       else tallest = Math.max(tallest, one + 1)
     }
     return tallest
@@ -308,19 +308,18 @@ class Plan {
   private style(f: FontLook, colour: Colour, size = f.size): Style {
     return { font: f.font, size, bold: f.bold, italic: f.italic, underline: f.underline, strike: f.strike, shift: f.shift, colour }
   }
-  private textOf(cell: Cell, s: Shown) {
-    void cell
+  private textOf(s: Shown) {
     return s.written?.text ?? ''
   }
   private spans(cell: Cell, s: Shown, shrink = 1): Span[] {
     if (cell.rich && s.written) return cell.rich.map((p) => ({ text: p.text, style: this.style({ ...s.font, ...p.font }, p.font?.colour ?? s.colour, (p.font?.size ?? s.font.size) * shrink) }))
-    return [{ text: this.textOf(cell, s), style: this.style(s.font, s.colour, s.font.size * shrink) }]
+    return [{ text: this.textOf(s), style: this.style(s.font, s.colour, s.font.size * shrink) }]
   }
-  private linesOf(_r: number, cell: Cell, s: Shown, width: number, shrink = 1): Line[] {
+  private linesOf(cell: Cell, s: Shown, width: number, shrink = 1, seen = 20_000): Line[] {
     const wrap = s.look.wrap || s.look.across === 'justify'
     let spans = this.spans(cell, s, shrink)
     // A row is at most 409 points tall and a page so wide: what could never be seen of a very long text isn't set.
-    let room = Math.ceil((wrap ? (Math.max(1, width) + s.font.size) * 420 : 20_000 * s.font.size) / (s.font.size * s.font.size * 0.15)) + 200
+    let room = Math.ceil((wrap ? (Math.max(1, width) + s.font.size) * 420 : seen * s.font.size) / (s.font.size * s.font.size * 0.15)) + 200
     if (spans.reduce((n, x) => n + x.text.length, 0) > room) spans = spans.flatMap((x) => ((x = { ...x, text: x.text.slice(0, Math.max(0, room)) }), (room -= x.text.length), x.text ? [x] : []))
     return breakLines(this.type, spans, Math.max(1, width), wrap)
   }
@@ -433,7 +432,7 @@ class Plan {
         if (!cell || typeof cell.value !== 'string' || this.merged.has(key(r, cell.c)) || cell.c >= x.length - 1) continue
         const s = this.show(r, cell)
         const room = this.spill(r, cell.c, cells, cells.indexOf(cell), s, box)
-        const reach = this.type.width(this.textOf(cell, s), this.style(s.font, s.colour))
+        const reach = this.type.width(this.textOf(s).slice(0, 4000), this.style(s.font, s.colour))
         const [a, b] = this.at(x[cell.c], x[cell.c + 1], box)
         if (s.written?.text && reach > b - a && room[1] > box.x && room[0] < box.x + box.w && (step < 0 ? a + reach > box.x : b - reach < box.x + box.w)) texts.push({ cell, r, s, at: { x: a, y: y[r], w: b - a, h: height }, room: [Math.max(room[0], box.x), Math.min(room[1], box.x + box.w)] })
       }
@@ -448,7 +447,7 @@ class Plan {
     }
     for (const f of frames) this.extras(pen, f.b, f.s)
     lines.draw(pen)
-    for (const t of texts) await this.words(pen, t.cell, t.r, t.s, t.at, t.room, box)
+    for (const t of texts) await this.words(pen, t.cell, t.s, t.at, t.room, box)
     for (const l of sheet.links) {
       const { r1: a, r2: b, c1: from, c2: to } = l.range
       if (b < r1 || a > r2 || to < c1 || from > c2) continue
@@ -523,15 +522,15 @@ class Plan {
     if (icon) drawIcon(pen, icon, { x: b.x + 2, y: b.y + (b.h - 9) / 2, w: 9, h: 9 })
   }
 
-  private async words(pen: Pen, cell: Cell, r: number, s: Shown, b: Box, room: [number, number], page: Box) {
+  private async words(pen: Pen, cell: Cell, s: Shown, b: Box, room: [number, number], page: Box) {
     const { look } = s
     const number = typeof cell.value === 'number'
     let how = look.across
-    const text = this.textOf(cell, s)
+    const text = this.textOf(s)
     if (how === 'general') how = number ? 'right' : typeof cell.value === 'boolean' || cell.error ? 'center' : /^[^\p{L}]*[\u0590-\u08ff]/u.test(text) || this.sheet.rightToLeft ? 'right' : 'left'
     if (how === 'justify' || how === 'fill' || how === 'distributed') how = 'left'
     const indent = look.indent * this.book.digit * 0.75 * 1.3 + (s.extra?.icon ? 11 : 0)
-    if (look.turn) return this.turned(pen, cell, r, s, b, how, page)
+    if (look.turn) return this.turned(pen, cell, s, b, how, page)
     const inner = b.w - 2 * PAD - (how === 'center' ? 0 : indent)
     let shrink = 1
     let written = s
@@ -545,11 +544,11 @@ class Plan {
           for (let most = 10; most >= 5 && this.type.width(t, this.style(s.font, s.colour)) > inner; most--) t = general(cell.value as number, most, this.book.region)
           written = { ...s, written: { ...s.written, text: t } }
         }
-        const now = this.type.width(this.textOf(cell, written), this.style(s.font, s.colour))
+        const now = this.type.width(this.textOf(written), this.style(s.font, s.colour))
         if (now > inner) shrink = Math.max(0.3, inner / now)
       } else if (look.shrink && long > inner) shrink = Math.max(0.2, inner / long)
     }
-    const lines = this.linesOf(r, cell, written, inner, shrink)
+    const lines = this.linesOf(cell, written, inner, shrink, how === 'left' ? room[1] - b.x : undefined)
     const heights = lines.map((l) => (l.above + l.below) * LEADING)
     const tall = heights.reduce((a, h) => a + h, 0)
     let top = look.down === 'top' || look.down === 'justify' || look.down === 'distributed' ? b.y + 0.5 : look.down === 'center' ? b.y + (b.h - tall) / 2 : b.y + b.h - tall - 0.5
@@ -565,7 +564,7 @@ class Plan {
         if (top + heights[i] > page.y - 1 && top < page.y + page.h + 1) {
           if (fill && lines.length === 1 && number && fill.with === ' ' && shrink === 1) {
             // "$        12.00": what stands before the filling goes to the left of the cell.
-            const t = this.textOf(cell, written)
+            const t = this.textOf(written)
             const st = this.style(s.font, s.colour)
             await pen.text(t.slice(0, fill.at), st, b.x + PAD, base)
             const rest = t.slice(fill.at)
@@ -583,7 +582,7 @@ class Plan {
   }
 
   /** Text that runs up or down its cell, slants, or has its letters one above another. */
-  private async turned(pen: Pen, cell: Cell, r: number, s: Shown, b: Box, how: string, page: Box) {
+  private async turned(pen: Pen, cell: Cell, s: Shown, b: Box, how: string, page: Box) {
     const { turn } = s.look
     await pen.withinAsync(async () => {
       pen.clip(boxPath(clipTo({ x: b.x - (turn === 'stack' || Math.abs(turn as number) === 90 ? 0 : b.h), y: b.y, w: b.w + 2 * b.h, h: b.h }, page)))
@@ -592,7 +591,7 @@ class Plan {
       if (turn === 'stack') {
         const style = this.style(s.font, s.colour)
         const pitch = lineHeight(s.font)
-        const letters = [...this.textOf(cell, s)]
+        const letters = [...this.textOf(s)]
         const tall = letters.length * pitch
         let y = s.look.down === 'top' ? b.y : s.look.down === 'center' ? b.y + (b.h - tall) / 2 : b.y + b.h - tall
         for (const ch of letters) {
@@ -602,7 +601,7 @@ class Plan {
       } else {
         const t = ((turn as number) * Math.PI) / 180
         const upright = Math.abs(turn as number) === 90
-        const lines = this.linesOf(r, cell, s, upright ? b.h - 2 * PAD : 1e5)
+        const lines = this.linesOf(cell, s, upright ? b.h - 2 * PAD : 1e5)
         const pitch = lines.map((l) => (l.above + l.below) * (upright ? LEADING : 1))
         const across = pitch.reduce((a, h) => a + h, 0)
         const long = Math.max(...lines.map((l) => l.width))
