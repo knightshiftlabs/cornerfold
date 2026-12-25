@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-25
+
 ### Added
 - PDF to Word. Save as Word makes a .docx with the text, headings, lists, tables, columns, headers and footers as parts you can edit, and the pictures where they were. Charts and other drawings go in as pictures. It works out paragraphs and tables from how the page looks, so check the result against the PDF. It has its own page, cornerfold.org/pdf-to-word.
 - PDF to Excel. Save as Excel finds the tables, with or without lines round their cells, and puts each on a sheet of its own. A table that goes on over several pages, such as a bank statement, becomes one. Amounts (lakhs and crores too) and dates become real numbers and dates that look as they did; account numbers, and dates that could be read two ways, stay text. It has its own page, cornerfold.org/pdf-to-excel.
