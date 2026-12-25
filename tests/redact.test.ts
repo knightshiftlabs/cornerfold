@@ -19,7 +19,8 @@ vi.mock('../src/lib/pdf', () => ({
 const jobs = vi.fn(async (..._a: unknown[]) => ({ files: [{ name: 'page', bytes: new Uint8Array([9]) }] }))
 const opened: string[] = []
 const released: string[] = []
-vi.mock('../src/lib/engine', () => ({ forgetSources: (ids: string[]) => forgotten.push(ids), runJob: (...a: unknown[]) => jobs(...a) }))
+const others = vi.fn(async (_kept: { index: number }[], _hidden: number[]): Promise<number[]> => [])
+vi.mock('../src/lib/engine', () => ({ forgetSources: (ids: string[]) => forgotten.push(ids), otherViewsOf: (...a: Parameters<typeof others>) => others(...a), runJob: (...a: unknown[]) => jobs(...a) }))
 
 let useStore: typeof import('../src/lib/store').useStore
 let withRedactions: typeof import('../src/lib/redact').withRedactions
@@ -47,6 +48,20 @@ describe('flattening redacted pages before export', () => {
     const out = await withRedactions(pages)
     expect(out.pages).toBe(pages)
     expect(rendered).not.toHaveBeenCalled()
+  })
+
+  it('a page that is another view of what a redacted page shows goes out as a picture too, with no boxes on it', async () => {
+    others.mockResolvedValueOnce([1])
+    const { pages } = await withRedactions([page('a', 0, [box()]), page('b', 1), page('c', 2)])
+    expect(others.mock.lastCall![0].map((p) => p.index)).toEqual([1, 2])
+    expect(others.mock.lastCall![1]).toEqual([0])
+    expect(pages.map((p) => p.sourceId === 's')).toEqual([false, false, true])
+    expect(rendered.mock.calls.map((c) => [c[1], c[2].length])).toEqual([[0, 1], [1, 0]])
+  })
+
+  it('if that can’t be told, nothing is exported', async () => {
+    others.mockRejectedValueOnce(new Error('damaged'))
+    await expect(withRedactions([page('a', 0, [box()]), page('b', 1)])).rejects.toThrow('damaged')
   })
 
   it('replaces a redacted page with its picture, the same size in points, and keeps its turn', async () => {

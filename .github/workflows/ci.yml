@@ -31,6 +31,11 @@ jobs:
         run: npm audit --omit=dev --audit-level=moderate
       # npm signs every package it publishes. A copy changed on its way here, or in a mirror, has no valid signature.
       - name: Every installed package carries npm's own signature
+        run: node scripts/check-signatures.mjs
+      # Where a package also says which source and which build it came from, npm's own command checks that as well. A
+      # report, not a gate: it fails when it can't fetch npm's list of keys, which has nothing to do with the packages.
+      - name: Where packages say they come from (a report)
+        continue-on-error: true
         run: npm audit signatures
       - run: npm run test:coverage
       - run: npm run build

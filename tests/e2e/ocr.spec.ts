@@ -130,3 +130,15 @@ test('Cancel in the middle of a page ends it, and Cornerfold carries on (regress
   await expect(page.getByText(/^Reading the page/)).toHaveCount(0, { timeout: 5_000 })
   expect((await seenText((await app.exportPdf()).bytes))[0].items).toHaveLength(0) // still only a picture
 })
+
+test('words on shaded rows and tinted cards are read too (regression: they turned black and were lost)', async ({ app }) => {
+  test.setTimeout(120_000)
+  await app.open()
+  await app.add('shaded-scan.jpg')
+  await app.thumbnails(1)
+  await app.tool(/Read text in scans/)
+  await app.dialog().getByRole('button', { name: 'Read text' }).click()
+  await expect(app.notice()).toContainText('Read the text on 1 page.', { timeout: 100_000 })
+  const words = (await seenText((await app.exportPdf()).bytes))[0].items.map((i) => i.str).join(' ')
+  for (const w of ['December', '18,250.00', 'SPECIMEN', 'Asha', '0124']) expect(words).toContain(w)
+})

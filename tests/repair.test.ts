@@ -61,6 +61,13 @@ describe('gathering the pages left', () => {
     expect([saved.pages, saved.empty, saved.gathered]).toEqual([4, 0, true])
     expect(await words(saved.bytes)).toEqual([1, 2, 3, 4].map((n) => `Words of page ${n}`))
   })
+  it('a part cut off in the middle doesn’t take the list of pages with it: the copy can be exported, not only shown', async () => {
+    const whole = latin1(await report(2))
+    const fixed = (await rebuildPdf(bytes(`${whole.slice(0, whole.lastIndexOf('xref'))}99 0 obj\n<`)))!
+    expect(fixed.pages).toBe(2)
+    expect((await PDFDocument.load(fixed.bytes)).getPageCount()).toBe(2)
+  })
+
   it('counts pages that lost what was on them', async () => {
     const whole = latin1(await report(3, { useObjectStreams: false }))
     const contents = /\/Contents \[? ?(\d+) 0 R/.exec(whole)![1]

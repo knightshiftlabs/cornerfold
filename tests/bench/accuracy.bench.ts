@@ -31,7 +31,7 @@ const HINDI = [
 ]
 
 /** A4 at 300 dots to the inch, with the words set in lines. Returns the page and its words. */
-function draw(paragraphs: string[], font: string, size: number): { page: Canvas; words: string[] } {
+function draw(paragraphs: string[], font: string, size: number, shade?: string): { page: Canvas; words: string[] } {
   const page = createCanvas(2480, 3508)
   const x = page.getContext('2d')
   x.fillStyle = '#fff'
@@ -40,8 +40,20 @@ function draw(paragraphs: string[], font: string, size: number): { page: Canvas;
   x.font = `${size}px ${font}`
   let y = 360
   const words: string[] = []
-  for (const p of paragraphs) {
+  for (const [n, p] of paragraphs.entries()) {
     let line = ''
+    if (shade && n % 2) {
+      // Every other paragraph on a shaded box, as forms, tables and cards have.
+      let [lines, width] = [1, 0]
+      for (const w of p.split(' ')) {
+        const by = x.measureText(` ${w}`).width
+        if (width + by > 1900) lines++, (width = 0)
+        width += by
+      }
+      x.fillStyle = shade
+      x.fillRect(240, y - size * 1.3, 2000, size * (1.6 * lines + 0.7))
+      x.fillStyle = '#1a1a1a'
+    }
     for (const w of p.split(' ')) {
       if (x.measureText(`${line} ${w}`).width > 1900) {
         x.fillText(line, 290, y)
@@ -54,6 +66,19 @@ function draw(paragraphs: string[], font: string, size: number): { page: Canvas;
     y += size * 2.3
   }
   return { page, words }
+}
+/** The words on a tinted card, on a white sheet: as an identity card comes out of a scanner. */
+function onCard(paragraphs: string[]) {
+  const { page, words } = draw(paragraphs, 'Liberation Serif, serif', 46)
+  const c = createCanvas(page.width, page.height)
+  const x = c.getContext('2d')
+  x.fillStyle = '#fff'
+  x.fillRect(0, 0, c.width, c.height)
+  x.fillStyle = '#dfe6ea'
+  x.fillRect(200, 240, 2080, 2300)
+  x.globalCompositeOperation = 'multiply'
+  x.drawImage(page, 0, 0)
+  return { page: c, words }
 }
 /** The same page as a worse scan. */
 function worsen(page: Canvas, o: { dpi?: number; grey?: boolean; tilt?: number; noise?: number }): Canvas {
@@ -105,6 +130,8 @@ const CASES: { name: string; language?: 'Hindi'; make: () => { page: Canvas; wor
   { name: 'The same, after Clean up scans', make: print, how: { dpi: 200, grey: true, tilt: 3 }, clean: true },
   { name: 'Grey, shadowed and 6° crooked, 200 dpi', make: print, how: { dpi: 200, grey: true, tilt: 6 } },
   { name: 'The same, after Clean up scans', make: print, how: { dpi: 200, grey: true, tilt: 6 }, clean: true },
+  { name: 'Half of it on grey boxes, 200 dpi', make: () => draw(ENGLISH, 'Liberation Serif, serif', 46, '#cfd3d6'), how: { dpi: 200 } },
+  { name: 'All of it on a tinted card on white, 200 dpi', make: () => onCard(ENGLISH), how: { dpi: 200 } },
   { name: 'A neat handwriting font, 300 dpi', make: () => draw(ENGLISH, 'Written', 66) },
   { name: 'Hindi print, 300 dpi', language: 'Hindi', make: () => draw(HINDI, 'FreeSerif', 56) },
   { name: 'Hindi print, 150 dpi', language: 'Hindi', make: () => draw(HINDI, 'FreeSerif', 56), how: { dpi: 150 } },

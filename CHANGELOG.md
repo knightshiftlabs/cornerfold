@@ -8,6 +8,23 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.32.1] - 2026-12-25
+
+### Security
+- Pages you redact, delete or split off leave nothing behind in the exported file. In every version up to 1.32.0, another page that stayed could bring their original pictures, drawings or notes along: hidden, not shown on any page, but there for someone who takes the file apart. It depended on how the PDF was made. Some programs give all pages one shared list of pictures, and a button, an article or a reply to a note can point from one page to another. Text that is written straight on the page, as in most PDFs, came along only when a page pointed at it in one of those ways. If you redacted or removed pages with something private on them and shared the file, export it again from the original and share the new one.
+- When a page that stays shows only part of a picture or drawing that a redacted page shows too, such as the other half of a scanned spread, it is exported as a picture as well. Otherwise the redacted half would still be in the file, off the edge of the page beside it.
+
+### Added
+- Cornerfold says so when files come to more than 10,000 pages, the most it can have open at once. A file of a few kilobytes can claim millions, and opening one froze the tab.
+
+### Fixed
+- PDFs with lists built to never end no longer keep an export going until you cancel it, or stop it with an error only a programmer would understand.
+- Word files with one very long unbroken word, such as a pasted link or code, are laid out in moments. Each line used to take longer the longer the word was. A picture that claims an impossible size, a list numbered in the billions, and hundreds of thousands of page breaks no longer hold things up either.
+- A damaged PDF whose list of pages says it has none is repaired. It used to open as nothing, with no word said. And a repaired file can no longer be spoiled by a half-destroyed part left in it, which let it be shown but not exported.
+- A form field with a name such as "constructor" keeps what was in it when you answer another field. A few words of program code were written into it.
+- Read text in scans reads words on shaded boxes, tinted table rows and coloured cards. It used one darkness for the whole page to tell ink from paper, so those areas turned black and their words were left out without a word about it: on a test page with half its text on grey boxes, 49% of the words were read, and now all are. Hide personal numbers and Find and redact search what was read, so on a scan with shaded areas they could miss words too. If you used either on such a scan, check the result again.
+- Cancel always works while Cornerfold is saving pages or pictures, applying redactions, or cleaning or reading scans. If the PDF reader stopped answering, which is rare, Cornerfold stayed busy until it was reloaded, which closes your files. Now Cancel ends it at once, and if you wait, a fresh reader takes over by itself and nothing is lost.
+
 ## [1.32.0] - 2026-12-25
 
 ### Added

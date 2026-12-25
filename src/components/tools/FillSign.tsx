@@ -14,6 +14,7 @@ import { SIGNATURE_NOTE } from '../../lib/signature'
 import { takeRedactIntent, type Finding } from '../../lib/routes'
 import { REDACT_NOTE } from '../../lib/redactNote'
 import { plain } from '../../lib/bytes'
+import { own } from '../../lib/fileTrouble'
 
 /** A mark before it has an id and a place. (Omit over each kind separately, so each keeps its own fields.) */
 type NewMark = Mark extends infer M ? (M extends Mark ? Omit<M, 'id' | 'x' | 'y'> & { x?: number; y?: number } : never) : never
@@ -506,7 +507,7 @@ const areaClass = (kind: Mark['kind']) => (kind === 'redact' ? 'bg-black/85' : k
 const areaStyle = (kind: Mark['kind'], pt: number) => (kind === 'highlight' ? { background: cssColor(HIGHLIGHT) } : kind === 'outline' ? { boxShadow: `0 0 0 ${(PEN_WIDTH * pt) / 2}px ${cssColor(PEN_RED)}, inset 0 0 0 ${(PEN_WIDTH * pt) / 2}px ${cssColor(PEN_RED)}` } : {})
 
 function FieldInput({ field: f, sourceId, heightPx, onProblem }: { field: FormField; sourceId: string; heightPx: number; onProblem: (p: string | null) => void }) {
-  const stored = useStore((s) => s.fieldValues[sourceId]?.[f.name])
+  const stored = useStore((s) => own(s.fieldValues[sourceId], f.name))
   const setField = useStore((s) => s.setField)
   const value = stored ?? f.value
   const style = { left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.w * 100}%`, height: `${f.h * 100}%` }

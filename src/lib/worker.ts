@@ -17,6 +17,9 @@ import { writeDetails } from './detailsWrite'
 import { Compressor, PRESETS, budgetsFor, type Codec } from './compress'
 import { plain } from './bytes'
 import { loadPdf } from './loadPdf'
+import { own } from './fileTrouble'
+import { copyOnly } from './leftOut'
+import { otherViews } from './otherViews'
 import { carryStructure, dropUnreachable, pruneFields, type Placed } from './structure'
 import { layOut } from './wordLayout'
 import { setDeviceText } from './fieldText'
@@ -101,7 +104,7 @@ async function sourceFor(id: string, recipe: Recipe) {
 async function fillForm(doc: PDFDocument, answers: Record<string, FieldValue>) {
   const form = doc.getForm()
   for (const field of form.getFields()) {
-    const value = answers[field.getName()]
+    const value = own(answers, field.getName())
     if (value === undefined) continue
     if (field instanceof PDFTextField) {
       const text = String(value)
@@ -140,7 +143,7 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
     const src = await sourceFor(sid, recipe)
     docsUsed.set(sid, src)
     markLayers(src) // so that a hidden layer is still hidden in the new file
-    const copied = await out.copyPages(src, indices)
+    const copied = await copyOnly(out, src, indices)
     indices.forEach((ix, i) => {
       const k = `${sid}:${ix}`
       if (!copies.has(k)) copies.set(k, [])
@@ -310,9 +313,19 @@ async function rebuildForm(out: PDFDocument, sourceIds: string[]) {
     const acro = src.catalog.lookup(N('AcroForm'))
     if (!(acro instanceof PDFDict)) continue
     const copier = PDFObjectCopier.for(src.context, out.context)
-    for (const k of ['DA', 'DR', 'Q', 'NeedAppearances']) {
+    for (const k of ['DA', 'Q', 'NeedAppearances']) {
       const v = acro.get(N(k))
       if (v) form.set(N(k), copier.copy(v))
+    }
+    // Only what answers are written with. Some programs list every drawing in the file here too.
+    const shared = src.context.lookup(acro.get(N('DR')))
+    if (shared instanceof PDFDict) {
+      const resources = out.context.obj({}) as PDFDict
+      for (const k of ['Font', 'Encoding', 'ProcSet']) {
+        const v = shared.get(N(k))
+        if (v) resources.set(N(k), copier.copy(v))
+      }
+      form.set(N('DR'), resources)
     }
     break
   }
@@ -425,11 +438,11 @@ self.onmessage = async (e: MessageEvent) => {
   }
   const { id, op, name, pages, sources: incoming, options } = e.data as {
     id: number
-    op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp'
+    op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp' | 'views'
     name: string
     pages: JobPage[]
     sources: WorkerSource[]
-    options?: { preset?: keyof typeof PRESETS; target?: number; groups?: number[][]; maxBytes?: number; paper?: Paper; stamps?: Stamps; fields?: Recipe['fields']; flatten?: boolean; images?: MarkImage[]; details?: DocDetails }
+    options?: { preset?: keyof typeof PRESETS; target?: number; groups?: number[][]; hidden?: number[]; maxBytes?: number; paper?: Paper; stamps?: Stamps; fields?: Recipe['fields']; flatten?: boolean; images?: MarkImage[]; details?: DocDetails }
   }
   const recipe: Recipe = { paper: options?.paper ?? DEFAULT_PAPER, fields: options?.fields, flatten: options?.flatten, details: options?.details }
   // Each job brings the signatures its pages use, so the engine holds only those, never ones from earlier jobs.
@@ -440,7 +453,11 @@ self.onmessage = async (e: MessageEvent) => {
     let files: { name: string; bytes: Uint8Array }[]
     let stats: { original: number; size: number; met: boolean } | undefined
     let info: { parts: number; oversize: number } | undefined
-    if (op === 'blank') {
+    let views: number[] | undefined
+    if (op === 'views') {
+      files = []
+      views = otherViews(await loadSource(pages[0].sourceId), options?.hidden ?? [], pages.map((p) => p.index))
+    } else if (op === 'blank') {
       files = [{ name, bytes: await blankPage(pages[0]) }]
     } else if (op === 'stamp') {
       const doc = await assemble(pages, recipe)
@@ -480,7 +497,7 @@ self.onmessage = async (e: MessageEvent) => {
       files = [{ name: `${name}-${single ? 'pages' : 'parts'}.zip`, bytes: zipSync(entries, { level: 0 }) }]
       info = { parts: groups.length, oversize }
     }
-    ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, files, stats, info }, files.map((f) => f.bytes.buffer))
+    ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, files, stats, info, views }, files.map((f) => f.bytes.buffer))
   } catch (err) {
     ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
   }

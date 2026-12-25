@@ -15,6 +15,8 @@ const MOST_MCID = 100_000
 const DEEPEST = 200
 /** What an element says about itself. Links to other elements and pages are rebuilt, never copied. */
 const PLAIN = ['S', 'Alt', 'ActualText', 'E', 'T', 'Lang', 'ID', 'A', 'C']
+/** Words about all that an element covers, which may be more than what is left of it here. */
+const WORDS = new Set(['Alt', 'ActualText', 'E', 'T', 'ID'])
 
 class Untaggable extends Error {}
 
@@ -163,6 +165,10 @@ export function carryTags(out: PDFDocument, placed: readonly Placed[], drawn: re
         annots.set(page, found)
       }
       const reach = spansOf(doc, tree)
+      // How many pages before each one were left out of the new file, to tell whether an element covers any.
+      const here = new Set(placed.flatMap((p) => (p.from?.doc === doc ? [p.from.index] : [])))
+      const left = [0]
+      for (let i = 0; i < doc.getPageCount(); i++) left.push(left[i] + (here.has(i) ? 0 : 1))
       const open = new Set<PDFObject>()
       const piece = (page: PDFPage | undefined, id: PDFObject | undefined, element: PDFRef): PDFObject | null => {
         if (!page || !(id instanceof PDFNumber)) return null
@@ -203,7 +209,9 @@ export function carryTags(out: PDFDocument, placed: readonly Placed[], drawn: re
         const cell = /^\/T[DH]$/.test(String(node.get(N('S')))) && page
         if (!kids.length && !cell) return null
         const el = ctx.obj({ Type: 'StructElem', P: parent, K: kids })
+        const partly = left[span[1] + 1] > left[span[0]]
         for (const key of PLAIN) {
+          if (partly && WORDS.has(key)) continue
           const v = doc.context.lookup(node.get(N(key)))
           if (v) el.set(N(key), copier.copy(v))
         }

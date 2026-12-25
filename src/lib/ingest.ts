@@ -2,7 +2,9 @@ import { specialKind } from './pdfKind'
 import { ZipTooLargeError } from './safeZip'
 import type { UnlockResult } from './unlock'
 import { useStore, type Page, type Source } from './store'
-import { EngineError, openPdf } from './pdf'
+import { isCancelled } from './cancel'
+import { MOST_PAGES, TOO_LONG } from './fileTrouble'
+import { EngineError, openPdf, releaseSource } from './pdf'
 import { contains } from './bytes'
 import { stage } from './motion'
 import { getWorker, layoutInWorker, unlockInWorker } from './engine'
@@ -32,6 +34,7 @@ export const stem = (name: string) =>
     .replace(/\.[^.]+$/, '') // drop the extension
     .replace(/[/\\]/g, ' ') // path separators: never part of one name
     .replace(/[\x00-\x1f\x7f<>:"|?*]/g, '') // control characters, and ones Windows forbids in a name
+    .replace(/[\u202a-\u202e\u2066-\u2069]/g, '') // marks that turn the reading order round, to make one kind of file look like another
     .replace(/\.+/g, (d) => (d.length > 1 ? '' : d)) // "..", and longer runs, can walk up a tree; a single dot is fine
     .replace(/\s+/g, ' ')
     .replace(/^[.\s]+|[.\s]+$/g, '') // a leading dot hides the file; a trailing dot or space is dropped by Windows
@@ -47,6 +50,17 @@ class UnsupportedImageError extends Error {
   constructor(readonly heic: boolean) {
     super()
   }
+}
+class TooManyPagesError extends Error {
+  /** How many it says it has; not known for a Word file, which is given up on at the limit. */
+  constructor(readonly pages?: number) {
+    super()
+  }
+}
+const atMost = <T extends { numPages: number }>(id: string, doc: T): T => {
+  if (doc.numPages <= MOST_PAGES) return doc
+  releaseSource(id)
+  throw new TooManyPagesError(doc.numPages)
 }
 const isHeic = (f: File) => /hei[cf]/i.test(f.type) || /\.hei[cf]$/i.test(f.name)
 
@@ -115,6 +129,12 @@ export async function ingestFiles(files: File[]) {
     if (r.archival) archival.push(r.fileName)
     if (r.special) (r.special === 'form' ? forms : portfolios).push(r.fileName)
   }
+  const open = st.pages.length
+  if (pages.length && open + pages.length > MOST_PAGES) {
+    for (const s of sources) releaseSource(s.id)
+    const added = `${pages.length.toLocaleString('en')} ${pages.length === 1 ? 'page' : 'pages'}`
+    return st.notify(`${open ? `Adding ${added} to the ${open.toLocaleString('en')} open here` : `${added} together`} would be more than Cornerfold can have open at once (the limit is ${MOST_PAGES.toLocaleString('en')}), so nothing was added. Work on fewer files at a time.`, { tone: 'error' })
+  }
   if (pages.length) {
     stage(pages.map((p) => p.id))
     st.addPages(sources, pages)
@@ -163,10 +183,12 @@ async function readFile(f: File, wordNotes: string[] = []): Promise<Read> {
       if (e instanceof ZipTooLargeError) throw e
       throw new BadWordError()
     }
-    const converted = await layoutInWorker(read.blocks, read.setup)
+    const converted = await layoutInWorker(read.blocks, read.setup).catch((e: unknown) => {
+      throw e instanceof Error && e.message === TOO_LONG ? new TooManyPagesError() : isCancelled(e) ? e : new BadWordError()
+    })
     const note = describeNotes(f.name, converted.notes)
     if (note) wordNotes.push(note)
-    const doc = await openPdf(id, converted.bytes)
+    const doc = atMost(id, await openPdf(id, converted.bytes))
     return {
       source: { id, name: stem(f.name), kind: 'pdf', bytes: converted.bytes, pageCount: doc.numPages },
       pages: Array.from({ length: doc.numPages }, (_, index) => ({ id: uid(), sourceId: id, index, rotation: 0 })),
@@ -179,16 +201,24 @@ async function readFile(f: File, wordNotes: string[] = []): Promise<Read> {
     // Protected PDFs are opened with the password the person types, into a copy with no password and no restrictions.
     let bytes = contains(original, '/Encrypt') ? await unlockFile(f.name, original) : original
     let repaired: string | undefined
-    const doc = await openPdf(id, bytes).catch(async (e) => {
+    // A file whose list of pages says it has none may still have them: it is treated as damaged, and they are looked for.
+    const opened = async (b: Uint8Array) => {
+      const doc = await openPdf(id, b)
+      if (doc.numPages > 0) return doc
+      releaseSource(id)
+      throw new Error('no pages')
+    }
+    const doc = await opened(bytes).catch(async (e) => {
       // Not a PDF at all, or the reader itself didn't start: nothing to repair.
       if (e instanceof EngineError || !contains(bytes, ' obj')) throw e
       const { describeRepair, repairPdf } = await import('./repair')
-      const fixed = await repairPdf(bytes, (b) => openPdf(id, b))
+      const fixed = await repairPdf(bytes, opened)
       if (!fixed) throw e
       bytes = fixed.bytes
       repaired = describeRepair(f.name, { ...fixed, pages: fixed.opened.numPages })
       return fixed.opened
     })
+    atMost(id, doc)
     return {
       source: { id, name: stem(f.name), kind: 'pdf', bytes, pageCount: doc.numPages },
       pages: Array.from({ length: doc.numPages }, (_, index) => ({ id: uid(), sourceId: id, index, rotation: 0 })),
@@ -262,6 +292,8 @@ export function describeFileProblem(f: File, e: unknown) {
 
 function describe(f: File, e: unknown) {
   if (e instanceof EmptyError) return `${f.name} is empty.`
+  if (e instanceof TooManyPagesError && !e.pages) return `${f.name} comes to more pages than Cornerfold can open (the limit is ${MOST_PAGES.toLocaleString('en')}). Split it in Word first.`
+  if (e instanceof TooManyPagesError) return `${f.name} says it has ${e.pages!.toLocaleString('en')} pages, more than Cornerfold can open (the limit is ${MOST_PAGES.toLocaleString('en')}). Split it in another program first.`
   if (e instanceof OldWordError) return `${f.name} is in Word’s older .doc format, which Cornerfold can’t read. Open it in Word and save it as .docx, then add it again.`
   if (e instanceof ZipTooLargeError) return `${f.name} unpacks to far more than a Word file should, more than is safe to open here, so it was not opened.`
   if (e instanceof BadWordError) return `Couldn’t read ${f.name} as a Word document. It may be damaged, or saved by a program that writes .docx differently.`

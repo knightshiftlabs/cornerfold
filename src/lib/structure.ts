@@ -32,17 +32,26 @@ function pageIndexOf(doc: PDFDocument) {
   return m
 }
 
-/** Every entry of a name tree (destinations, attached files), in order. */
-function nameTree(doc: PDFDocument, root: PDFObject | undefined, depth = 0): [string, PDFObject][] {
-  const node = doc.context.lookup(root)
-  if (!(node instanceof PDFDict) || depth > 32) return []
-  const out: [string, PDFObject][] = []
-  const names = doc.context.lookup(node.get(N('Names')))
-  if (names instanceof PDFArray) for (let i = 0; i + 1 < names.size(); i += 2) out.push([text(names.get(i)), names.get(i + 1)])
-  const kids = doc.context.lookup(node.get(N('Kids')))
-  if (kids instanceof PDFArray) for (const k of kids.asArray()) out.push(...nameTree(doc, k, depth + 1))
+/**
+ * Every entry of a tree that names or numbers things (destinations, attached files, page labels), in order. Each part of
+ * it is read once: a small file can list the same part again and again, level upon level, and never come to an end.
+ */
+function entriesOf(doc: PDFDocument, root: PDFObject | undefined, key: 'Names' | 'Nums'): [PDFObject, PDFObject][] {
+  const out: [PDFObject, PDFObject][] = []
+  const seen = new Set<PDFObject>()
+  const stack: PDFObject[] = root ? [root] : []
+  while (stack.length) {
+    const node = doc.context.lookup(stack.pop())
+    if (!(node instanceof PDFDict) || seen.has(node)) continue
+    seen.add(node)
+    const list = doc.context.lookup(node.get(N(key)))
+    if (list instanceof PDFArray) for (let i = 0; i + 1 < list.size(); i += 2) out.push([list.get(i), list.get(i + 1)])
+    const kids = doc.context.lookup(node.get(N('Kids')))
+    if (kids instanceof PDFArray) for (let i = kids.size() - 1; i >= 0; i--) stack.push(kids.get(i))
+  }
   return out
 }
+const nameTree = (doc: PDFDocument, root: PDFObject | undefined) => entriesOf(doc, root, 'Names').map(([k, v]): [string, PDFObject] => [text(k), v])
 
 /** A destination as a page number and how to show it ([/XYZ left top zoom], [/Fit], ...), or null. */
 function resolveDest(doc: PDFDocument, dest: PDFObject | undefined, pages: Map<string, number>, named: () => Map<string, PDFObject>): { index: number; view: PDFObject[] } | null {
@@ -222,22 +231,12 @@ function readLabels(doc: PDFDocument): ((index: number) => Label) | null {
   const tree = doc.context.lookup(doc.catalog.get(N('PageLabels')))
   if (!(tree instanceof PDFDict)) return null
   const ranges: { start: number; style?: string; prefix: string; first: number }[] = []
-  const walk = (node: PDFObject | undefined, depth: number) => {
-    const d = doc.context.lookup(node)
-    if (!(d instanceof PDFDict) || depth > 32) return
-    const nums = doc.context.lookup(d.get(N('Nums')))
-    if (nums instanceof PDFArray)
-      for (let i = 0; i + 1 < nums.size(); i += 2) {
-        const start = nums.get(i)
-        const spec = doc.context.lookup(nums.get(i + 1))
-        if (!(start instanceof PDFNumber) || !(spec instanceof PDFDict)) continue
-        const st = spec.get(N('St'))
-        ranges.push({ start: start.asNumber(), style: spec.get(N('S'))?.toString(), prefix: text(spec.get(N('P'))), first: st instanceof PDFNumber ? st.asNumber() : 1 })
-      }
-    const kids = doc.context.lookup(d.get(N('Kids')))
-    if (kids instanceof PDFArray) for (const k of kids.asArray()) walk(k, depth + 1)
+  for (const [start, value] of entriesOf(doc, tree, 'Nums')) {
+    const spec = doc.context.lookup(value)
+    if (!(start instanceof PDFNumber) || !(spec instanceof PDFDict)) continue
+    const st = spec.get(N('St'))
+    ranges.push({ start: start.asNumber(), style: spec.get(N('S'))?.toString(), prefix: text(spec.get(N('P'))), first: st instanceof PDFNumber ? st.asNumber() : 1 })
   }
-  walk(tree, 0)
   if (!ranges.length) return null
   ranges.sort((a, b) => a.start - b.start)
   return (index) => {
@@ -356,8 +355,15 @@ export function pruneFields(out: PDFDocument) {
     const annots = page.node.lookup(N('Annots'))
     if (annots instanceof PDFArray) for (const r of annots.asArray()) if (r instanceof PDFRef) onPages.add(keyOf(r))
   }
+  // Each part is looked at once, however many times and in however many places it is listed.
+  const known = new Map<string, boolean>()
   const live = (ref: PDFObject, depth: number): boolean => {
     if (!(ref instanceof PDFRef) || depth > 32) return false
+    const key = keyOf(ref)
+    if (!known.has(key)) known.set(key, false), known.set(key, alive(ref, depth))
+    return known.get(key)!
+  }
+  const alive = (ref: PDFRef, depth: number): boolean => {
     const node = out.context.lookup(ref)
     if (!(node instanceof PDFDict)) return false
     const kids = out.context.lookup(node.get(N('Kids')))

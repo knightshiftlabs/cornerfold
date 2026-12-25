@@ -113,9 +113,9 @@ function roman(n: number) {
   for (const [v, s] of ROMAN) while (n >= v) (out += s), (n -= v)
   return out
 }
-/** a, b, … z, aa, bb, … as Word writes letters past z. */
+/** a, b, … z, aa, bb, … as Word writes letters past z. After thirty of a letter it is written in figures: a list can start at two billion. */
 function letters(n: number) {
-  if (n < 1) return String(n)
+  if (n < 1 || n > 26 * 30) return String(n)
   const letter = String.fromCharCode(97 + ((n - 1) % 26))
   return letter.repeat(Math.floor((n - 1) / 26) + 1)
 }

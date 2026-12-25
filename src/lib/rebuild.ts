@@ -3,7 +3,7 @@
 // parts by reading through the file, and puts together a new one. When the list of pages is gone too, every page that
 // can still be found is gathered up. Runs in the engine's worker. (qpdf, which locks files here, can do this as well,
 // but not in the build used here: its error handling was left out, and repairing depends on it.)
-import { PDFArray, PDFDict, PDFName, PDFNumber, PDFParser, PDFRawStream, PDFRef, PDFWriter, type PDFContext, type PDFObject } from '@cantoo/pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFNumber, PDFParser, PDFRawStream, PDFRef, PDFWriter, type PDFContext, type PDFObject } from '@cantoo/pdf-lib'
 import { asciiText } from './loadPdf'
 
 const N = PDFName.of
@@ -154,5 +154,14 @@ export async function rebuildPdf(bytes: Uint8Array): Promise<Rebuilt | null> {
   // Pages the list names but that are not in the file: the list itself says how many there should be.
   const count = listed ? at((trees[0]?.[1] as PDFDict | undefined)?.get(N('Count'))) : undefined
   const short = count instanceof PDFNumber && trees.length === 1 && count.asNumber() > listed
-  return { bytes: await PDFWriter.forContext(ctx, Infinity).serializeToBuffer(), pages: order.length, empty, gathered: !listed || short }
+  const write = () => PDFWriter.forContext(ctx, Infinity).serializeToBuffer()
+  let made = await write()
+  // Parts that couldn't be read are kept as they are, for a reader that may do better. But one cut off in the middle can
+  // take in the part written after it, the list of pages even, so the result is read back, and they go if it did.
+  const whole = await PDFDocument.load(made, { updateMetadata: false }).then((d) => d.getPageCount() === order.length).catch(() => false)
+  if (!whole) {
+    for (const [ref, o] of ctx.enumerateIndirectObjects()) if (o instanceof PDFInvalidObject) ctx.delete(ref)
+    made = await write()
+  }
+  return { bytes: made, pages: order.length, empty, gathered: !listed || short }
 }

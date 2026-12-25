@@ -27,6 +27,13 @@ const MIN_CONFIDENCE = 30
  */
 const QUIET = { debug_file: '/dev/null' } as unknown as Partial<InitOptions>
 
+/**
+ * How ink is told from paper: by Sauvola's method, which judges each spot against what is around it. Left to itself
+ * Tesseract picks one darkness for the whole page, so a grey box, a shaded table row or a tinted card on white paper
+ * turned solid black, and every word on it was lost (docs/ACCURACY.md).
+ */
+const INK = { thresholding_method: '2' } as object
+
 type Recognizer = ReturnType<typeof stoppable>
 /**
  * The readers, each a Tesseract worker with the languages it has loaded. The first is started once and kept for later
@@ -126,7 +133,7 @@ async function detectScript(picture: Blob, dpi: number): Promise<string | null> 
   const turn = detectorTurn.then(async () => {
     const d = await scriptDetector()
     // Its usual minimum, 50 separate shapes, skips short pages; joined scripts like Devanagari make few shapes.
-    await d.setParameters({ user_defined_dpi: String(Math.round(dpi)), min_characters_to_try: '15' })
+    await d.setParameters({ user_defined_dpi: String(Math.round(dpi)), min_characters_to_try: '15', ...INK })
     const { data } = await d.detect(picture)
     // "Common" means only digits and punctuation were judged: no script at all.
     return data.script && data.script !== 'Common' && (data.script_confidence ?? 0) > 0 ? data.script : null
@@ -145,7 +152,7 @@ async function bestLanguage(small: Blob, dpi: number, candidates: readonly strin
   for (const code of candidates) {
     goOn()
     const r = await recognizer([code], lane)
-    await r.setParameters({ user_defined_dpi: String(Math.round(dpi)) })
+    await r.setParameters({ user_defined_dpi: String(Math.round(dpi)), ...INK })
     const { data } = await r.recognize(small)
     const words = (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words))).filter((w) => w.text.trim())
     const letters = words.reduce((n, w) => n + [...w.text].length, 0)
@@ -160,7 +167,7 @@ async function bestLanguage(small: Blob, dpi: number, candidates: readonly strin
 /** The words on one picture of a page, with their boxes, in reading order. */
 async function readWords(picture: Blob, dpi: number, languages: readonly string[], lane: number): Promise<SeenWord[]> {
   const r = await recognizer(languages, lane)
-  await r.setParameters({ user_defined_dpi: String(Math.round(dpi)) })
+  await r.setParameters({ user_defined_dpi: String(Math.round(dpi)), ...INK })
   const { data } = await r.recognize(picture)
   const words: SeenWord[] = []
   for (const block of data.blocks ?? [])

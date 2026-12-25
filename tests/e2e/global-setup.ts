@@ -186,6 +186,24 @@ async function personalScan() {
   return canvas.encode('jpeg', 92)
 }
 
+/** A scan with a shaded table row and a tinted card on it, darker than the paper but far lighter than the ink. */
+async function shadedScan() {
+  const c = createCanvas(1654, 1300)
+  const x = c.getContext('2d')
+  x.fillStyle = '#fff'
+  x.fillRect(0, 0, 1654, 1300)
+  x.fillStyle = '#c9ced2'
+  x.fillRect(120, 290, 1400, 110)
+  x.fillStyle = '#dfe6ea'
+  x.fillRect(120, 560, 1100, 560)
+  x.fillStyle = '#1c1c20'
+  x.font = '44px Helvetica, Arial, sans-serif'
+  x.fillText('Rent for December', 150, 200)
+  x.fillText('Total due 18,250.00', 150, 360)
+  ;['SPECIMEN CARD', 'Asha Example', '2345 6789 0124'].forEach((l, i) => x.fillText(l, 180, 680 + i * 150))
+  return c.encode('jpeg', 92)
+}
+
 /**
  * Two versions of a contract for Compare. v1: intro, terms (rent 500), schedule, a drawn plan (no text), an annex.
  * v2: intro, terms (rent 650), a new page, schedule, the plan drawn differently; the annex is gone.
@@ -244,6 +262,7 @@ export default async function globalSetup() {
   write('personal.pdf', await personalPdf())
   write('Aadhaar 2345 6789 0124 asha.pdf', await personalPdf())
   write('personal-scan.jpg', await personalScan())
+  write('shaded-scan.jpg', await shadedScan())
   write('codes.pdf', await codesPdf())
   write('dense-scan.jpg', await denseScan())
   write('mixed-sizes.pdf', await mixedSizesPdf())
