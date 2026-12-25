@@ -44,7 +44,8 @@ export async function pretendCamera(page: Page, refuse?: string) {
       },
     }
     setInterval(draw, 60)
-    navigator.mediaDevices.getUserMedia = async (asked) => {
+    // On the prototype: Safari's engine makes `navigator.mediaDevices` afresh now and then, losing what was put on it.
+    MediaDevices.prototype.getUserMedia = async (asked) => {
       window.__camera.asked.push(asked!)
       if (window.__camera.refuse) throw new DOMException('', window.__camera.refuse)
       const s = canvas.captureStream(15)
