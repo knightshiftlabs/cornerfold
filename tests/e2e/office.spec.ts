@@ -109,12 +109,24 @@ test('pages that are pictures say so, and what to do about it', async ({ page, a
 })
 
 test('Cancel stops it part way, and it can be done again', async ({ page, app }) => {
-  await open(page, app, await report(60), 60)
+  // The PDF reader never answers about the words of page 4, so the work can't be over before Cancel is pressed.
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage
+    Worker.prototype.postMessage = function (this: Worker, message: unknown, transfer?: Transferable[]) {
+      const { action, data } = (message ?? {}) as { action?: string; data?: { pageIndex?: number } }
+      if ((window as unknown as { __stuck?: boolean }).__stuck && action === 'GetTextContent' && data?.pageIndex === 3) return
+      return send.call(this, message, transfer as Transferable[])
+    } as typeof Worker.prototype.postMessage
+  })
+  await open(page, app, await report(8), 8)
+  await page.evaluate(() => ((window as unknown as { __stuck: boolean }).__stuck = true))
   await app.tool(/^Save as Word/)
   await app.dialog().getByRole('button', { name: 'Make the Word file' }).click()
-  await page.getByRole('button', { name: 'Cancel' }).last().click()
+  await expect(page.getByRole('status').filter({ hasText: 'Reading page 4 of 8' })).toBeVisible({ timeout: 30_000 })
+  await app.dialog().getByRole('button', { name: 'Cancel' }).click()
   await expect(app.dialog().getByRole('button', { name: 'Make the Word file' })).toBeEnabled({ timeout: 20_000 })
   await expect(app.dialog().getByText(/is ready|Couldn’t/)).toHaveCount(0)
+  await page.evaluate(() => ((window as unknown as { __stuck: boolean }).__stuck = false))
   await app.dialog().getByRole('button', { name: 'Make the Word file' }).click()
   await expect(app.dialog().getByRole('button', { name: 'Save as .docx' })).toBeVisible({ timeout: 90_000 })
 })

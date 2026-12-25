@@ -61,6 +61,17 @@ describe('making the file', () => {
     await expect(toOffice('excel')).rejects.toSatisfy(isCancelled)
     expect(useStore.getState().busy).toBeNull()
   })
+  it.each([['as it starts to write the file', 0], ['while the file is being written', 1]])('Cancel stops it %s', async (_when, later) => {
+    let wrote = false
+    const stop = useStore.subscribe((s) => {
+      if (wrote || !s.busy?.startsWith('Writing')) return
+      wrote = true
+      setTimeout(() => (later ? setTimeout(cancelWork) : cancelWork()))
+    })
+    await expect(toOffice('word').finally(stop)).rejects.toSatisfy(isCancelled)
+    expect([wrote, useStore.getState().busy]).toEqual([true, null])
+    expect((await toOffice('word'))!.bytes).not.toBeNull() // and it can be done again
+  })
 })
 
 describe('what is said about it', () => {

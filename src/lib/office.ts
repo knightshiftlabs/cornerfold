@@ -101,6 +101,21 @@ async function readPage(page: PDFPageProxy, OPS: Record<string, number>, asPictu
   return { page: parts, found, drawings, scan: false, turned: parts.turned.join('').length, unread: parts.unread + lost }
 }
 
+/** Lets the screen catch up with what is going on, and Cancel be pressed. */
+async function pause() {
+  await new Promise((done) => setTimeout(done))
+  throwIfCancelled()
+}
+
+function write(kind: Kind, name: string, doc: ReturnType<typeof buildDoc>, images: Record<string, Image>, title?: string): Pick<OfficeResult, 'name' | 'tables' | 'bytes'> {
+  if (kind === 'excel') {
+    const { sheets, tables } = sheetsOf(doc)
+    return { name: `${name}.xlsx`, tables, bytes: tables ? writeXlsx(sheets) : null }
+  }
+  const tables = doc.pages.reduce((n, p) => n + p.bands.reduce((m, b) => m + b.columns.reduce((k, c) => k + c.blocks.filter((x) => x.kind === 'table').length, 0), 0), 0)
+  return { name: `${name}.docx`, tables, bytes: writeDocx({ ...doc, images, title }) }
+}
+
 let madeUp = 0
 /** Makes the file; null when it was called off, or there is nothing to do it on. */
 export async function toOffice(kind: Kind): Promise<OfficeResult | null> {
@@ -148,15 +163,10 @@ export async function toOffice(kind: Kind): Promise<OfficeResult | null> {
     }).finally(() => forgetSources([made.id]))
     throwIfCancelled()
     st.setBusy(kind === 'word' ? 'Writing the Word file' : 'Writing the Excel file')
-    await new Promise((done) => setTimeout(done)) // so that the words above are seen
-    const doc = buildDoc(pages)
-    const base = { pages: list.length, ...tally }
-    if (kind === 'excel') {
-      const { sheets, tables } = sheetsOf(doc)
-      return { ...base, name: `${name}.xlsx`, tables, bytes: tables ? writeXlsx(sheets) : null }
-    }
-    const tables = doc.pages.reduce((n, p) => n + p.bands.reduce((m, b) => m + b.columns.reduce((k, c) => k + c.blocks.filter((x) => x.kind === 'table').length, 0), 0), 0)
-    return { ...base, name: `${name}.docx`, tables, bytes: writeDocx({ ...doc, images, title: st.details?.title }) }
+    await pause() // so that the words above are seen
+    const out = { pages: list.length, ...tally, ...write(kind, name, buildDoc(pages), images, st.details?.title) }
+    await pause() // Cancel pressed while it was being written is only heard now
+    return out
   } finally {
     useStore.getState().setBusy(null)
   }

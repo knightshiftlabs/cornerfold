@@ -12,6 +12,8 @@
     "src/lib/redactGeometry.ts",
     "src/lib/leftOut.ts",
     "src/lib/otherViews.ts",
+    "src/lib/actualText.ts",
+    "src/lib/said.ts",
     "src/lib/markDraw.ts",
     "src/lib/findText.ts:380-423",
     "src/lib/engine.ts:81-90",
