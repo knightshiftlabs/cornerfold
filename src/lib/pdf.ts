@@ -7,6 +7,7 @@ import { pixelBoxes, type Box } from './redactGeometry'
 import { wordsClear, type Piece } from './findText'
 import type { PlacedWord } from './ocrLayer'
 import { plain } from './bytes'
+import { restartable } from './restartable'
 
 /** The app's code couldn't be loaded, usually because a new version was deployed while this tab was open. */
 export class EngineError extends Error {}
@@ -16,22 +17,38 @@ export class EngineError extends Error {}
 let engine: Promise<typeof import('pdfjs-dist')> | null = null
 let engineFailed: Promise<never> = new Promise(() => {})
 /**
- * A second pdf.js worker, for the full-detail copies of files (see `fullDocs`). pdf.js sets its limit on picture size
- * once for a whole worker, so the copies that read pictures smaller and the ones that must not need a worker each.
+ * A second pdf.js worker, with the full-detail copies of files it has open (see `docs` below). pdf.js sets its limit on
+ * picture size once for a whole worker, so the copies that read pictures smaller and the ones that must not need a
+ * worker each. It can be replaced, should it ever stop answering (restartable.ts).
  */
-let fullWorker: import('pdfjs-dist').PDFWorker | null = null
+interface FullCopies {
+  port: Worker
+  worker: import('pdfjs-dist').PDFWorker | null
+  failed: Promise<never>
+  docs: Map<string, Promise<PDFDocumentProxy>>
+}
+/** Rejects if a worker's code can't be loaded. */
+const failure = (...workers: Worker[]) => {
+  const failed = new Promise<never>((_, reject) => {
+    for (const w of workers) w.addEventListener('error', () => reject(new EngineError()), { once: true })
+  })
+  failed.catch(() => {}) // handled where documents are opened
+  return failed
+}
+const full = restartable<FullCopies>(
+  () => {
+    const port = pdfjsWorker()
+    return { port, worker: null, failed: failure(port), docs: new Map() }
+  },
+  (f) => f.port.terminate(),
+)
 export function loadPdfEngine() {
   engine ??= import('pdfjs-dist').then(
     (m) => {
       keepDrawing()
       const worker = pdfjsWorker()
-      const full = pdfjsWorker()
-      engineFailed = new Promise((_, reject) => {
-        for (const w of [worker, full]) w.addEventListener('error', () => reject(new EngineError()), { once: true })
-      })
-      engineFailed.catch(() => {}) // handled where documents are opened
+      engineFailed = failure(worker, full.engine().port)
       m.GlobalWorkerOptions.workerPort = worker
-      fullWorker = new m.PDFWorker({ port: full as never }) // pdf.js's type says null, its docs say a Worker
       return m
     },
     (e) => {
@@ -47,7 +64,7 @@ export { PDFJS_DATA }
 /**
  * Each file is open twice in pdf.js, for two purposes. The everyday copy (`docs`), used for page cards, text, fields and
  * sizes, reads photos at a reduced size: a card is a few hundred pixels across, and a phone photo of a page is millions,
- * so decoding photos whole only to shrink them cost seconds and hundreds of megabytes. The full copy (`fullDocs`) keeps
+ * so decoding photos whole only to shrink them cost seconds and hundreds of megabytes. The full copy (`onFull`) keeps
  * every picture at its own size, in a pdf.js worker of its own, for anything whose pixels people keep or read: the large preview, pages saved as
  * pictures, redaction, pictures taken out of a page, and reading text in scans. It is opened the first time one of
  * those is needed.
@@ -59,21 +76,22 @@ export async function loadedDoc(id: string): Promise<PDFDocumentProxy> {
   if (!doc) throw new Error('Document not loaded')
   return doc
 }
-const fullDocs = new Map<string, Promise<PDFDocumentProxy>>()
 const bytesOf = new Map<string, Uint8Array>()
 
 /** Pictures in the everyday copy are decoded to at most this many bytes (one million pixels): ample for a page card. */
 const CARD_PICTURE_BYTES = 4 * 1024 * 1024
 
-function open(bytes: Uint8Array, reduced: boolean) {
+function open(bytes: Uint8Array, copies?: FullCopies) {
   // pdf.js transfers the buffer to its worker, so hand it a copy and keep ours for export.
-  return loadPdfEngine().then((m) =>
-    Promise.race([m.getDocument({ data: bytes.slice(), ...(reduced ? { canvasMaxAreaInBytes: CARD_PICTURE_BYTES } : { worker: fullWorker! }), ...PDFJS_DATA }).promise, engineFailed]),
-  )
+  return loadPdfEngine().then((m) => {
+    if (copies) copies.worker ??= new m.PDFWorker({ port: copies.port as never }) // pdf.js's type says null, its docs say a Worker
+    const how = copies ? { worker: copies.worker! } : { canvasMaxAreaInBytes: CARD_PICTURE_BYTES }
+    return Promise.race([m.getDocument({ data: bytes.slice(), ...how, ...PDFJS_DATA }).promise, engineFailed, ...(copies ? [copies.failed] : [])])
+  })
 }
 
 export function openPdf(id: string, bytes: Uint8Array) {
-  const p = open(bytes, true)
+  const p = open(bytes)
   docs.set(id, p)
   bytesOf.set(id, bytes)
   p.catch(() => {
@@ -83,24 +101,29 @@ export function openPdf(id: string, bytes: Uint8Array) {
   return p
 }
 
-/** The copy of a file with every picture at its own size, opened on first use. */
-function fullDoc(id: string) {
-  let p = fullDocs.get(id)
-  if (!p) {
-    const bytes = bytesOf.get(id)
-    if (!bytes) return undefined
-    p = open(bytes, false)
-    fullDocs.set(id, p)
-    p.catch(() => fullDocs.delete(id))
-  }
-  return p
+/**
+ * One step on the copy of a file with every picture at its own size, opened on first use. pdf.js never gives up on a
+ * worker that doesn't answer, so this does (see restartable.ts); the step may then be run again, from its start.
+ */
+function onFull<T>(id: string, step: (doc: PDFDocumentProxy) => Promise<T>): Promise<T> {
+  return full.use(async (copies) => {
+    let p = copies.docs.get(id)
+    if (!p) {
+      const bytes = bytesOf.get(id)
+      if (!bytes) throw new Error('Document not loaded')
+      p = open(bytes, copies)
+      copies.docs.set(id, p)
+      p.catch(() => copies.docs.delete(id))
+    }
+    return step(await p)
+  })
 }
 
 /** Free everything held for a file that no page, and no undo step, refers to any more. */
 export function releaseSource(id: string) {
-  for (const map of [docs, fullDocs]) {
-    map.get(id)?.then((d) => d.loadingTask.destroy(), () => {})
-    map.delete(id)
+  for (const map of [docs, full.peek()?.docs]) {
+    map?.get(id)?.then((d) => d.loadingTask.destroy(), () => {})
+    map?.delete(id)
   }
   bytesOf.delete(id)
   for (const map of [ready, pending] as Map<string, unknown>[]) {
@@ -180,19 +203,20 @@ export async function renderLarge(source: Source, index: number, rotation: numbe
 /** One page drawn as an image file, already turned by `rotation` degrees, with its longest side `longPx` pixels. */
 export async function drawPage(source: Source, index: number, rotation: number, longPx: number, type: 'image/jpeg' | 'image/png', paint?: (ctx: CanvasRenderingContext2D, width: number, height: number) => void) {
   const turn = ((rotation % 360) + 360) % 360
-  const canvas = document.createElement('canvas')
+  let canvas = document.createElement('canvas')
   try {
     if (source.kind === 'pdf') {
-      const doc = await fullDoc(source.id)
-      if (!doc) throw new Error('Document not loaded')
-      const page = await doc.getPage(index + 1)
-      const angle = (page.rotate + turn) % 360
-      const base = page.getViewport({ scale: 1, rotation: angle })
-      const viewport = page.getViewport({ scale: longPx / Math.max(base.width, base.height), rotation: angle })
-      canvas.width = Math.ceil(viewport.width)
-      canvas.height = Math.ceil(viewport.height)
-      await page.render({ canvas, viewport }).promise
-      page.cleanup()
+      await onFull(source.id, async (doc) => {
+        canvas = document.createElement('canvas') // a fresh one each try: pdf.js won't draw twice on the same one
+        const page = await doc.getPage(index + 1)
+        const angle = (page.rotate + turn) % 360
+        const base = page.getViewport({ scale: 1, rotation: angle })
+        const viewport = page.getViewport({ scale: longPx / Math.max(base.width, base.height), rotation: angle })
+        canvas.width = Math.ceil(viewport.width)
+        canvas.height = Math.ceil(viewport.height)
+        await page.render({ canvas, viewport }).promise
+        page.cleanup()
+      })
     } else {
       const landscape = (source.width ?? 1) >= (source.height ?? 1)
       const bmp = await createImageBitmap(new Blob([plain(source.bytes)], { type: source.mime }), landscape ? { resizeWidth: longPx } : { resizeHeight: longPx })
@@ -216,23 +240,23 @@ export async function drawPage(source: Source, index: number, rotation: number, 
 
 /** Part of a PDF page as pixels, drawn as if the whole page were `longPx` pixels on its longest side. */
 export async function drawPart(source: Source, index: number, part: Box, longPx: number): Promise<ImageData> {
-  const doc = await fullDoc(source.id)
-  if (!doc) throw new Error('Document not loaded')
-  const page = await doc.getPage(index + 1)
-  const base = page.getViewport({ scale: 1 })
-  const scale = longPx / Math.max(base.width, base.height)
-  const [w, h] = [base.width * scale, base.height * scale]
-  const [x, y] = [Math.floor(part.x * w), Math.floor(part.y * h)]
-  const canvas = document.createElement('canvas')
-  try {
-    canvas.width = Math.max(1, Math.ceil((part.x + part.w) * w) - x)
-    canvas.height = Math.max(1, Math.ceil((part.y + part.h) * h) - y)
-    await page.render({ canvas, viewport: page.getViewport({ scale, offsetX: -x, offsetY: -y }) }).promise
-    page.cleanup()
-    return canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
-  } finally {
-    canvas.width = canvas.height = 0
-  }
+  return onFull(source.id, async (doc) => {
+    const page = await doc.getPage(index + 1)
+    const base = page.getViewport({ scale: 1 })
+    const scale = longPx / Math.max(base.width, base.height)
+    const [w, h] = [base.width * scale, base.height * scale]
+    const [x, y] = [Math.floor(part.x * w), Math.floor(part.y * h)]
+    const canvas = document.createElement('canvas')
+    try {
+      canvas.width = Math.max(1, Math.ceil((part.x + part.w) * w) - x)
+      canvas.height = Math.max(1, Math.ceil((part.y + part.h) * h) - y)
+      await page.render({ canvas, viewport: page.getViewport({ scale, offsetX: -x, offsetY: -y }) }).promise
+      page.cleanup()
+      return canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+    } finally {
+      canvas.width = canvas.height = 0
+    }
+  })
 }
 
 let active = 0
@@ -269,10 +293,7 @@ export async function renderPageImage(source: Source, index: number, rotation: n
   const turn = ((rotation % 360) + 360) % 360
   let longPx: number
   if (source.kind === 'pdf') {
-    const doc = await fullDoc(source.id)
-    if (!doc) throw new Error('Document not loaded')
-    const page = await doc.getPage(index + 1)
-    const base = page.getViewport({ scale: 1 })
+    const base = await onFull(source.id, async (doc) => (await doc.getPage(index + 1)).getViewport({ scale: 1 }))
     longPx = Math.min(MAX_IMAGE_PX, Math.round((Math.max(base.width, base.height) * dpi) / 72))
   } else longPx = Math.max(source.width ?? 1, source.height ?? 1)
   // The bytes come straight from the drawing. (Reading them back with fetch() is blocked by the site's
@@ -292,9 +313,7 @@ const REDACT_MAX_PX = 5000
 export async function renderRedacted(source: Source, index: number, boxes: Box[]) {
   let longPx: number
   if (source.kind === 'pdf') {
-    const doc = await fullDoc(source.id)
-    if (!doc) throw new Error('Document not loaded')
-    const base = (await doc.getPage(index + 1)).getViewport({ scale: 1 })
+    const base = await onFull(source.id, async (doc) => (await doc.getPage(index + 1)).getViewport({ scale: 1 }))
     longPx = Math.min(REDACT_MAX_PX, Math.round((Math.max(base.width, base.height) * REDACT_DPI) / 72))
   } else longPx = Math.max(source.width ?? 1, source.height ?? 1)
   let size: [number, number] = [0, 0]
@@ -314,49 +333,52 @@ export async function renderRedacted(source: Source, index: number, boxes: Box[]
  */
 export async function pagePictures(source: Source, index: number, seen: Set<string>) {
   if (source.kind !== 'pdf') return []
-  const doc = await fullDoc(source.id)
-  if (!doc) throw new Error('Document not loaded')
   const { OPS } = await loadPdfEngine()
   const { toRgba, worthKeeping } = await import('./pictures')
-  const page = await doc.getPage(index + 1)
-  const out: { png: Uint8Array; width: number; height: number }[] = []
-  try {
-    const list = await page.getOperatorList()
-    type Img = { width: number; height: number; bitmap?: ImageBitmap; data?: Uint8ClampedArray; kind?: number }
-    const get = (id: string) =>
-      new Promise<Img | null>((resolve) => {
-        const store = id.startsWith('g_') ? page.commonObjs : page.objs
-        try {
-          store.get(id, (img: Img) => resolve(img ?? null))
-        } catch {
-          resolve(null)
-        }
-      })
-    for (let i = 0; i < list.fnArray.length; i++) {
-      const op = list.fnArray[i]
-      let img: Img | null = null
-      let key: string | null = null
-      if (op === OPS.paintImageXObject || op === OPS.paintImageXObjectRepeat) {
-        key = list.argsArray[i][0] as string
-        if (seen.has(key)) continue
-        img = await get(key)
-      } else if (op === OPS.paintInlineImageXObject) img = list.argsArray[i][0] as Img
-      if (!img || !worthKeeping(img.width, img.height)) continue
-      if (key) seen.add(key)
-      const canvas = document.createElement('canvas')
-      canvas.width = img.width
-      canvas.height = img.height
-      const ctx = canvas.getContext('2d')!
-      if (img.bitmap) ctx.drawImage(img.bitmap, 0, 0)
-      else if (img.data) ctx.putImageData(new ImageData(plain(toRgba(img.kind ?? 3, img.data, img.width, img.height)), img.width, img.height), 0, 0)
-      else continue
-      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'))
-      canvas.width = canvas.height = 0
-      if (blob) out.push({ png: new Uint8Array(await blob.arrayBuffer()), width: img.width, height: img.height })
+  const { out, taken } = await onFull(source.id, async (doc) => {
+    const page = await doc.getPage(index + 1)
+    const out: { png: Uint8Array; width: number; height: number }[] = []
+    const taken = new Set<string>() // told to `seen` only once the page is done, in case it has to be started again
+    try {
+      const list = await page.getOperatorList()
+      type Img = { width: number; height: number; bitmap?: ImageBitmap; data?: Uint8ClampedArray; kind?: number }
+      const get = (id: string) =>
+        new Promise<Img | null>((resolve) => {
+          const store = id.startsWith('g_') ? page.commonObjs : page.objs
+          try {
+            store.get(id, (img: Img) => resolve(img ?? null))
+          } catch {
+            resolve(null)
+          }
+        })
+      for (let i = 0; i < list.fnArray.length; i++) {
+        const op = list.fnArray[i]
+        let img: Img | null = null
+        let key: string | null = null
+        if (op === OPS.paintImageXObject || op === OPS.paintImageXObjectRepeat) {
+          key = list.argsArray[i][0] as string
+          if (seen.has(key) || taken.has(key)) continue
+          img = await get(key)
+        } else if (op === OPS.paintInlineImageXObject) img = list.argsArray[i][0] as Img
+        if (!img || !worthKeeping(img.width, img.height)) continue
+        if (key) taken.add(key)
+        const canvas = document.createElement('canvas')
+        canvas.width = img.width
+        canvas.height = img.height
+        const ctx = canvas.getContext('2d')!
+        if (img.bitmap) ctx.drawImage(img.bitmap, 0, 0)
+        else if (img.data) ctx.putImageData(new ImageData(plain(toRgba(img.kind ?? 3, img.data, img.width, img.height)), img.width, img.height), 0, 0)
+        else continue
+        const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'))
+        canvas.width = canvas.height = 0
+        if (blob) out.push({ png: new Uint8Array(await blob.arrayBuffer()), width: img.width, height: img.height })
+      }
+    } finally {
+      page.cleanup()
     }
-  } finally {
-    page.cleanup()
-  }
+    return { out, taken }
+  })
+  for (const key of taken) seen.add(key)
   return out
 }
 
@@ -365,25 +387,25 @@ export async function pagePictures(source: Source, index: number, seen: Set<stri
  * way to turn a point on the picture into a point on the PDF page. `longPx` is the picture's longest side.
  */
 export async function renderForOcr(sourceId: string, index: number, longPx: number) {
-  const doc = await fullDoc(sourceId)
-  if (!doc) throw new Error('Document not loaded')
-  const page = await doc.getPage(index + 1)
-  const base = page.getViewport({ scale: 1 })
-  const viewport = page.getViewport({ scale: longPx / Math.max(base.width, base.height) })
-  const canvas = document.createElement('canvas')
-  try {
-    canvas.width = Math.ceil(viewport.width)
-    canvas.height = Math.ceil(viewport.height)
-    const ctx = canvas.getContext('2d')!
-    ctx.fillStyle = '#fff'
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
-    await page.render({ canvas, canvasContext: ctx, viewport }).promise
-    page.cleanup()
-    const picture = await toBlob(canvas, 1, 'image/png')
-    return { picture, toPdf: (x: number, y: number) => viewport.convertToPdfPoint(x, y) as [number, number] }
-  } finally {
-    canvas.width = canvas.height = 0
-  }
+  return onFull(sourceId, async (doc) => {
+    const page = await doc.getPage(index + 1)
+    const base = page.getViewport({ scale: 1 })
+    const viewport = page.getViewport({ scale: longPx / Math.max(base.width, base.height) })
+    const canvas = document.createElement('canvas')
+    try {
+      canvas.width = Math.ceil(viewport.width)
+      canvas.height = Math.ceil(viewport.height)
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      await page.render({ canvas, canvasContext: ctx, viewport }).promise
+      page.cleanup()
+      const picture = await toBlob(canvas, 1, 'image/png')
+      return { picture, toPdf: (x: number, y: number) => viewport.convertToPdfPoint(x, y) as [number, number] }
+    } finally {
+      canvas.width = canvas.height = 0
+    }
+  })
 }
 
 /** True for a page that is nothing but a picture: at least one image, and no text, links, form fields or drawing to speak of. */
@@ -408,32 +430,33 @@ export const cleanMaxPx = () => (((navigator as { deviceMemory?: number }).devic
 
 /** One page as pixels ready to be cleaned: a PDF page at up to 300 dpi, or a photo at its own size, within the limit. The caller empties the canvas. */
 export async function drawForCleaning(source: Source, index: number, longPx = cleanMaxPx()) {
-  const canvas = document.createElement('canvas')
+  let canvas = document.createElement('canvas')
   try {
-    const ctx = canvas.getContext('2d', { willReadFrequently: true })!
     const paper = (w: number, h: number) => {
+      canvas = document.createElement('canvas') // a fresh one each try, as in drawPage
       canvas.width = w
       canvas.height = h
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })!
       ctx.fillStyle = '#fff'
       ctx.fillRect(0, 0, w, h)
+      return ctx
     }
     if (source.kind === 'pdf') {
-      const doc = await fullDoc(source.id)
-      if (!doc) throw new Error('Document not loaded')
-      const page = await doc.getPage(index + 1)
-      const base = page.getViewport({ scale: 1 })
-      const long = Math.max(base.width, base.height)
-      const viewport = page.getViewport({ scale: Math.min(300 / 72, longPx / long) })
-      paper(Math.ceil(viewport.width), Math.ceil(viewport.height))
-      await page.render({ canvas, canvasContext: ctx, viewport }).promise
-      page.cleanup()
+      await onFull(source.id, async (doc) => {
+        const page = await doc.getPage(index + 1)
+        const base = page.getViewport({ scale: 1 })
+        const long = Math.max(base.width, base.height)
+        const viewport = page.getViewport({ scale: Math.min(300 / 72, longPx / long) })
+        const canvasContext = paper(Math.ceil(viewport.width), Math.ceil(viewport.height))
+        await page.render({ canvas, canvasContext, viewport }).promise
+        page.cleanup()
+      })
     } else {
       const [w, h] = [source.width ?? 1, source.height ?? 1]
       const k = Math.min(1, longPx / Math.max(w, h))
       const size = [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))]
       const bmp = await createImageBitmap(new Blob([plain(source.bytes)], { type: source.mime }), { resizeWidth: size[0], resizeHeight: size[1], resizeQuality: 'high' })
-      paper(size[0], size[1])
-      ctx.drawImage(bmp, 0, 0, size[0], size[1])
+      paper(size[0], size[1]).drawImage(bmp, 0, 0, size[0], size[1])
       bmp.close()
     }
     return canvas

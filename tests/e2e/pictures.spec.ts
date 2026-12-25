@@ -49,3 +49,43 @@ test('a page with a redaction box gives no pictures, and the notice says it was 
   expect(Object.keys(unzip(out.bytes)).sort()).toEqual(['scan-page-02-picture-1.png', 'scan-page-03-picture-1.png', 'scan-page-04-picture-1.png'])
   await expect(app.notice()).toContainText('1 page with redactions skipped')
 })
+
+/** Makes the reader that opens full-size copies go silent: its next `times` pictures never arrive. Everything else is real. */
+async function silence(page: import('@playwright/test').Page, times: number) {
+  await page.evaluate((times) => {
+    const w = window as unknown as { __silent: number; __swallowed: number }
+    w.__silent = times
+    w.__swallowed = 0
+    const listen = Worker.prototype.addEventListener
+    Worker.prototype.addEventListener = function (this: Worker, type: string, on: EventListener, options?: AddEventListenerOptions) {
+      if (type !== 'message') return listen.call(this, type, on, options)
+      const heard = (e: Event) => {
+        const { action, data } = (e as MessageEvent).data ?? {}
+        if (action === 'obj' && data?.[2] === 'Image' && w.__silent > 0) return void (w.__silent--, w.__swallowed++)
+        on(e)
+      }
+      return listen.call(this, type, heard as EventListener, options)
+    } as typeof Worker.prototype.addEventListener
+  }, times)
+}
+
+test('if the PDF reader stops answering, a fresh one takes over and nothing is lost (regression: it stayed busy for good)', async ({ page, app }) => {
+  await page.clock.install()
+  await silence(page, 1)
+  await app.tool(/Pictures in the pages/)
+  const saved = app.download(() => app.dialog().getByRole('button', { name: 'Save pictures' }).click())
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __swallowed: number }).__swallowed), { timeout: 20_000 }).toBe(1)
+  await page.clock.fastForward(46_000) // longer than any ordinary step takes
+  expect(Object.keys(unzip((await saved).bytes))).toHaveLength(4)
+})
+
+test('Cancel ends it even while the PDF reader isn’t answering, and it works the next time', async ({ page, app }) => {
+  await silence(page, 1)
+  await app.tool(/Pictures in the pages/)
+  await app.dialog().getByRole('button', { name: 'Save pictures' }).click()
+  await page.getByRole('button', { name: 'Cancel' }).click({ timeout: 20_000 })
+  await expect(page.getByText(/^Looking for pictures/)).toHaveCount(0)
+  await app.tool(/Pictures in the pages/)
+  const out = await app.download(() => app.dialog().getByRole('button', { name: 'Save pictures' }).click())
+  expect(Object.keys(unzip(out.bytes))).toHaveLength(4)
+})

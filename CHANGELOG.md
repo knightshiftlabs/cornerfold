@@ -8,6 +8,10 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Fixed
+- Read text in scans reads words on shaded boxes, tinted table rows and coloured cards. It used one darkness for the whole page to tell ink from paper, so those areas turned black and their words were left out without a word about it: on a test page with half its text on grey boxes, 49% of the words were read, and now all are. Hide personal numbers and Find and redact search what was read, so on a scan with shaded areas they could miss words too. If you used either on such a scan, check the result again.
+- Cancel always works while Cornerfold is saving pages or pictures, applying redactions, or cleaning or reading scans. If the PDF reader stopped answering, which is rare, Cornerfold stayed busy until it was reloaded, which closes your files. Now Cancel ends it at once, and if you wait, a fresh reader takes over by itself and nothing is lost.
+
 ## [1.32.0] - 2026-12-25
 
 ### Added
