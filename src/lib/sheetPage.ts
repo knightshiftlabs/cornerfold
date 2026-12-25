@@ -89,6 +89,8 @@ class Plan {
   private y: Float64Array
   private colLooks: (number | undefined)[] = []
   private merged = new Map<number, Range>()
+  /** Those too large to list cell by cell. */
+  private vast: Range[] = []
   private merges: Range[] = []
   private drawings: Placed[]
   private shown = new Map<number, Shown>()
@@ -162,11 +164,17 @@ class Plan {
       if (m.r1 > rows || m.c1 > cols) continue
       const inside = { r1: m.r1, c1: m.c1, r2: Math.min(m.r2, rows), c2: Math.min(m.c2, cols) }
       this.merges.push(inside)
-      for (let r = inside.r1; r <= inside.r2; r++) for (let c = inside.c1; c <= inside.c2; c++) this.merged.set(key(r, c), inside)
+      const cells = (inside.r2 - inside.r1 + 1) * (inside.c2 - inside.c1 + 1)
+      if (this.merged.size + cells > 2_000_000) this.vast.length < 100 && this.vast.push(inside)
+      else for (let r = inside.r1; r <= inside.r2; r++) for (let c = inside.c1; c <= inside.c2; c++) this.merged.set(key(r, c), inside)
     }
     return [rows, cols]
   }
 
+  /** The merged cell that a cell is part of. */
+  private mergeAt(r: number, c: number): Range | undefined {
+    return this.merged.get(key(r, c)) ?? (this.vast.length ? this.vast.find((m) => r >= m.r1 && r <= m.r2 && c >= m.c1 && c <= m.c2) : undefined)
+  }
   private columns(last: number) {
     const x = new Float64Array(last + 2)
     const width = new Float64Array(last + 1).fill(this.sheet.defaultWidth)
@@ -194,7 +202,7 @@ class Plan {
       if (c.value === null) continue
       const s = this.show(row.r, c)
       const one = lineHeight(s.font) * LEADING
-      if (this.merged.has(key(row.r, c.c))) continue
+      if (this.mergeAt(row.r, c.c)) continue
       const text = String(c.value)
       if (one <= tallest && !s.look.wrap && !text.includes('\n') && !s.look.turn) continue
       if (typeof s.look.turn === 'number' && s.look.turn) {
@@ -235,9 +243,11 @@ class Plan {
       const { cols, rows } = this.cut(area)
       const add = (r: [number, number], c: [number, number]) => {
         throwIfTooMany(this.pages.length + 1)
-        if (this.inked(r, c)) this.pages.push({ rows: r, cols: c })
+        this.pages.push({ rows: r, cols: c })
       }
-      if (setup.overThenDown) for (const r of rows) for (const c of cols) add(r, c)
+      // An area someone chose is printed whole; otherwise only what has something on it.
+      if (!setup.areas) for (const [i, j] of this.inked(rows, cols)) add(rows[i], cols[j])
+      else if (setup.overThenDown) for (const r of rows) for (const c of cols) add(r, c)
       else for (const c of cols) for (const r of rows) add(r, c)
     }
   }
@@ -289,16 +299,44 @@ class Plan {
       rows: split(this.y, a.r1, a.r2, this.height / this.scale - head[1], rowBreaks, this.drawings.map((d) => [d.from[0], Math.min(a.r2, d.to[0])]), setup.repeatRows),
     }
   }
-  /** Whether anything at all would be on a page. */
-  private inked([r1, r2]: [number, number], [c1, c2]: [number, number]) {
-    if (this.sheet.setup.areas || this.drawings.some((d) => d.to[0] >= r1 && d.from[0] <= r2 && d.to[1] >= c1 && d.from[1] <= c2)) return true
-    for (let r = r1; r <= r2; r++)
-      for (const c of this.sheet.rows.get(r)?.cells ?? []) {
-        if (c.c > c2 || this.x[c.c + 1] <= this.x[c.c]) continue
-        // Words may run on from the page before.
-        if (c.c < c1 ? typeof c.value === 'string' && this.runsTo(r, c, c1) : this.shows(c)) return true
+  /** Which of the pages that rows and columns were cut into have anything on them, in the order they come. */
+  private inked(rows: [number, number][], cols: [number, number][]): [number, number][] {
+    const over = this.sheet.setup.overThenDown
+    const found = new Set<number>()
+    const mark = (i: number, j: number) => {
+      found.add(over ? i * cols.length + j : j * rows.length + i)
+      throwIfTooMany(found.size)
+    }
+    const area = { r1: rows[0][0], c1: cols[0][0], r2: rows.at(-1)![1], c2: cols.at(-1)![1] }
+    /** The page a row or column is on. */
+    const at = (parts: [number, number][], n: number) => {
+      let [low, high] = [0, parts.length - 1]
+      while (low < high) {
+        const mid = (low + high) >> 1
+        if (parts[mid][1] < n) low = mid + 1
+        else high = mid
       }
-    return this.merges.some((m) => m.r1 <= r2 && m.r2 >= r1 && m.c1 <= c2 && m.c2 >= c1 && this.sheet.rows.get(m.r1)?.cells.some((c) => c.c === m.c1 && this.shows(c)))
+      return low
+    }
+    const markAll = (r1: number, c1: number, r2: number, c2: number) => {
+      if (r1 > area.r2 || c1 > area.c2 || r2 < area.r1 || c2 < area.c1) return
+      const [i2, j2] = [at(rows, r2), at(cols, c2)]
+      for (let i = at(rows, r1); i <= i2; i++) for (let j = at(cols, c1); j <= j2; j++) mark(i, j)
+    }
+    for (const row of this.sheet.rows.values()) {
+      if (row.r < area.r1 || row.r > area.r2 || this.y[row.r + 1] <= this.y[row.r]) continue
+      const i = at(rows, row.r)
+      for (const c of row.cells) {
+        if (c.c < area.c1 || c.c > area.c2 || this.x[c.c + 1] <= this.x[c.c] || !this.shows(c)) continue
+        let j = at(cols, c.c)
+        mark(i, j)
+        // Words may run on to the next page.
+        if (typeof c.value === 'string') while (++j < cols.length && this.runsTo(row.r, c, cols[j][0])) mark(i, j)
+      }
+    }
+    for (const m of this.merges) if (this.sheet.rows.get(m.r1)?.cells.some((c) => c.c === m.c1 && this.shows(c))) markAll(m.r1, m.c1, m.r2, m.c2)
+    for (const d of this.drawings) markAll(d.from[0], d.from[1], d.to[0], d.to[1])
+    return [...found].sort((a, b) => a - b).map((k) => (over ? [Math.floor(k / cols.length), k % cols.length] : [k % rows.length, Math.floor(k / rows.length)]))
   }
   private shows(c: Cell) {
     const look = this.book.looks[c.look]
@@ -422,7 +460,7 @@ class Plan {
         while (i < cells.length && cells[i].c < c) i++
         const cell = cells[i]?.c === c ? cells[i] : undefined
         if (x[c + 1] <= x[c]) continue
-        const merge = this.merged.get(key(r, c))
+        const merge = this.mergeAt(r, c)
         const base = cell ?? (row?.look !== undefined ? { c, look: row.look, value: null } : this.colLooks[c] !== undefined ? { c, look: this.colLooks[c]!, value: null } : null)
         const s = base ? this.show(r, base) : this.looks.table(r, c) || this.looks.rule(r, c) ? this.show(r, { c, look: 0, value: null }) : null
         if (merge) {
@@ -461,7 +499,7 @@ class Plan {
       // Words that begin on the page before this one, or after it, may reach into it.
       for (const [from, step] of [[c1 - 1, -1], [c2 + 1, 1]] as const) {
         const cell = step < 0 ? cells.findLast((c) => c.c <= from && c.value !== null) : cells.find((c) => c.c >= from && c.value !== null)
-        if (!cell || typeof cell.value !== 'string' || this.merged.has(key(r, cell.c)) || cell.c >= x.length - 1) continue
+        if (!cell || typeof cell.value !== 'string' || this.mergeAt(r, cell.c) || cell.c >= x.length - 1) continue
         const s = this.show(r, cell)
         const room = this.spill(r, cell.c, cells, cells.indexOf(cell), s, box)
         const reach = this.type.width(this.textOf(s).slice(0, 4000), this.style(s.font, s.colour))
@@ -512,7 +550,7 @@ class Plan {
     const [a, b] = [this.x[c], this.x[c + 1]]
     if (typeof cells[i].value !== 'string' || s.look.wrap || s.look.turn || s.look.shrink || s.look.across === 'fill') return this.at(a, b, box)
     const how = s.look.across
-    const free = (k: number) => !this.merged.has(key(r, k))
+    const free = (k: number) => !this.mergeAt(r, k)
     let [from, to] = [c, c]
     if (how === 'general' || how === 'left' || how === 'center' || how === 'centerContinuous') {
       const next = cells.slice(i + 1).find((x) => x.value !== null)?.c ?? this.x.length - 1

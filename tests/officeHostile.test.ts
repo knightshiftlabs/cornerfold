@@ -20,7 +20,10 @@ const text = (v: string) => `<c r="A1" t="inlineStr"><is><t>${v}</t></is></c>`
 
 describe('workbooks made to have no end', () => {
   it('cells at the far corner of the sheet, and merges and widths over all of it', async () => {
-    await soon(book(xlsx([`<cols><col min="1" max="16384" width="1000"/></cols><sheetData><row r="1">${text('a')}</row><row r="1048576"><c r="XFD1048576"><v>1</v></c></row></sheetData><mergeCells><mergeCell ref="A1:XFD1048576"/><mergeCell ref="A1:XFD1048576"/></mergeCells>`])))
+const corner = (more = '') => soon(book(xlsx([`<cols><col min="1" max="16384" width="1000"/></cols><sheetData><row r="1">${text('a')}</row><row r="1048576"><c r="XFD1048576"><v>1</v></c></row></sheetData>${more}`])), 4000)
+    // Only the two pages with something on them (regression: this took 15 seconds, and the merge ran out of room).
+    expect((await look(((await corner()) as Awaited<ReturnType<typeof book>>).bytes)).map((p) => p.text)).toEqual(['a', '1'])
+    expect(((await corner('<mergeCells><mergeCell ref="A1:XFD1048576"/><mergeCell ref="A1:XFD1048576"/></mergeCells>')) as Error).message).toBe(TOO_LONG)
     await soon(book(xlsx([`<sheetData><row r="99999999">${text('a')}</row><row r="-5"><c r="ZZZZ99"><v>1</v></c></row><row r="NaN"><c r="A"/></row></sheetData>`])))
   })
   it('sizes that can’t be: nought, less than nothing, and numbers past counting', async () => {
@@ -47,8 +50,12 @@ describe('workbooks made to have no end', () => {
       await soon(book(xlsx([`<row r="1"><c r="A1" s="1"><v>1234.5678</v></c></row>`], { styles: `<styleSheet><numFmts><numFmt numFmtId="200" formatCode="${code.replace(/"/g, '&quot;').replace(/</g, '&lt;')}"/></numFmts><cellXfs><xf/><xf numFmtId="200"/></cellXfs></styleSheet>` })))
   })
   it('one that unpacks to far more than it should is refused before it is unpacked', async () => {
-    await expect(book(zip({ 'xl/workbook.xml': new Uint8Array(700_000_000) }))).rejects.toThrow(ZipTooLargeError)
-  }, 60_000)
+    // What it says of itself is enough: a small file whose list of contents promises 100 MB of text.
+    const bytes = zip({ 'xl/workbook.xml': Uint8Array.from({ length: 200_000 }, (_, i) => Math.abs(Math.sin(i * 12.9898) * 43_758.5453) & 255) })
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    for (let i = 0; i + 28 < bytes.length; i++) if (view.getUint32(i, true) === 0x02014b50) view.setUint32(i + 24, 100_000_000, true)
+    await expect(book(bytes)).rejects.toThrow(ZipTooLargeError)
+  })
   it('drawings and charts that name themselves, nothing, or everything', async () => {
     const chart = '<chartSpace><chart><plotArea><barChart><ser><idx val="99999999"/><val><numRef><f>Sheet1!$A$1:$XFD$1048576</f></numRef></val></ser><axId val="1"/><axId val="1"/></barChart><valAx><axId val="1"/><scaling><max val="1e308"/><min val="-1e308"/></scaling><majorUnit val="1e-300"/></valAx></plotArea></chart></chartSpace>'
     const anchor = '<twoCellAnchor><from><col>99999</col><row>99999999</row></from><to><col>-1</col><row>-1</row></to><graphicFrame><graphic><graphicData><chart r:id="c"/></graphicData></graphic></graphicFrame></twoCellAnchor><absoluteAnchor><pos x="1e300" y="-5"/><ext cx="99999999999999" cy="99999999999999"/><graphicFrame><graphic><graphicData><chart r:id="c"/></graphicData></graphic></graphicFrame></absoluteAnchor>'
