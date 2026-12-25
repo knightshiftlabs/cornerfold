@@ -69,6 +69,34 @@ describe('Excel to PDF', () => {
     expect(pages[0].find('Column 16')!.x + pages[0].find('Column 16')!.width).toBeLessThan(pages[0].width)
   })
 
+  it('splits a sheet too wide for one page at a size that is easy to read, not at the smallest (regression)', async () => {
+    const pages = await look((await book(xlsx([rowsOf([Array.from({ length: 26 }, (_, i) => `Column ${i + 1}`)])].map((rows) => `<cols><col min="1" max="26" width="16" customWidth="1"/></cols><sheetData>${rows}</sheetData><pageSetup orientation="portrait"/>`)))).bytes)
+    expect(pages.length).toBeGreaterThan(1)
+    for (const p of pages) expect(p.words[0].size).toBeGreaterThan(11 * 0.65)
+    expect(pages.flatMap((p) => p.words).length).toBe(26)
+  })
+
+  it('makes no pages out of cells that are only painted white (regression)', async () => {
+    const painted = (rows: number, words: number[]) => Array.from({ length: rows }, (_, i) => `<row r="${i + 1}"><c r="A${i + 1}" s="1"${words.includes(i) ? ' t="inlineStr"><is><t>Words</t></is></c>' : '/>'}</row>`).join('')
+    const pagesFor = async (hex: string, rows: number, words: number[]) => (await look((await book(xlsx([painted(rows, words)], { styles: `<styleSheet><fonts><font><sz val="11"/><name val="Arial"/></font></fonts><fills><fill/><fill/><fill><patternFill patternType="solid"><fgColor rgb="${hex}"/></patternFill></fill></fills><cellXfs><xf/><xf fillId="2" applyFill="1"/></cellXfs></styleSheet>` }))).bytes)).length
+    // The pages in the middle have nothing on them but paint.
+    expect([await pagesFor('FFFFFFFF', 150, [0, 149]), await pagesFor('FF00AA00', 150, [0, 149])]).toEqual([2, 4])
+    // A band of colour under the last words is kept, but not one that goes on and on.
+    expect([await pagesFor('FF00AA00', 65, [10]), await pagesFor('FFFFFFFF', 65, [10]), await pagesFor('FF00AA00', 900, [10])]).toEqual([2, 1, 1])
+  })
+
+  it('makes the next page only for words long enough to run on to it (regression)', async () => {
+    const pagesFor = async (text: string) => (await look((await book(xlsx([`<sheetData>${rowsOf([[text]])}<row r="100"><c r="C100"><v>1</v></c></row></sheetData><colBreaks count="1"><brk id="1" man="1"/></colBreaks>`]))).bytes)).map((p) => p.text.slice(0, 5))
+    expect(await pagesFor('Short')).toEqual(['Short', '1'])
+    expect(await pagesFor('Words that run on well past the column they were typed in')).toHaveLength(3)
+  })
+
+  it('takes no notice of breaks set by hand in a direction it is told to fit, as in Excel (regression)', async () => {
+    const pagesFor = async (fit: string) => (await look((await book(xlsx([`<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetData>${rowsOf([['one', 'two'], ['three', 'four']])}</sheetData><pageSetup orientation="portrait"${fit}/><rowBreaks count="1"><brk id="1" man="1"/></rowBreaks><colBreaks count="1"><brk id="1" man="1"/></colBreaks>`]))).bytes)).map((p) => [p.text, Math.round(p.words[0].size)])
+    expect(await pagesFor('')).toEqual([['one two three four', 11]])
+    expect(await pagesFor(' fitToHeight="0"')).toEqual([['one two', 11], ['three four', 11]])
+  })
+
   it('follows the page setup the file gives: paper, direction, margins and scale', async () => {
     const sheet = `<sheetData>${rowsOf([['Here']])}</sheetData><pageMargins left="1" right="1" top="2" bottom="1" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" scale="50"/>`
     const [page] = await look((await book(xlsx([sheet]))).bytes)

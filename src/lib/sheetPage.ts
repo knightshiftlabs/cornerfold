@@ -26,10 +26,14 @@ export interface OfficeNotes {
 }
 export const NOTHING_TO_PRINT = 'There is nothing in this file to put on a page.'
 
+/** Whether a cell with nothing in it shows. White paint, which many put on to hide the grid, doesn't. */
+const marked = (l: Look) => (!!l.fill && !(Array.isArray(l.fill) && l.fill.slice(0, 3).every((v) => v > 0.995))) || Object.keys(l.edges).length > 0
 /** Between a cell's edge and its text. */
 const PAD = 2
 /** The smallest a sheet is made to keep its columns together: 11-point text comes out at 5. */
 const SMALLEST = 0.45
+/** The smallest when they won't go on one page anyway. */
+const EASY = 0.7
 /** Excel leaves a little more between lines than a font asks for. */
 const LEADING = 1.1
 
@@ -139,7 +143,7 @@ class Plan {
     for (const d of this.drawings) (rows = Math.max(rows, d.to[0])), (cols = Math.max(cols, d.to[1]))
     const drawn = (i: number | undefined) => {
       const l = i === undefined ? undefined : book.looks[i]
-      return !!l && (!!l.fill || Object.keys(l.edges).length > 0)
+      return !!l && marked(l)
     }
     if (rows) {
       for (const r of sheet.rows.values()) if (r.r <= rows) for (const c of r.cells) if (c.c > cols && c.c <= cols + 60 && drawn(c.look)) cols = c.c
@@ -148,6 +152,10 @@ class Plan {
         if (!sheet.rows.get(r)?.cells.some((c) => c.c <= cols && Object.keys(book.looks[c.look]?.edges ?? {}).length)) break
         rows = r
       }
+      // A coloured band below them, too, unless it goes on and on, as the colour of a whole column does.
+      let end = rows
+      while (end < rows + 61 && sheet.rows.get(end + 1)?.cells.some((c) => c.c <= cols && drawn(c.look))) end++
+      if (end <= rows + 60) rows = end
     }
     for (const m of sheet.merges) if (m.r1 <= rows && m.c1 <= cols) (rows = Math.max(rows, Math.min(m.r2, rows + 200))), (cols = Math.max(cols, Math.min(m.c2, cols + 200)))
     for (const m of sheet.merges) {
@@ -215,13 +223,13 @@ class Plan {
       const [across, down] = setup.fit
       const tall = this.range.reduce((n, a) => n + this.y[a.r2 + 1] - this.y[a.r1], 0)
       this.scale = Math.min(1, across ? (across * this.width) / wide : 1, down ? (down * this.height) / tall : 1)
-      // Rows and columns aren't cut in two, so it may take a little less to fit.
-      for (let i = 0; i < 40; i++) {
-        const { cols, rows } = this.cut(this.range[0])
-        if ((!across || cols.length <= across) && (!down || rows.length <= down * this.range.length)) break
-        this.scale *= 0.97
-      }
-    } else if (!setup.colBreaks.length) this.scale = Math.min(1, Math.max(SMALLEST, this.width / wide))
+      this.tighten(across, down * this.range.length)
+    } else if (!setup.colBreaks.length) {
+      // Too wide for one page even at the smallest: over as many as it takes to be easy to read.
+      const across = this.width / wide >= SMALLEST ? 1 : Math.ceil((EASY * wide) / this.width)
+      this.scale = Math.min(1, (across * this.width) / wide)
+      if (across > 1) this.tighten(across, 0)
+    }
     this.scale = Math.min(4, Math.max(0.1, this.scale))
     for (const area of this.range) {
       const { cols, rows } = this.cut(area)
@@ -231,6 +239,14 @@ class Plan {
       }
       if (setup.overThenDown) for (const r of rows) for (const c of cols) add(r, c)
       else for (const c of cols) for (const r of rows) add(r, c)
+    }
+  }
+  /** Rows and columns aren't cut in two, so it may take a little less than was worked out to fit so many pages (0: any). */
+  private tighten(across: number, down: number) {
+    for (let i = 0; i < 40; i++) {
+      const { cols, rows } = this.cut(this.range[0])
+      if ((!across || cols.length <= across) && (!down || rows.length <= down)) break
+      this.scale *= 0.97
     }
   }
   /** The room on a page between its margins. */
@@ -244,6 +260,8 @@ class Plan {
   }
   private cut(a: Range) {
     const { setup } = this.sheet
+    // Told to fit so many pages across or down, Excel takes no notice of the breaks set by hand that way.
+    const [colBreaks, rowBreaks] = [setup.fit?.[0] ? [] : setup.colBreaks, setup.fit?.[1] ? [] : setup.rowBreaks]
     const head = setup.headings ? [28, 13] : [0, 0]
     const split = (at: Float64Array, from: number, to: number, room: number, breaks: number[], whole: [number, number][], repeat?: [number, number]) => {
       const out: [number, number][] = []
@@ -267,16 +285,30 @@ class Plan {
       return out
     }
     return {
-      cols: split(this.x, a.c1, a.c2, this.width / this.scale - head[0], setup.colBreaks, this.drawings.map((d) => [d.from[1], Math.min(a.c2, d.to[1])]), setup.repeatCols),
-      rows: split(this.y, a.r1, a.r2, this.height / this.scale - head[1], setup.fit?.[1] === 1 ? [] : setup.rowBreaks, this.drawings.map((d) => [d.from[0], Math.min(a.r2, d.to[0])]), setup.repeatRows),
+      cols: split(this.x, a.c1, a.c2, this.width / this.scale - head[0], colBreaks, this.drawings.map((d) => [d.from[1], Math.min(a.c2, d.to[1])]), setup.repeatCols),
+      rows: split(this.y, a.r1, a.r2, this.height / this.scale - head[1], rowBreaks, this.drawings.map((d) => [d.from[0], Math.min(a.r2, d.to[0])]), setup.repeatRows),
     }
   }
   /** Whether anything at all would be on a page. */
   private inked([r1, r2]: [number, number], [c1, c2]: [number, number]) {
     if (this.sheet.setup.areas || this.drawings.some((d) => d.to[0] >= r1 && d.from[0] <= r2 && d.to[1] >= c1 && d.from[1] <= c2)) return true
     for (let r = r1; r <= r2; r++)
-      for (const c of this.sheet.rows.get(r)?.cells ?? []) if (c.c <= c2 && (c.value !== null || (c.c >= c1 && this.book.looks[c.look] && (this.book.looks[c.look].fill || Object.keys(this.book.looks[c.look].edges).length)))) return true
-    return this.merges.some((m) => m.r1 <= r2 && m.r2 >= r1 && m.c1 <= c2 && m.c2 >= c1)
+      for (const c of this.sheet.rows.get(r)?.cells ?? []) {
+        if (c.c > c2 || this.x[c.c + 1] <= this.x[c.c]) continue
+        // Words may run on from the page before.
+        if (c.c < c1 ? typeof c.value === 'string' && this.runsTo(r, c, c1) : this.shows(c)) return true
+      }
+    return this.merges.some((m) => m.r1 <= r2 && m.r2 >= r1 && m.c1 <= c2 && m.c2 >= c1 && this.sheet.rows.get(m.r1)?.cells.some((c) => c.c === m.c1 && this.shows(c)))
+  }
+  private shows(c: Cell) {
+    const look = this.book.looks[c.look]
+    return c.value !== null || (!!look && marked(look))
+  }
+  /** Whether a cell's words are long enough to come as far as a column. */
+  private runsTo(r: number, c: Cell, col: number) {
+    const s = this.show(r, c)
+    const [text, gap] = [this.textOf(s), this.x[col] - this.x[c.c]]
+    return text.length * s.font.size * 1.5 > gap && this.type.width(text.slice(0, 2000), this.style(s.font, s.colour)) > gap
   }
 
   // ---- A cell's look ----
