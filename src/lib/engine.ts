@@ -7,9 +7,9 @@ import type { PlacedWord } from './ocrLayer'
 import type { Rebuilt } from './rebuild'
 
 type OutFile = { name: string; bytes: Uint8Array }
-export type JobResult = { word?: { bytes: Uint8Array; notes: Notes }; layered?: Uint8Array; rebuilt?: Rebuilt | null; files: OutFile[]; stats?: { original: number; size: number; met: boolean }; unlock?: UnlockResult; info?: { parts: number; oversize: number } }
+export type JobResult = { word?: { bytes: Uint8Array; notes: Notes }; layered?: Uint8Array; rebuilt?: Rebuilt | null; views?: number[]; files: OutFile[]; stats?: { original: number; size: number; met: boolean }; unlock?: UnlockResult; info?: { parts: number; oversize: number } }
 import type { Stamps } from './stampText'
-export type JobOptions = { preset?: 'light' | 'balanced' | 'smallest'; target?: number; groups?: number[][]; maxBytes?: number; stamps?: Stamps }
+export type JobOptions = { preset?: 'light' | 'balanced' | 'smallest'; target?: number; groups?: number[][]; hidden?: number[]; maxBytes?: number; stamps?: Stamps }
 type Waiter = { resolve: (r: JobResult) => void; reject: (e: Error) => void; timer?: ReturnType<typeof setTimeout> }
 
 let worker: Worker | null = null
@@ -48,12 +48,12 @@ export function getWorker() {
   if (worker) return worker
   worker = engineWorker()
   worker.onmessage = (e) => {
-    const { id, ok, files, stats, info, unlock, word, layered, rebuilt, error } = e.data
+    const { id, ok, files, stats, info, views, unlock, word, layered, rebuilt, error } = e.data
     const w = waiting.get(id)
     if (!w) return
     clearTimeout(w.timer)
     waiting.delete(id)
-    if (ok) w.resolve({ files, stats, info, unlock, word, layered, rebuilt })
+    if (ok) w.resolve({ files, stats, info, views, unlock, word, layered, rebuilt })
     else w.reject(new Error(error))
   }
   // A crash, or a message the engine could not read, ends every job that is waiting, and the next job starts a fresh engine.
@@ -94,7 +94,7 @@ const DAMAGED = /parse|invalid object|xref|cannot read propert|expected instance
  * A damaged file can be shown (the reader is forgiving) and still fail on export (the writer is not). When that happens
  * its files are rebuilt (rebuild.ts), kept in place of the damaged ones, and the job is tried once more.
  */
-async function sendOrRepair(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp', pages: Page[], name: string, sources: () => Record<string, Source>, options?: JobOptions): Promise<JobResult> {
+async function sendOrRepair(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp' | 'views', pages: Page[], name: string, sources: () => Record<string, Source>, options?: JobOptions): Promise<JobResult> {
   try {
     return await send(op, pages, name, sources(), options)
   } catch (e) {
@@ -122,7 +122,10 @@ async function sendOrRepair(op: 'merge' | 'split' | 'compress' | 'blank' | 'stam
 /** Pages made from pictures that aren't in the store (pages just cleaned), put together into one PDF. */
 export const mergeWith = (pages: Page[], sources: Record<string, Source>, name: string) => (throwIfCancelled(), send('merge', pages, name, sources))
 
-function send(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp', pages: Page[], name: string, sources: Record<string, Source>, options?: JobOptions): Promise<JobResult> {
+/** Which of these pages of one file hold a part, out of view, of what its pages `hidden` show (otherViews.ts). */
+export const otherViewsOf = async (pages: Page[], hidden: number[]) => (await sendOrRepair('views', pages, '', () => useStore.getState().sources, { hidden })).views!
+
+function send(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp' | 'views', pages: Page[], name: string, sources: Record<string, Source>, options?: JobOptions): Promise<JobResult> {
   const w = getWorker()
   const id = ++seq
   const fresh = [...new Set(pages.map((p) => p.sourceId))].filter((sid) => !sent.has(sid))

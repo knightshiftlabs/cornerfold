@@ -2,9 +2,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const posted: { pages: { sourceId: string; marks?: { kind: string }[] }[]; sources: { id: string; kind: string; pointSize?: number[] }[] }[] = []
+const asked: string[] = []
 class FakeWorker {
   onmessage: ((e: { data: unknown }) => void) | null = null
-  postMessage(m: (typeof posted)[number] & { id: number }) {
+  postMessage(m: (typeof posted)[number] & { id: number; op: string }) {
+    // Asked first whether the other pages show more of what is covered (otherViews.ts): here none do.
+    if (m.op === 'views') return asked.push(...m.sources.map((s) => s.id)), queueMicrotask(() => this.onmessage?.({ data: { id: m.id, ok: true, files: [], views: [] } }))
     posted.push(m)
     queueMicrotask(() => this.onmessage?.({ data: { id: m.id, ok: true, files: [{ name: 'page', bytes: new Uint8Array([1]) }] } }))
   }
@@ -23,7 +26,7 @@ let useStore: typeof import('../src/lib/store').useStore
 
 beforeEach(async () => {
   vi.resetModules()
-  posted.length = 0
+  posted.length = asked.length = 0
   ;(globalThis as Record<string, unknown>).Worker = FakeWorker
   ;(globalThis as Record<string, unknown>).matchMedia = () => ({ matches: false })
   ;({ runJob } = await import('../src/lib/engine'))
@@ -67,7 +70,7 @@ describe('every kind of export of a redacted page', () => {
       const picture = sent.sources.find((s) => s.id === sent.pages[0].sourceId)!
       expect(picture).toMatchObject({ kind: 'image', pointSize: [595, 842] })
       // The redacted page's own file is sent only because another page of it is exported too.
-      expect(sent.sources.map((s) => s.id)).toContain('s')
+      expect([...asked, ...sent.sources.map((s) => s.id)]).toContain('s')
     })
   }
 
