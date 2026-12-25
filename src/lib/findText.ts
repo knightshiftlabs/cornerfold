@@ -47,7 +47,8 @@ export type ToFraction = (x: number, y: number) => [number, number]
 /** More matches than this are not listed, so a search for "e" cannot swamp the screen. */
 export const MAX_HITS = 500
 
-const isLetter = (c: string | undefined) => !!c && /[\p{L}\p{N}_]/u.test(c)
+/** Part of a word: a letter, a figure, or a sign written on a letter, such as the vowels of Hindi. */
+const isLetter = (c: string | undefined) => !!c && /[\p{L}\p{M}\p{N}_]/u.test(c)
 const fold = (c: string) => {
   const l = c.toLowerCase()
   return l.length === 1 ? l : c // a few letters lower-case to two (İ), which would put every later position out
@@ -110,7 +111,7 @@ function hitAt(pieces: readonly Piece[], { letters, owner, offset }: Line, at: n
  * break counts as a space, and matching ignores capitals unless asked not to.
  */
 export function findInPieces(pieces: readonly Piece[], query: string, options: FindOptions, measure: Measure, toFraction: ToFraction): Hit[] {
-  const wanted = query.trim().replace(/\s+/gu, ' ')
+  const wanted = query.normalize('NFC').trim().replace(/\s+/gu, ' ')
   if (!wanted) return []
   const line = lineOf(pieces)
   const { letters } = line

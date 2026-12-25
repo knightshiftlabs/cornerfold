@@ -1,5 +1,5 @@
 // The tool panels. Loaded only when a tool is first opened, so they cost nothing on the first screen.
-import { useMemo, useState } from 'react'
+import { lazy, useMemo, useState } from 'react'
 import { collectMarkdown, collectText, exportProtected, exportStamped, saveImages, savePictures } from '../../lib/exporters'
 import { BATES_DIGITS, MAX_BAND, MAX_PREFIX, SLOTS, bandText, bandsEmpty, fillBand, labelsFor, type Band, type BandOptions, type NumberFormat, type NumberOptions, type NumberPosition, type Slot, type WatermarkOptions } from '../../lib/stampText'
 import { baseName, download } from '../../lib/actions'
@@ -10,7 +10,7 @@ import { useStore } from '../../lib/store'
 import { MM, PAPERS, type Margins, type PaperName } from '../../lib/layout'
 import { EMPTY_DETAILS, MAX_DETAIL, cleanDetails, detailsProblem, type DocDetails } from '../../lib/details'
 import { Button, Sheet } from '../ui'
-import { Choices, Field, TextInput } from './parts'
+import { Choices, Field, TextInput, useScope } from './parts'
 import Preview from './Preview'
 import FillSign from './FillSign'
 import Compare from './Compare'
@@ -20,6 +20,9 @@ import { describeSheets, planSheets, type PerSheet, type SheetOptions } from '..
 import { takeMarkdownIntent } from '../../lib/routes'
 import FlattenPhotoPanel from './FlattenPhoto'
 
+// Reading a page's structure and writing Word and Excel files is a good deal of code: it comes when it is asked for.
+const OfficePanel = lazy(() => import('./Office'))
+
 export default function Tools() {
   const tool = useStore((s) => s.tool)
   if (tool === 'select') return <SelectPanel />
@@ -28,6 +31,7 @@ export default function Tools() {
   if (tool === 'preview') return <Preview />
   if (tool === 'sign') return <FillSign />
   if (tool === 'images') return <ImagesPanel />
+  if (tool === 'word' || tool === 'excel') return <OfficePanel key={tool} kind={tool} />
   if (tool === 'text') return <TextPanel />
   if (tool === 'numbers') return <NumbersPanel />
   if (tool === 'bands') return <BandsPanel />
@@ -290,13 +294,6 @@ function PaperPanel() {
   )
 }
 
-/** Which pages a tool will use: the selected ones, or all of them. */
-function useScope() {
-  const total = useStore((s) => s.pages.length)
-  const chosen = useStore((s) => s.selected.size)
-  return { count: chosen || total, label: chosen ? `the ${pagesWord(chosen)} you selected` : total === 1 ? 'the page' : `all ${total} pages` }
-}
-
 function ImagesPanel() {
   const close = useStore((s) => s.closeTool)
   const scope = useScope()
@@ -393,7 +390,7 @@ function TextPanel() {
         <div className="space-y-4 text-sm">
           <Choices<'text' | 'markdown'> label="Save as" value={as} onChange={setAs} options={[{ value: 'text', label: 'Plain text' }, { value: 'markdown', label: 'Markdown' }]} />
           <p className="text-muted">
-            {as === 'markdown' ? 'Keeps headings, lists and tables, for notes, wikis and AI tools. Files with accessibility tags come out best; in others, headings and lists are worked out from how the page looks, and tables come out as lines of text. ' : ''}
+            {as === 'markdown' ? 'Keeps headings, lists and tables, for notes, wikis and AI tools. Files with accessibility tags come out best; in others they are worked out from how the page looks. ' : ''}
             Only text that is really in the PDF can be read, not text inside photos or scans.
           </p>
         </div>

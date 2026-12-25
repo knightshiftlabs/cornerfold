@@ -158,6 +158,11 @@ jobs:
   # out reliable, make it required by removing continue-on-error.)
   other-browsers:
     runs-on: ubuntu-latest
+    # One job each, side by side: together they came close to the limit, and once ran over it.
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
     timeout-minutes: 40
     continue-on-error: true
     steps:
@@ -169,15 +174,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps firefox webkit
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run build
-      - run: npx playwright test --project=firefox --project=webkit
+      - run: npx playwright test --project=${{ matrix.browser }}
         env:
           CROSS_BROWSER: '1'
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: other-browsers-report
+          name: other-browsers-report-${{ matrix.browser }}
           path: |
             playwright-report/
             test-results/

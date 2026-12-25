@@ -1,5 +1,6 @@
 // Small form pieces shared by the tool panels.
 import type { InputHTMLAttributes, ReactNode } from 'react'
+import { useStore } from '../../lib/store'
 
 export function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: ReactNode; error?: string | null; children: ReactNode }) {
   return (
@@ -61,4 +62,11 @@ export function Choices<T extends string>({ label, value, onChange, options }: {
       ))}
     </div>
   )
+}
+
+/** Which pages a tool will use: the selected ones, or all of them. */
+export function useScope() {
+  const total = useStore((s) => s.pages.length)
+  const chosen = useStore((s) => s.selected.size)
+  return { count: chosen || total, label: chosen ? `the ${chosen} ${chosen === 1 ? 'page' : 'pages'} you selected` : total === 1 ? 'the page' : `all ${total} pages` }
 }

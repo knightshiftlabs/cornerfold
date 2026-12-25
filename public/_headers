@@ -74,6 +74,10 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /repair
   Cache-Control: public, max-age=0, must-revalidate, no-transform
+/pdf-to-word
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/pdf-to-excel
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
 /pdf-to-markdown
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /flatten-photo
