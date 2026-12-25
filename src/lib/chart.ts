@@ -87,17 +87,17 @@ export async function drawChart(s: Scene, part: string, box: Box): Promise<boole
 function list(n: Node | undefined, s: Scene): { texts: string[]; numbers: Point[]; format: string } {
   const cache = kid(n, 'numRef', 'numCache') ?? kid(n, 'strRef', 'strCache') ?? kid(n, 'numLit') ?? kid(n, 'strLit')
   const levels = kid(n, 'multiLvlStrRef', 'multiLvlStrCache')
-  const count = Math.min(20_000, num(val(cache ?? levels, 'ptCount')))
+  const count = Math.floor(Math.max(0, Math.min(20_000, num(val(cache ?? levels, 'ptCount')))))
   if (cache && (count || kids(cache, 'pt').length)) {
     const texts = new Array<string>(count).fill('')
-    for (const p of kids(cache, 'pt')) if (num(p.attrs.idx) < 20_000) texts[num(p.attrs.idx)] = kid(p, 'v')?.text ?? ''
+    for (const p of kids(cache, 'pt')) if (/^\d{1,5}$/.test(p.attrs.idx) && num(p.attrs.idx) < 20_000) texts[num(p.attrs.idx)] = kid(p, 'v')?.text ?? ''
     for (let i = 0; i < texts.length; i++) texts[i] ??= ''
     return { texts, numbers: texts.map((t) => (t.trim() !== '' && Number.isFinite(Number(t)) ? Number(t) : null)), format: kid(cache, 'formatCode')?.text ?? 'General' }
   }
   if (levels) {
     const [first] = kids(levels, 'lvl')
     const texts = new Array<string>(count).fill('')
-    for (const p of kids(first, 'pt')) if (num(p.attrs.idx) < count) texts[num(p.attrs.idx)] = kid(p, 'v')?.text ?? ''
+    for (const p of kids(first, 'pt')) if (/^\d{1,5}$/.test(p.attrs.idx) && num(p.attrs.idx) < count) texts[num(p.attrs.idx)] = kid(p, 'v')?.text ?? ''
     return { texts, numbers: texts.map(() => null), format: 'General' }
   }
   const from = (kid(n, 'numRef') ?? kid(n, 'strRef') ?? kid(n, 'multiLvlStrRef')) && kid(kid(n, 'numRef') ?? kid(n, 'strRef') ?? kid(n, 'multiLvlStrRef'), 'f')?.text

@@ -59,8 +59,8 @@ export const solid = (hex: string) => `<solidFill><srgbClr val="${hex}"/></solid
 export const shape = (box: string, inside: string, text = '', geometry = '<prstGeom prst="rect"/>') => `<sp><nvSpPr><cNvPr id="2" name=""/><cNvSpPr/><nvPr/></nvSpPr><spPr>${box}${geometry}${inside}</spPr>${text ? `<txBody><bodyPr/>${text}</txBody>` : ''}</sp>`
 export const para = (text: string, pPr = '', rPr = '') => `<p>${pPr}<r>${rPr}<t>${text}</t></r></p>`
 
-export const book = (bytes: Uint8Array, region: Region = PLAIN_REGION, name = 'Book', today = new Date(2026, 11, 25, 9, 5)) => layOutBook(new Package(bytes), region, name, today)
-export const deck = (bytes: Uint8Array, region: Region = PLAIN_REGION) => layOutSlides(new Package(bytes), region)
+export const book = async (bytes: Uint8Array, region: Region = PLAIN_REGION, name = 'Book', today = new Date(2026, 11, 25, 9, 5)) => layOutBook(new Package(bytes), region, name, today)
+export const deck = async (bytes: Uint8Array, region: Region = PLAIN_REGION) => layOutSlides(new Package(bytes), region)
 
 const FONTS = new URL('../../node_modules/pdfjs-dist/standard_fonts/', import.meta.url).pathname
 export interface Words {

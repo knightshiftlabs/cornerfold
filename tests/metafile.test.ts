@@ -6,42 +6,10 @@ import { installBrowserImageApis } from './helpers/canvas'
 import { drawMetafile, isMetafile, readDots } from '../src/lib/metafile'
 import { Pen, Pictures } from '../src/lib/paint'
 import { Type } from '../src/lib/textSet'
+import { BOX, BRUSH, NO_PEN, dib, emf, f32, i16, i32, rgb, sampleDrawings, wide, wmf, type Part } from './helpers/metafiles'
 import { look, near, pngOf } from './helpers/office'
 
 installBrowserImageApis()
-type Part = number[] | Uint8Array
-const i32 = (...v: number[]) => v.flatMap((x) => [x & 255, (x >> 8) & 255, (x >> 16) & 255, (x >>> 24) & 255])
-const i16 = (...v: number[]) => v.flatMap((x) => [x & 255, (x >> 8) & 255])
-const f32 = (...v: number[]) => [...new Uint8Array(new Float32Array(v).buffer)]
-const rgb = (r: number, g: number, b: number) => r | (g << 8) | (b << 16)
-const wide = (s: string) => [...s].flatMap((c) => i16(c.charCodeAt(0)))
-
-/** An EMF of 200 by 100 dots, on a screen of one dot to 0.254 millimetres (100 to the inch). */
-function emf(...records: [number, Part][]): Uint8Array {
-  const body = records.map(([kind, data]) => { const pad = (4 - (data.length % 4)) % 4; return [...i32(kind, 8 + data.length + pad), ...data, ...Array<number>(pad).fill(0)] }) // prettier-ignore
-  const eof = i32(14, 20, 0, 16, 20)
-  const size = 108 + body.reduce((n, r) => n + r.length, 0) + eof.length
-  const head = [...i32(1, 108), ...i32(0, 0, 199, 99), ...i32(0, 0, 5080, 2540), ...i32(0x464d4520, 0x10000, size, records.length + 2), ...i16(9, 0), ...i32(0, 0, 0), ...i32(1000, 1000), ...i32(254, 254), ...i32(0, 0, 0, 0, 0)]
-  return new Uint8Array([...head, ...body.flat(), ...eof])
-}
-/** A WMF whose window is 200 by 100, with a header saying so. */
-function wmf(placed: boolean, ...records: [number, number[]][]): Uint8Array {
-  const body = records.flatMap(([kind, words]) => [...i32(3 + words.length), ...i16(kind), ...i16(...words)])
-  const head = i16(1, 9, 0x300, 0, 0, 5, 0, 0, 0)
-  const place = placed ? [...i32(0x9ac6cdd7), ...i16(0, 0, 0, 200, 100, 100), ...i32(0), ...i16(0)] : []
-  return new Uint8Array([...place, ...head, ...body, ...i32(3), ...i16(0)])
-}
-/** A picture kept as plain dots, 24 bits each, bottom row first. */
-const dib = (w: number, h: number, at: (x: number, y: number) => [number, number, number]) => {
-  const stride = ((w * 24 + 31) >> 5) * 4
-  const bits = new Array<number>(stride * h).fill(0)
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const [r, g, b] = at(x, y); bits.splice((h - 1 - y) * stride + x * 3, 3, b, g, r) } // prettier-ignore
-  return { head: [...i32(40, w, h), ...i16(1, 24), ...i32(0, 0, 0, 0, 0, 0)], bits }
-}
-const BRUSH = (n: number, r: number, g: number, b: number): [number, Part][] => [[39, i32(n, 0, rgb(r, g, b), 0)], [37, i32(n)]]
-const NO_PEN: [number, Part] = [37, i32(0x80000008 | 0)]
-const BOX = (l: number, t: number, r: number, b: number): [number, Part] => [43, i32(l, t, r, b)]
-
 /** Draws one on a page of its own size and shows it. */
 async function play(bytes: Uint8Array) {
   const doc = await PDFDocument.create()
@@ -174,6 +142,18 @@ describe('pictures kept as plain dots', () => {
     expect(read([...head(-5, 5, 24), 1, 2, 3])).toBeNull()
     expect(read([1, 2])).toBeNull()
   })
+})
+
+it('a drawing with a little of everything is drawn', async () => {
+  const { emf: e, wmf: w } = sampleDrawings()
+  const [a, b] = [(await play(e))!, (await play(w))!]
+  expect(a.text).toContain('Text')
+  expect(b.text.replace(/\s/g, '')).toContain('Texthi')
+  for (const p of [a, b]) {
+    const seen = new Set<string>()
+    for (let x = 5; x < 400; x += 6) for (let y = 5; y < 200; y += 6) seen.add(await p.colour(x, y))
+    expect(seen.size).toBeGreaterThan(3)
+  }
 })
 
 describe('drawings made to do harm', () => {

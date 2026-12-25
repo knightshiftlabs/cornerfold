@@ -10,6 +10,10 @@ import { glyphlessFont, writeWords } from './ocrLayer'
 
 /** Pixels drawn per point: sharp when printed (288 dots to the inch). */
 const SCALE = 4
+/** Fewer for text so large that its picture would be more than a phone can hold, which is sharp enough all the same. */
+const LONGEST = 8000
+const MOST = 12_000_000
+const scaleFor = (width: number, height: number) => Math.min(SCALE, LONGEST / width, LONGEST / height, Math.sqrt(MOST / (width * height)))
 
 /** Whether `text` has characters `font` can't write. */
 export function needsDevice(text: string, font: PDFFont) {
@@ -51,14 +55,15 @@ interface Picture {
 }
 
 function picture(text: string, look: Look): Picture {
-  const px = look.size * SCALE
+  const scale = scaleFor(Math.max(1, measure(text, look)), Math.max(1, look.size * 1.5))
+  const px = look.size * scale
   const probe = new OffscreenCanvas(8, 8).getContext('2d') as OffscreenCanvasRenderingContext2D
   probe.font = cssFont(look, px)
   const m = probe.measureText(text)
   // Room above and below the line from the font's own measures, with a little more for accents and descenders.
   const ascent = Math.ceil(Math.max(m.fontBoundingBoxAscent ?? 0, m.actualBoundingBoxAscent ?? 0, px * 0.9)) + 2
   const descent = Math.ceil(Math.max(m.fontBoundingBoxDescent ?? 0, m.actualBoundingBoxDescent ?? 0, px * 0.25)) + 2
-  const width = Math.max(1, Math.ceil(m.width) + 2)
+  const width = Math.min(2 * LONGEST, Math.max(1, Math.ceil(m.width) + 2))
   const canvas = new OffscreenCanvas(width, ascent + descent)
   try {
     const ctx = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D
@@ -68,7 +73,7 @@ function picture(text: string, look: Look): Picture {
     const { data } = ctx.getImageData(0, 0, width, ascent + descent)
     const solid = new Uint8Array(data.length / 4)
     for (let i = 0; i < solid.length; i++) solid[i] = data[i * 4 + 3]
-    return { solid, pixels: [width, ascent + descent], width: width / SCALE, ascent: ascent / SCALE, descent: descent / SCALE }
+    return { solid, pixels: [width, ascent + descent], width: width / scale, ascent: ascent / scale, descent: descent / scale }
   } finally {
     canvas.width = canvas.height = 0
   }

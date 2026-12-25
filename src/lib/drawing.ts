@@ -391,7 +391,7 @@ const ALGN: Record<string, string> = { l: 'left', r: 'right', ctr: 'center', jus
 /** Everything about one paragraph, with what it takes from the lists above it. */
 function readPara(p: Node, s: Scene, from: TextFrom, own: Node | undefined, shrink: number, counters: number[]): Para {
   const pPr = kid(p, 'pPr')
-  const level = Math.min(8, num(pPr?.attrs.lvl))
+  const level = Math.max(0, Math.min(8, Math.floor(num(pPr?.attrs.lvl))))
   const chain = [pPr, ...[own, ...from.levels, ...s.text].map((l) => kid(l, `lvl${level + 1}pPr`) ?? undefined), ...[own, ...from.levels, ...s.text].map((l) => kid(l, 'defPPr'))].filter((x): x is Node => !!x)
   const attr = (name: string) => chain.find((c) => c.attrs[name] !== undefined)?.attrs[name]
   const part = (name: string) => chain.map((c) => kid(c, name)).find(Boolean)

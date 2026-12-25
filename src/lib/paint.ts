@@ -45,7 +45,10 @@ export interface Stroke {
 }
 
 const N = PDFName.of
-const n = (v: number) => (Number.isInteger(v) ? String(v) : (Math.abs(v) < 1e-4 ? 0 : v).toFixed(Math.abs(v) < 10 ? 4 : 2).replace(/\.?0+$/, ''))
+/** A number a page can hold: never "1e22", which no PDF may say, whatever sizes a broken file gives. */
+const sound = (v: number) => (Number.isFinite(v) ? Math.max(-1e7, Math.min(1e7, v)) : v === Infinity ? 1e7 : v === -Infinity ? -1e7 : 0)
+const n = (value: number) => written(sound(value))
+const written = (v: number) => (Number.isInteger(v) ? String(v) : (Math.abs(v) < 1e-4 ? 0 : v).toFixed(Math.abs(v) < 10 ? 4 : 2).replace(/\.?0+$/, ''))
 const rgb = (c: Colour) => `${n(c[0])} ${n(c[1])} ${n(c[2])}`
 
 /** A box as a path, with corners rounded by `r`. */
@@ -160,7 +163,7 @@ export class Pen {
     this.last = this.kept.pop()!
   }
   matrix(a: number, b: number, c: number, d: number, e: number, f: number) {
-    this.out.push(`${[a, b, c, d].map((v) => +v.toFixed(6)).join(' ')} ${n(e)} ${n(f)} cm`)
+    this.out.push(`${[a, b, c, d].map((v) => sound(v).toFixed(6).replace(/\.?0+$/, '') || '0').join(' ')} ${n(e)} ${n(f)} cm`)
   }
   move(x: number, y: number) {
     this.matrix(1, 0, 0, 1, x, y)
@@ -351,7 +354,7 @@ export class Pen {
     const [x, y, w, h] = [b.x * k + dx, b.y * k + dy, b.w * k, b.h * k]
     const top = this.on.height
     const ctx = this.doc.context
-    this.links.push(ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [x, top - y - h, x + w, top - y], Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: PDFString.of(encodeURI(decodeSafely(url))) } })))
+    this.links.push(ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [x, top - y - h, x + w, top - y].map(sound), Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: PDFString.of(encodeURI(decodeSafely(url))) } })))
   }
 
   /** Puts what was drawn on the page. */
