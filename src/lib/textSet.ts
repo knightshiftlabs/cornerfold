@@ -2,7 +2,7 @@
 // every program has; the font a file names is stood in for by the nearest of them, drawn at the size that makes its small
 // letters as tall, and squeezed or stretched so every run is exactly as wide as it was. Lines then break where they did.
 // Text in scripts those fonts lack (Hindi, Chinese, Arabic and the rest) is drawn with the device's own (scriptText.ts).
-import { StandardFonts, type PDFDocument, type PDFFont } from '@cantoo/pdf-lib'
+import { StandardFontEmbedder, StandardFonts, type PDFDocument, type PDFFont } from '@cantoo/pdf-lib'
 import type { Colour } from './officeColour'
 import { WIDTHS } from './fontWidths'
 import { measure as deviceWidth, type Look } from './scriptText'
@@ -67,7 +67,7 @@ export interface Set {
   /** The letters as the font numbers them, in the way a PDF writes them. */
   codes: string
   device?: Look
-  font: PDFFont
+  font: Pick<PDFFont, 'ref'>
   /** The size the stand-in is drawn at, how much it is squeezed (1: not at all), and how wide the run is, in points. */
   size: number
   squeeze: number
@@ -84,8 +84,21 @@ const FILES: Record<Kind, [StandardFonts, StandardFonts, StandardFonts, Standard
 /** What may be in one of the two fonts of signs: a quick look first. */
 const SIGNS = /[\u0391-\u03d6\u2032\u2033\u2044\u2111-\u27be\u2308-\u232a]/
 
+type Font = Pick<PDFFont, 'ref' | 'getCharacterSet' | 'widthOfTextAtSize' | 'encodeText'>
+/** One of the two fonts of signs. Unlike the others it says what each of its letters means, or a tick would be copied as a "3". */
+function signFont(doc: PDFDocument, name: StandardFonts.Symbol | StandardFonts.ZapfDingbats): Font {
+  const it = StandardFontEmbedder.for(name as never)
+  const signs = it.encoding.supportedCodePoints
+  const lines = signs.map((c) => `<${it.encodeText(String.fromCodePoint(c)).asString()}> <${c.toString(16).padStart(4, '0')}>`)
+  const groups = Array.from({ length: Math.ceil(lines.length / 100) }, (_, i) => lines.slice(i * 100, i * 100 + 100)).map((g) => `${g.length} beginbfchar\n${g.join('\n')}\nendbfchar`)
+  const cmap = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Signs def /CMapType 2 def\n1 begincodespacerange <00> <FF> endcodespacerange\n${groups.join('\n')}\nendcmap CMapName currentdict /CMap defineresource pop end end`
+  const ctx = doc.context
+  const ref = ctx.register(ctx.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: name, ToUnicode: ctx.register(ctx.flateStream(cmap)) }))
+  return { ref, getCharacterSet: () => [...signs], widthOfTextAtSize: (t, size) => it.widthOfTextAtSize(t, size), encodeText: (t) => it.encodeText(t) }
+}
+
 interface Letters {
-  font: PDFFont
+  font: Font
   /** Each letter's width at size 1, and its number in the font. */
   letters: Map<string, { w: number; code: string }>
 }
@@ -106,7 +119,7 @@ export class Type {
   }
   private file(file: StandardFonts) {
     let f = this.fonts.get(file)
-    if (!f) this.fonts.set(file, (f = { font: this.doc.embedStandardFont(file), letters: new Map() }))
+    if (!f) this.fonts.set(file, (f = { font: file === StandardFonts.Symbol || file === StandardFonts.ZapfDingbats ? signFont(this.doc, file) : this.doc.embedStandardFont(file), letters: new Map() }))
     return f
   }
 
