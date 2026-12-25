@@ -37,3 +37,26 @@ test('refused by the person, it says so', async ({ page }) => {
   await page.getByRole('button', { name: 'Open the camera' }).last().click()
   await expect(page.getByRole('dialog', { name: 'Scan with camera' }).getByRole('alert')).toContainText('isn’t allowed to use the camera')
 })
+
+test('a camera that opens but sends no picture is opened again by itself, and then it says so', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.addInitScript(() => {
+    const w = window as unknown as { __opened: number; __quiet: boolean; MediaStreamTrackGenerator: new (o: { kind: string }) => MediaStreamTrack }
+    w.__opened = 0
+    w.__quiet = true
+    const real = MediaDevices.prototype.getUserMedia
+    MediaDevices.prototype.getUserMedia = async function (asked) {
+      w.__opened++
+      return w.__quiet ? new MediaStream([new w.MediaStreamTrackGenerator({ kind: 'video' })]) : real.call(this, asked)
+    }
+  })
+  await page.context().grantPermissions(['camera'])
+  await visit(page, '/scan')
+  await page.getByRole('button', { name: 'Open the camera' }).last().click()
+  const dialog = page.getByRole('dialog', { name: 'Scan with camera' })
+  await expect(dialog.getByRole('alert')).toContainText('no picture is coming from it', { timeout: 30_000 })
+  expect(await page.evaluate(() => (window as unknown as { __opened: number }).__opened)).toBe(3)
+  await page.evaluate(() => void ((window as unknown as { __quiet: boolean }).__quiet = false))
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await expect(dialog.getByRole('button', { name: 'Look over 1 page' })).toBeVisible({ timeout: 30_000 })
+})

@@ -8,7 +8,7 @@ class StuckError extends Error {}
 /** How long the first try may take, and then the second, for a file that is merely slow. */
 const LIMITS = [45_000, 3 * 60_000]
 
-export function restartable<E>(start: () => E, stop: (engine: E) => void, limits: readonly number[] = LIMITS) {
+export function restartable<E>(start: () => E, stop: (engine: E) => void, usual: readonly number[] = LIMITS) {
   interface Running {
     engine: E
     /** Rejects when this engine is shut down, for everyone still waiting on it. */
@@ -33,10 +33,12 @@ export function restartable<E>(start: () => E, stop: (engine: E) => void, limits
   return {
     /** The engine, started if it isn't yet. */
     engine: () => running().engine,
+    /** Shuts it down; whoever is waiting is told why. The next step starts a new one. */
+    end: (why: Error) => void (now && shut(now, why)),
     /** The engine if there is one, for giving back what it holds. */
     peek: () => now?.engine ?? null,
     /** Does one step with it. The step may be run again from its start, with a fresh engine, so it must not keep half a result. */
-    async use<T>(step: (engine: E) => Promise<T>): Promise<T> {
+    async use<T>(step: (engine: E) => Promise<T>, limits = usual): Promise<T> {
       for (let tries = 0; ; ) {
         const mine = running()
         let late = false
