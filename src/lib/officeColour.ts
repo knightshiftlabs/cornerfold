@@ -37,6 +37,8 @@ export function tinted(c: Colour, tint: number): Colour {
   const [h, s, l] = toHsl(c)
   return [...fromHsl(h, s, clamp(tint < 0 ? l * (1 + tint) : l * (1 - tint) + tint)), c[3]]
 }
+/** So much of a colour, and the rest white, as light mixes: what drawings mean by a tint. */
+export const paler = (c: Colour, share: number): Colour => [...c.slice(0, 3).map((x) => curved(clamp(linear(x) * share + (1 - share)))), c[3]] as Colour
 /** `a` with a share of `b` mixed in. */
 export const mixed = (a: Colour, b: Colour, share: number): Colour => a.map((v, i) => v + (b[i] - v) * share) as Colour
 
@@ -90,7 +92,7 @@ export function readColour(n: Node, theme: Theme, own?: Colour): Colour | undefi
     if (k.name === 'alpha') c = [c[0], c[1], c[2], clamp(v)]
     else if (k.name === 'alphaMod') c = [c[0], c[1], c[2], clamp(c[3] * v)]
     else if (k.name === 'alphaOff') c = [c[0], c[1], c[2], clamp(c[3] + v)]
-    else if (k.name === 'tint') c = [...c.slice(0, 3).map((x) => curved(clamp(linear(x) * v + (1 - v)))), c[3]] as Colour
+    else if (k.name === 'tint') c = paler(c, v)
     else if (k.name === 'shade') c = [...c.slice(0, 3).map((x) => curved(clamp(linear(x) * v))), c[3]] as Colour
     else if (/^(lum|sat|hue)(Mod|Off)?$/.test(k.name)) {
       const [h, s, l] = toHsl(c)
