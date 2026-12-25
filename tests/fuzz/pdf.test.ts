@@ -155,22 +155,27 @@ it(`survives ${ITERATIONS} corrupted PDFs (seed ${SEED})`, async () => {
     }
     if (!pages) continue
     // 3. Cornerfold's own export and compression, exactly as the app runs them.
-    const ops = [
+    const ops: [op: string, options?: object, only?: (index: number) => boolean][] = [
       ['merge', undefined],
       ['compress', { preset: 'smallest' }],
       ['stamp', { stamps: { numbers: { position: 'bottom-center', format: 'page-n-of-total', start: 1, size: 11, skipFirst: false }, watermark: { text: 'FUZZ', angle: 45, opacity: 0.2 } } }],
       ['split', { maxBytes: 20_000 }],
       ['blank', undefined],
-    ] as const
-    for (const [op, options] of ops) {
+      // With pages left out, which goes through leftOut.ts: every other page, then the last alone; and otherViews.ts.
+      ['merge', undefined, (n: number) => n % 2 === 0],
+      ['merge', undefined, (n: number) => n === pages - 1],
+      ['views', { hidden: [0] }, (n: number) => n > 0],
+    ]
+    for (const [at, [op, options, only]] of ops.entries()) {
+      if (op === 'views' && pages < 2) continue
       received.length = 0
-      const id = `${SEED}-${i}-${op}`
+      const id = `${SEED}-${i}-${op}-${at}`
       // pdf.js swaps the global `self` when it opens files; give the engine its reply channel back.
       const g = globalThis as Record<string, unknown>
       const pdfjsSelf = g.self
       g.self = { postMessage: (msg: never) => received.push(msg) }
       try {
-        await within(handler({ data: { id: 1, op, name: 'x', options, sources: [{ id, kind: 'pdf', pageCount: pages, bytes: input }], pages: Array.from({ length: op === 'blank' ? 1 : Math.min(pages, 50) }, (_, index) => ({ sourceId: id, index, rotation: op === 'stamp' ? (index % 4) * 90 : 0 })) } }))
+        await within(handler({ data: { id: 1, op, name: 'x', options, sources: [{ id, kind: 'pdf', pageCount: pages, bytes: input }], pages: Array.from({ length: op === 'blank' ? 1 : Math.min(pages, 50) }, (_, index) => ({ sourceId: id, index, rotation: op === 'stamp' ? (index % 4) * 90 : 0 })).filter((p) => !only || only(p.index)) } }))
       } catch (e) {
         g.self = pdfjsSelf
         fail(i, input, `export engine ${(e as Error).message === 'HANG' ? 'hung' : `threw instead of reporting an error (${(e as Error).message})`} during ${op}`)
@@ -186,7 +191,7 @@ it(`survives ${ITERATIONS} corrupted PDFs (seed ${SEED})`, async () => {
         // Anything we accepted and exported must itself be a valid PDF.
         try {
           // A split arrives as a ZIP of PDFs: every one of them must be valid.
-          const outputs = op === 'split' ? Object.values(unzipSync(m.files![0].bytes)) : [m.files![0].bytes]
+          const outputs = op === 'views' ? [] : op === 'split' ? Object.values(unzipSync(m.files![0].bytes)) : [m.files![0].bytes]
           for (const bytes of outputs) await within(PDFDocument.load(bytes, { updateMetadata: false }))
         } catch {
           fail(i, input, `${op} produced a broken PDF from an accepted file`)

@@ -1,5 +1,5 @@
 import { useStore } from './store'
-import { DAMAGED } from './damaged'
+import { DAMAGED } from './fileTrouble'
 import { runJob } from './engine'
 import { ingestFiles } from './ingest'
 import { plain } from './bytes'

@@ -3,6 +3,7 @@
 import type { PDFPageProxy } from 'pdfjs-dist'
 import { cleanMaxPx, drawPage, drawPart, loadedDoc, loadPdfEngine, measureText } from './pdf'
 import type { Page, Source } from './store'
+import { own } from './fileTrouble'
 import { LINE_HEIGHT, type Mark } from './marks'
 import { boxFromPhoto, type Box } from './redactGeometry'
 import { cutNumber, findInPieces, pickInPieces, snapToInk, type FindOptions, type Hit, type Piece, type Raster, type ToFraction } from './findText'
@@ -15,7 +16,7 @@ async function wordsInBoxes(page: PDFPageProxy, vp: { width: number; height: num
   const out: { label: string; text: string; box: Box }[] = []
   for (const a of await page.getAnnotations({ intent: 'display' })) {
     if (a.hidden || !a.rect) continue
-    const typed = a.fieldName !== undefined && a.fieldName in answers ? answers[a.fieldName] : a.fieldValue
+    const typed = own(answers, a.fieldName ?? '') ?? a.fieldValue
     const value = a.subtype === 'Widget' ? (a.fieldType === 'Tx' || a.fieldType === 'Ch' ? (Array.isArray(typed) ? typed.join(' ') : typed) : '') : a.subtype === 'FreeText' ? a.contentsObj?.str : ''
     if (typeof value !== 'string' || !value.trim()) continue
     const [x1, y1] = vp.convertToViewportPoint(a.rect[0], a.rect[1])

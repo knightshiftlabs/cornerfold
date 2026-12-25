@@ -2,6 +2,8 @@ import { specialKind } from './pdfKind'
 import { ZipTooLargeError } from './safeZip'
 import type { UnlockResult } from './unlock'
 import { useStore, type Page, type Source } from './store'
+import { isCancelled } from './cancel'
+import { MOST_PAGES, TOO_LONG } from './fileTrouble'
 import { EngineError, openPdf, releaseSource } from './pdf'
 import { contains } from './bytes'
 import { stage } from './motion'
@@ -32,6 +34,7 @@ export const stem = (name: string) =>
     .replace(/\.[^.]+$/, '') // drop the extension
     .replace(/[/\\]/g, ' ') // path separators: never part of one name
     .replace(/[\x00-\x1f\x7f<>:"|?*]/g, '') // control characters, and ones Windows forbids in a name
+    .replace(/[\u202a-\u202e\u2066-\u2069]/g, '') // marks that turn the reading order round, to make one kind of file look like another
     .replace(/\.+/g, (d) => (d.length > 1 ? '' : d)) // "..", and longer runs, can walk up a tree; a single dot is fine
     .replace(/\s+/g, ' ')
     .replace(/^[.\s]+|[.\s]+$/g, '') // a leading dot hides the file; a trailing dot or space is dropped by Windows
@@ -48,13 +51,9 @@ class UnsupportedImageError extends Error {
     super()
   }
 }
-/**
- * The most pages open at once. A PDF only claims a number of pages, and a file of a few kilobytes can claim millions:
- * making a card for each would stop the tab before anything could be said about it.
- */
-export const MOST_PAGES = 10_000
-export class TooManyPagesError extends Error {
-  constructor(readonly pages: number) {
+class TooManyPagesError extends Error {
+  /** How many it says it has; not known for a Word file, which is given up on at the limit. */
+  constructor(readonly pages?: number) {
     super()
   }
 }
@@ -184,7 +183,9 @@ async function readFile(f: File, wordNotes: string[] = []): Promise<Read> {
       if (e instanceof ZipTooLargeError) throw e
       throw new BadWordError()
     }
-    const converted = await layoutInWorker(read.blocks, read.setup)
+    const converted = await layoutInWorker(read.blocks, read.setup).catch((e: unknown) => {
+      throw e instanceof Error && e.message === TOO_LONG ? new TooManyPagesError() : isCancelled(e) ? e : new BadWordError()
+    })
     const note = describeNotes(f.name, converted.notes)
     if (note) wordNotes.push(note)
     const doc = atMost(id, await openPdf(id, converted.bytes))
@@ -291,7 +292,8 @@ export function describeFileProblem(f: File, e: unknown) {
 
 function describe(f: File, e: unknown) {
   if (e instanceof EmptyError) return `${f.name} is empty.`
-  if (e instanceof TooManyPagesError) return `${f.name} says it has ${e.pages.toLocaleString('en')} pages, more than Cornerfold can open (the limit is ${MOST_PAGES.toLocaleString('en')}). Split it in another program first.`
+  if (e instanceof TooManyPagesError && !e.pages) return `${f.name} comes to more pages than Cornerfold can open (the limit is ${MOST_PAGES.toLocaleString('en')}). Split it in Word first.`
+  if (e instanceof TooManyPagesError) return `${f.name} says it has ${e.pages!.toLocaleString('en')} pages, more than Cornerfold can open (the limit is ${MOST_PAGES.toLocaleString('en')}). Split it in another program first.`
   if (e instanceof OldWordError) return `${f.name} is in Word’s older .doc format, which Cornerfold can’t read. Open it in Word and save it as .docx, then add it again.`
   if (e instanceof ZipTooLargeError) return `${f.name} unpacks to far more than a Word file should, more than is safe to open here, so it was not opened.`
   if (e instanceof BadWordError) return `Couldn’t read ${f.name} as a Word document. It may be damaged, or saved by a program that writes .docx differently.`

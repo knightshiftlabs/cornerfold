@@ -7,6 +7,8 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from '@cantoo/pdf-lib'
 import type { Block, Edge, Notes, Section, Setup, Span } from './wordRead'
 import { RTL, drawDeviceText, measure, type Look } from './scriptText'
+import { admit } from './imageLimits'
+import { MOST_PAGES, TOO_LONG } from './fileTrouble'
 
 /** Word's own word for these is "style": the size headings get over the body text, from the largest down. */
 const HEADING_SCALE = [1.8, 1.45, 1.25, 1.1, 1, 1]
@@ -79,6 +81,22 @@ const RULE = rgb(0.62, 0.64, 0.68)
 /** Blocks with any text boxes opened up into their contents (inside a table cell, a frame would only crowd it). */
 const flat = (blocks: Block[]): Block[] => blocks.flatMap((b) => (b.kind === 'box' ? flat(b.blocks) : [b]))
 
+/**
+ * The most of `count` things that still fit. Looks at a few, then twice as many, then narrows down, so a line of a word
+ * of millions of letters costs no more than a line of a short one.
+ */
+export function mostThatFit(count: number, fits: (n: number) => boolean): number {
+  let [yes, no] = [0, 1]
+  while (no <= count && fits(no)) (yes = no), (no *= 2)
+  no = Math.min(no, count + 1)
+  while (no - yes > 1) {
+    const mid = (yes + no) >> 1
+    if (fits(mid)) yes = mid
+    else no = mid
+  }
+  return yes
+}
+
 class Layout {
   page!: PDFPage
   y = 0
@@ -123,6 +141,7 @@ class Layout {
     return this.section.size[1] - this.section.margins.top - this.section.margins.bottom
   }
   newPage(firstOfSection = false) {
+    if (this.pages.length >= MOST_PAGES) throw new Error(TOO_LONG)
     const last = this.pages[this.pages.length - 1]
     const number = firstOfSection && this.section.restart !== undefined ? this.section.restart : (last?.number ?? 0) + 1
     this.page = this.doc.addPage(this.section.size)
@@ -256,18 +275,19 @@ class Layout {
             if (line.width + bare > width) {
               // More than the line holds: as much as fits on each line.
               const chars = [...word]
-              while (chars.length) {
-                let n = chars.length
-                while (n > 1 && wid(chars.slice(0, n).join('')) > width - line.width) n--
-                if (wid(chars.slice(0, n).join('')) > width - line.width && line.pieces.length) {
+              for (let at = 0; at < chars.length; ) {
+                const first = (n: number) => chars.slice(at, at + n).join('')
+                const n = mostThatFit(chars.length - at, (k) => wid(first(k)) <= width - line.width)
+                if (!n && line.pieces.length) {
                   push()
                   continue
                 }
-                const chunk = chars.splice(0, n).join('')
+                const chunk = first(n || 1)
                 const cw = wid(chunk)
                 line.pieces.push({ text: chunk, ...how, width: cw, span })
                 line.width += cw
-                if (chars.length) push()
+                at += n || 1
+                if (at < chars.length) push()
               }
               continue
             }
@@ -374,6 +394,7 @@ class Layout {
   async image(b: Extract<Block, { kind: 'image' }>) {
     let img
     try {
+      admit(b.bytes) // not one whose header claims more pixels than can be held
       img = b.type === 'image/png' ? await this.doc.embedPng(b.bytes) : b.type === 'image/jpeg' || b.type === 'image/jpg' ? await this.doc.embedJpg(b.bytes) : null
     } catch {
       img = null

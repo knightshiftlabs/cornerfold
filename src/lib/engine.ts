@@ -1,6 +1,6 @@
 import { engineWorker } from './platform'
 import { TOO_SLOW, jobLimitMs, onStop, throwIfCancelled } from './cancel'
-import { DAMAGED } from './damaged'
+import { DAMAGED } from './fileTrouble'
 import { useStore, type Page, type Source } from './store'
 import type { UnlockResult } from './unlock'
 import type { Block, Notes, Setup } from './wordRead'

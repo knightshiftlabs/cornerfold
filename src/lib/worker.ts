@@ -17,6 +17,7 @@ import { writeDetails } from './detailsWrite'
 import { Compressor, PRESETS, budgetsFor, type Codec } from './compress'
 import { plain } from './bytes'
 import { loadPdf } from './loadPdf'
+import { own } from './fileTrouble'
 import { copyOnly } from './leftOut'
 import { otherViews } from './otherViews'
 import { carryStructure, dropUnreachable, pruneFields, type Placed } from './structure'
@@ -103,7 +104,7 @@ async function sourceFor(id: string, recipe: Recipe) {
 async function fillForm(doc: PDFDocument, answers: Record<string, FieldValue>) {
   const form = doc.getForm()
   for (const field of form.getFields()) {
-    const value = answers[field.getName()]
+    const value = own(answers, field.getName())
     if (value === undefined) continue
     if (field instanceof PDFTextField) {
       const text = String(value)

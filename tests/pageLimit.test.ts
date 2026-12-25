@@ -37,7 +37,7 @@ it('refuses a file that claims more pages than can be open, says so, and lets go
 })
 
 it('takes exactly as many as the limit, and then nothing more until some are closed', async () => {
-  await ingest.ingestFiles([file('long', 1, ingest.MOST_PAGES)])
+  await ingest.ingestFiles([file('long', 1, 10_000)])
   expect(open()).toBe(10_000)
   await ingest.ingestFiles([file('one', 2, 1)])
   expect(open()).toBe(10_000)
