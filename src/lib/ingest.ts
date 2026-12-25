@@ -3,11 +3,12 @@ import { ZipTooLargeError } from './safeZip'
 import type { UnlockResult } from './unlock'
 import { useStore, type Page, type Source } from './store'
 import { isCancelled } from './cancel'
-import { MOST_PAGES, TOO_LONG } from './fileTrouble'
+import { MOST_PAGES, OFFICE_TROUBLE, TOO_LONG, type OfficeTrouble } from './fileTrouble'
+import type { Office } from './officeNotes'
 import { EngineError, openPdf, releaseSource } from './pdf'
 import { contains } from './bytes'
 import { stage } from './motion'
-import { getWorker, layoutInWorker, unlockInWorker } from './engine'
+import { getWorker, layoutInWorker, officeInWorker, unlockInWorker } from './engine'
 import { askRestricted, questionsFor } from './passwords'
 import { stripJpegMetadata } from './jpeg'
 import { NoDecoderError, decodePicture } from './heic'
@@ -18,10 +19,15 @@ const uid = () => crypto.randomUUID()
 const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
 
 const isImage = (f: File) => imageType(f) !== ''
-const WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-const isWord = (f: File) => f.type === WORD || /\.docx$/i.test(f.name)
-/** Word's older format (.doc, before 2007), which can't be read here. */
-const isOldWord = (f: File) => f.type === 'application/msword' || /\.doc$/i.test(f.name)
+const OFFICE: [Office, RegExp, RegExp][] = [
+  ['word', /\.do[ct][xm]$/i, /wordprocessingml\.(document|template)|ms-word\.(document|template)\.macro/],
+  ['excel', /\.xl[st][xm]$/i, /spreadsheetml\.(sheet|template)|ms-excel\.(sheet|template)\.macro/],
+  ['powerpoint', /\.p(pt|ps|ot)[xm]$/i, /presentationml\.(presentation|slideshow|template)|ms-powerpoint\.(presentation|slideshow|template)\.macro/],
+]
+/** Which of Office's programs a file is for. Its name decides, or else what the browser says it is. */
+const officeKind = (f: File): Office | undefined => (OFFICE.find(([, name]) => name.test(f.name)) ?? OFFICE.find(([, , type]) => type.test(f.type) && !isPdf(f)))?.[0]
+/** Their older formats (.doc, .xls and .ppt, before 2007), which can't be read here. */
+const oldOffice = (f: File): Office | undefined => (/\.do[ct]$/i.test(f.name) || f.type === 'application/msword' ? 'word' : /\.xl[st]b?$/i.test(f.name) || f.type === 'application/vnd.ms-excel' ? 'excel' : /\.p(pt|ps|ot)$/i.test(f.name) || f.type === 'application/vnd.ms-powerpoint' ? 'powerpoint' : undefined)
 /**
  * A file's name without its extension, made safe to reuse in the names of the files Cornerfold hands back (a download,
  * or the entries inside a zip). A browser's File.name is normally just a base name, but a crafted one could carry a
@@ -45,8 +51,8 @@ export const stem = (name: string) =>
 class UnlockDeclined extends Error {} // the person chose to skip a locked file
 class UnsupportedProtectionError extends Error {}
 class EmptyError extends Error {}
-class OldWordError extends Error {}
-class BadWordError extends Error {}
+/** An Office file that can't be opened, with what to say about it. */
+class OfficeError extends Error {}
 class UnsupportedImageError extends Error {
   constructor(
     readonly heic: boolean,
@@ -57,8 +63,8 @@ class UnsupportedImageError extends Error {
   }
 }
 class TooManyPagesError extends Error {
-  /** How many it says it has; not known for a Word file, which is given up on at the limit. */
-  constructor(readonly pages?: number) {
+  /** How many it says it has. */
+  constructor(readonly pages: number) {
     super()
   }
 }
@@ -89,14 +95,14 @@ async function mapLimit<T, R>(items: T[], limit: number, work: (item: T) => Prom
 
 /** Names the files that can't be used, so someone who dropped a whole folder knows which ones. */
 export function notUsable(names: string[]) {
-  if (names.length === 1) return `${names[0]} isn’t a PDF, an image or a Word file.`
-  if (names.length === 2) return `${names[0]} and ${names[1]} aren’t PDFs, images or Word files.`
-  return `${names[0]} and ${names.length - 1} more files aren’t PDFs, images or Word files.`
+  if (names.length === 1) return `${names[0]} isn’t a PDF, an image or a Word, Excel or PowerPoint file.`
+  if (names.length === 2) return `${names[0]} and ${names[1]} aren’t PDFs, images or Word, Excel or PowerPoint files.`
+  return `${names[0]} and ${names.length - 1} more files aren’t PDFs, images or Word, Excel or PowerPoint files.`
 }
 
 export async function ingestFiles(files: File[]) {
   const st = useStore.getState()
-  const usable = files.filter((f) => isPdf(f) || isImage(f) || isWord(f) || isOldWord(f))
+  const usable = files.filter((f) => isPdf(f) || isImage(f) || officeKind(f) || oldOffice(f))
   const skipped = files.filter((f) => !usable.includes(f)).map((f) => f.name)
 
   if (!usable.length) {
@@ -112,10 +118,10 @@ export async function ingestFiles(files: File[]) {
   const forms: string[] = []
   const portfolios: string[] = []
   const declined: string[] = []
-  /** What a Word file lost on the way, said once its pages are in. */
-  const wordNotes: string[] = []
+  /** What Office files lost on the way, said once their pages are in. */
+  const officeNotes: string[] = []
   const results = await mapLimit(usable, READ_AT_ONCE, (f) =>
-    readFile(f, wordNotes).catch((e: unknown) => {
+    readFile(f, officeNotes).catch((e: unknown) => {
       if (e instanceof UnlockDeclined) declined.push(f.name)
       else problems.push(describe(f, e))
       return null
@@ -155,8 +161,8 @@ export async function ingestFiles(files: File[]) {
     st.notify(`${declined.length === 1 ? declined[0] : `${declined.length} files`} ${declined.length === 1 ? 'was' : 'were'} skipped because ${declined.length === 1 ? 'it’s' : 'they’re'} still locked.`)
   } else if (skipped.length) {
     st.notify(notUsable(skipped), { tone: 'error' })
-  } else if (wordNotes.length) {
-    st.notify(wordNotes.length === 1 ? wordNotes[0] : `${wordNotes[0]} ${wordNotes.length - 1} more Word files lost some characters or pictures too.`)
+  } else if (officeNotes.length) {
+    st.notify(officeNotes.length === 1 ? officeNotes[0] : `${officeNotes[0]} ${officeNotes.length - 1} more ${officeNotes.length === 2 ? 'file' : 'files'} lost something too.`)
   }
 }
 
@@ -173,29 +179,17 @@ export function describeCautions({ forms, portfolios, signed, archival }: Record
 
 type Read = { source: Source; pages: Page[]; signed: boolean; archival?: boolean; special?: 'form' | 'portfolio' | null; repaired?: string; fileName: string }
 
-async function readFile(f: File, wordNotes: string[] = []): Promise<Read> {
+async function readFile(f: File, officeNotes: string[] = []): Promise<Read> {
   const id = uid()
   if (!f.size) throw new EmptyError()
-  if (isOldWord(f) && !isWord(f)) throw new OldWordError()
-  if (isWord(f)) {
-    // Laid out here as a PDF, then added like any other: the converter loads only when a Word file arrives.
-    // The file is read here; the engine lays it out with the PDF library it already has.
-    const { readWord, describeNotes } = await import('./wordRead')
-    let read
-    try {
-      read = await readWord(new Uint8Array(await f.arrayBuffer()))
-    } catch (e) {
-      if (e instanceof ZipTooLargeError) throw e
-      throw new BadWordError()
-    }
-    const converted = await layoutInWorker(read.blocks, read.setup).catch((e: unknown) => {
-      throw e instanceof Error && e.message === TOO_LONG ? new TooManyPagesError() : isCancelled(e) ? e : new BadWordError()
-    })
-    const note = describeNotes(f.name, converted.notes)
-    if (note) wordNotes.push(note)
-    const doc = atMost(id, await openPdf(id, converted.bytes))
+  const office = officeKind(f) ?? oldOffice(f)
+  if (office) {
+    // Laid out as a PDF, then added like any other.
+    const { bytes, note } = await convertOffice(f, office)
+    if (note) officeNotes.push(note)
+    const doc = atMost(id, await openPdf(id, bytes))
     return {
-      source: { id, name: stem(f.name), kind: 'pdf', bytes: converted.bytes, pageCount: doc.numPages },
+      source: { id, name: stem(f.name), kind: 'pdf', bytes, pageCount: doc.numPages },
       pages: Array.from({ length: doc.numPages }, (_, index) => ({ id: uid(), sourceId: id, index, rotation: 0 })),
       signed: false,
       fileName: f.name,
@@ -249,6 +243,39 @@ async function readFile(f: File, wordNotes: string[] = []): Promise<Read> {
   }
 }
 
+/** A part of the app that loads when it is needed; it can't be fetched once a newer version has replaced it. */
+const part = <T>(loading: Promise<T>) =>
+  loading.catch((): never => {
+    throw new EngineError()
+  })
+
+/** An Office file as a PDF, and what it lost on the way. What reads each kind loads only when the first one arrives. */
+async function convertOffice(f: File, kind: Office): Promise<{ bytes: Uint8Array; note: string | null }> {
+  const { whyNot, describeOffice } = await part(import('./officeNotes'))
+  const no = (why: Parameters<typeof whyNot>[2]) => new OfficeError(whyNot(f.name, kind, why))
+  if (!officeKind(f)) throw no('old')
+  const bytes = new Uint8Array(await f.arrayBuffer())
+  if (kind === 'word') {
+    // The file is read here; the engine lays it out with the PDF library it already has.
+    const { readWord, describeNotes, isOldOffice } = await part(import('./wordRead'))
+    const old = isOldOffice(bytes)
+    if (old) throw no(old.locked ? 'locked' : 'old')
+    const read = await readWord(bytes).catch((e: unknown) => {
+      throw no(e instanceof ZipTooLargeError ? 'bomb' : 'bad')
+    })
+    const made = await layoutInWorker(read.blocks, read.setup).catch((e: unknown) => {
+      throw e instanceof Error && e.message === TOO_LONG ? no('long') : isCancelled(e) ? e : no('bad')
+    })
+    return { bytes: made.bytes, note: describeNotes(f.name, made.notes) }
+  }
+  const made = await officeInWorker(kind, bytes, stem(f.name)).catch((e: unknown) => {
+    if (isCancelled(e) || !(e instanceof Error)) throw e
+    if (/import|module script/i.test(e.message)) throw new EngineError() // its code couldn't be fetched
+    throw no(e.message === TOO_LONG ? 'long' : e.message.startsWith(OFFICE_TROUBLE) ? (e.message.slice(OFFICE_TROUBLE.length) as OfficeTrouble) : 'bad')
+  })
+  return { bytes: made.bytes, note: describeOffice(f.name, kind, made.notes) }
+}
+
 /**
  * Returns the bytes of an unprotected copy. Files that open without a password and restrict nothing are
  * used as they are. A file that opens without one but withholds permissions (common for bank statements)
@@ -297,11 +324,8 @@ export function describeFileProblem(f: File, e: unknown) {
 
 function describe(f: File, e: unknown) {
   if (e instanceof EmptyError) return `${f.name} is empty.`
-  if (e instanceof TooManyPagesError && !e.pages) return `${f.name} comes to more pages than Cornerfold can open (the limit is ${MOST_PAGES.toLocaleString('en')}). Split it in Word first.`
-  if (e instanceof TooManyPagesError) return `${f.name} says it has ${e.pages!.toLocaleString('en')} pages, more than Cornerfold can open (the limit is ${MOST_PAGES.toLocaleString('en')}). Split it in another program first.`
-  if (e instanceof OldWordError) return `${f.name} is in Word’s older .doc format, which Cornerfold can’t read. Open it in Word and save it as .docx, then add it again.`
-  if (e instanceof ZipTooLargeError) return `${f.name} unpacks to far more than a Word file should, more than is safe to open here, so it was not opened.`
-  if (e instanceof BadWordError) return `Couldn’t read ${f.name} as a Word document. It may be damaged, or saved by a program that writes .docx differently.`
+  if (e instanceof OfficeError) return e.message
+  if (e instanceof TooManyPagesError) return `${f.name} says it has ${e.pages.toLocaleString('en')} pages, more than Cornerfold can open (the limit is ${MOST_PAGES.toLocaleString('en')}). Split it in another program first.`
   if (e instanceof ImageTooLargeError) return `${f.name} is ${Math.round(e.pixels / 1e6)} megapixels, more than Cornerfold can open safely here (the limit is ${Math.round(e.limit / 1e6)}). Make it smaller first and add it again.`
   if (e instanceof UnsupportedProtectionError) return `${f.name} uses a kind of protection Cornerfold can’t open, such as one that needs a certificate.`
   if (e instanceof UnsupportedImageError)

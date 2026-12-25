@@ -96,6 +96,12 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /word-to-pdf
   Cache-Control: public, max-age=0, must-revalidate, no-transform
+/excel-to-pdf
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/ppt-to-pdf
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/heic-to-pdf
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
 /jpg-to-pdf
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /pdf-to-jpg

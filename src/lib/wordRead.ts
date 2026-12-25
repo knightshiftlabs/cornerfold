@@ -3,6 +3,7 @@
 // export engine then lays the blocks out on pages (wordLayout.ts), with the PDF library it already has. Loaded only
 // when a Word file is added, so the start of the app does not carry it.
 
+export { isOldOffice } from './package'
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 import { LABEL_MARK, readLists, readStyleNumbering, writeLabels } from './wordNumbering'
 import { boundedZip, ZipTooLargeError } from './safeZip'
@@ -629,6 +630,6 @@ export async function readWord(bytes: Uint8Array): Promise<{ blocks: Block[]; se
 export function describeNotes(name: string, notes: Notes): string | null {
   const parts: string[] = []
   if (notes.replaced) parts.push(`${notes.replaced} ${notes.replaced === 1 ? 'character' : 'characters'} outside Latin letters became “?”`)
-  if (notes.pictures) parts.push(`${notes.pictures} ${notes.pictures === 1 ? 'picture' : 'pictures'} in a format other than PNG or JPEG ${notes.pictures === 1 ? 'was' : 'were'} left out`)
+  if (notes.pictures) parts.push(`${notes.pictures} ${notes.pictures === 1 ? 'picture' : 'pictures'} couldn’t be shown and ${notes.pictures === 1 ? 'was' : 'were'} left out`)
   return parts.length ? `${name}: ${parts.join(', and ')}.` : null
 }

@@ -132,6 +132,8 @@ export default defineConfig({
             accept: {
               'application/pdf': ['.pdf'],
               'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
+              'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['.pptx'],
               'image/jpeg': ['.jpg', '.jpeg'],
               'image/png': ['.png'],
               'image/heic': ['.heic'],

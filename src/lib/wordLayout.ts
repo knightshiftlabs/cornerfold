@@ -4,10 +4,10 @@
 // margins, and headers and footers are drawn as text, with page numbers. Text in scripts the standard PDF fonts
 // lack (Hindi, Chinese, Arabic and the rest) is drawn with the device's own fonts, still selectable (scriptText.ts).
 
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from '@cantoo/pdf-lib'
+import { PDFDocument, StandardFonts, concatTransformationMatrix, drawObject, popGraphicsState, pushGraphicsState, rgb, type PDFFont, type PDFPage } from '@cantoo/pdf-lib'
 import type { Block, Edge, Notes, Section, Setup, Span } from './wordRead'
 import { RTL, drawDeviceText, measure, type Look } from './scriptText'
-import { admit } from './imageLimits'
+import type { Pictures } from './paint'
 import { MOST_PAGES, TOO_LONG } from './fileTrouble'
 
 /** Word's own word for these is "style": the size headings get over the body text, from the largest down. */
@@ -391,14 +391,12 @@ class Layout {
     this.y -= this.setup.base * 0.6
   }
 
+  private pictures: Promise<Pictures> | undefined
+  private seen = 0
   async image(b: Extract<Block, { kind: 'image' }>) {
-    let img
-    try {
-      admit(b.bytes) // not one whose header claims more pixels than can be held
-      img = b.type === 'image/png' ? await this.doc.embedPng(b.bytes) : b.type === 'image/jpeg' || b.type === 'image/jpg' ? await this.doc.embedJpg(b.bytes) : null
-    } catch {
-      img = null
-    }
+    // Any kind the browser knows, and the old Windows drawings it doesn't.
+    this.pictures ??= import('./paint').then(async ({ Pictures }) => new Pictures(this.doc, new (await import('./textSet')).Type(this.doc)))
+    const img = await (await this.pictures).get(String(this.seen++), b.bytes)
     if (!img) {
       this.notes.pictures++
       return
@@ -410,7 +408,8 @@ class Layout {
     w *= scale
     h *= scale
     this.room(h + 6)
-    this.page.drawImage(img, { x: this.left, y: this.y - h, width: w, height: h })
+    const name = this.page.node.newXObject('Picture', img.ref)
+    this.page.pushOperators(pushGraphicsState(), concatTransformationMatrix(w, 0, 0, h, this.left, this.y - h), drawObject(name), popGraphicsState())
     this.y -= h + this.setup.base * 0.55
   }
 

@@ -143,18 +143,18 @@ describe('files that must be refused, each with its own explanation', () => {
   it('files that aren’t PDFs or images at all', async () => {
     await ingestFiles([file(new TextEncoder().encode('hello'), 'notes.txt', 'text/plain')])
     expect(pageCount()).toBe(0)
-    expect(toast()).toBe('notes.txt isn’t a PDF, an image or a Word file.')
+    expect(toast()).toBe('notes.txt isn’t a PDF, an image or a Word, Excel or PowerPoint file.')
     await ingestFiles([file(await textPdf(1), 'ok.pdf'), file(new Uint8Array(3), 'a.pages', 'application/octet-stream')])
     expect(pageCount()).toBe(1)
-    expect(toast()).toBe('a.pages isn’t a PDF, an image or a Word file.')
+    expect(toast()).toBe('a.pages isn’t a PDF, an image or a Word, Excel or PowerPoint file.')
   })
 
   it('names the files it couldn’t use, so a person who dropped a folder knows which (regression)', async () => {
     const junk = (name: string) => file(new Uint8Array(3), name, 'application/octet-stream')
-    await ingestFiles([junk('a.pages'), junk('b.xlsx')])
-    expect(toast()).toBe('a.pages and b.xlsx aren’t PDFs, images or Word files.')
-    await ingestFiles([junk('a.pages'), junk('b.xlsx'), junk('c.zip'), junk('d.mp4')])
-    expect(toast()).toBe('a.pages and 3 more files aren’t PDFs, images or Word files.')
+    await ingestFiles([junk('a.pages'), junk('b.odt')])
+    expect(toast()).toBe('a.pages and b.odt aren’t PDFs, images or Word, Excel or PowerPoint files.')
+    await ingestFiles([junk('a.pages'), junk('b.odt'), junk('c.zip'), junk('d.mp4')])
+    expect(toast()).toBe('a.pages and 3 more files aren’t PDFs, images or Word, Excel or PowerPoint files.')
   })
 
   it('turns a Word file into pages, with nothing to report when everything came across', async () => {

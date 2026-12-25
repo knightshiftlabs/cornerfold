@@ -31,10 +31,13 @@ import {
   FileTable,
   FileWord,
   Flatten,
+  Grid,
   Markdown,
   Mask,
   Mend,
+  Phone,
   Sheets,
+  Slides,
   Type,
 } from './icons'
 
@@ -59,6 +62,9 @@ export const ROUTE_ICONS: Record<string, ComponentType<{ className?: string }>> 
   '/unlock': LockOpen,
   '/repair': Mend,
   '/word-to-pdf': FileText,
+  '/excel-to-pdf': Grid,
+  '/ppt-to-pdf': Slides,
+  '/heic-to-pdf': Phone,
   '/jpg-to-pdf': Images,
   '/pdf-to-jpg': FileImage,
   '/pdf-to-text': Type,

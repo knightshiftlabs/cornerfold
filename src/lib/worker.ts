@@ -28,6 +28,7 @@ import { unsupportedCharacters } from './stampText'
 import { addTextLayer, writeWords, type PlacedWord } from './ocrLayer'
 import { searchFont } from './scriptText'
 import type { Block, Setup } from './wordRead'
+import type { OfficeKind } from './officeToPdf'
 
 interface WorkerSource {
   id: string
@@ -421,6 +422,17 @@ self.onmessage = async (e: MessageEvent) => {
     try {
       const word = await layOut(blocks, setup)
       ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, word }, [word.bytes.buffer])
+    } catch (err) {
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+    return
+  }
+  if (e.data.op === 'office') {
+    const { id, kind, bytes, name } = e.data as { id: number; kind: OfficeKind; bytes: Uint8Array; name: string }
+    try {
+      const { officeToPdf } = await import('./officeToPdf')
+      const office = await officeToPdf(kind, bytes, name)
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, office }, [office.bytes.buffer])
     } catch (err) {
       ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
     }

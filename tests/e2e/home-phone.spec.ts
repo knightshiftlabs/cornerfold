@@ -39,6 +39,6 @@ for (const width of [320, 360, 390]) {
 
 test('on a phone the hint talks about the phone, not keyboard shortcuts', async ({ page, app }) => {
   await app.open()
-  await expect(page.getByText('Pick PDFs, photos or Word files from your phone. They stay on it.')).toBeVisible()
+  await expect(page.getByText('Pick PDFs, photos or Office files from your phone. They stay on it.')).toBeVisible()
   await expect(page.getByText(/press .* O/)).toBeHidden()
 })
