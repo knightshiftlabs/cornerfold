@@ -9,7 +9,8 @@ const args = process.env.CHROMIUM_ARGS ? (JSON.parse(process.env.CHROMIUM_ARGS) 
 const video = join(process.cwd(), 'test-results', 'camera.mjpeg')
 test.use({
   launchOptions: {
-    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+    // The whole of Chrome: the cut-down one Playwright runs tests in otherwise has no camera, not even a pretend one.
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: 'chromium' }),
     args: [...args, '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${video}`],
   },
 })

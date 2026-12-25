@@ -48,6 +48,15 @@ export function isBrowserNoise(message: string, origin: string): boolean {
 }
 
 /**
+ * Safari's engine draws the controls of its own video player with a style sheet it adds itself, and then reports its own
+ * sheet as blocked by the page's policy. The scanner is the only place with a video, and it shows no controls. Used only
+ * for the scanner's tests in that engine (fixtures.ts); in Chrome and Firefox a blocked style still fails them.
+ */
+export const isVideoPlayerStyle = (problem: string) =>
+  problem === "console error: Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy." ||
+  /^security policy: style-src-elem blocked inline on \/(scan)?$/.test(problem)
+
+/**
  * Notes Tesseract (text recognition) prints as console errors while it works, which say nothing about privacy or
  * security: a language model naming a setting this engine build doesn't have, the detector guessing a picture's
  * resolution, or a page with too little text to judge its script. Matched exactly, so any other message still fails.
