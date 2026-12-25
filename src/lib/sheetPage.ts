@@ -94,6 +94,7 @@ class Plan {
   ) {
     this.looks = looksOf(sheet, book)
     this.drawings = drawingsOf(sheet, book)
+    for (const d of this.drawings) this.pin(d)
     const { setup } = sheet
     const last = this.extent()
     const reach = setup.areas ? [Math.max(last[0], ...setup.areas.map((a) => Math.min(a.r2, last[0]))), Math.max(last[1], ...setup.areas.map((a) => Math.min(a.c2, Math.max(last[1], a.c1 < MAX_COL && a.c2 < MAX_COL ? a.c2 : last[1]))))] : last
@@ -103,6 +104,30 @@ class Plan {
     this.range = (setup.areas ?? [{ r1: 1, c1: 1, r2: last[0], c2: last[1] }]).map((a) => ({ r1: a.r1, c1: a.c1, r2: Math.min(a.r2, setup.areas && a.r2 < 1_048_576 ? Math.max(last[0], Math.min(a.r2, reach[0])) : last[0]), c2: Math.min(a.c2, setup.areas && a.c2 < MAX_COL ? reach[1] : last[1]) })).filter((a) => a.r2 >= a.r1 && a.c2 >= a.c1)
     this.paper = setup.paper
     this.arrange()
+  }
+
+  /** Finds the cells that something with a size, or a place, of its own reaches from and to. */
+  private pin(d: Placed) {
+    if (!d.size) return
+    const walk = (from: number, by: number, size: (i: number) => number, most: number): [number, number] => {
+      let [i, left] = [from, by]
+      while (left > size(i) && i < most) left -= size(i++)
+      return [i, left]
+    }
+    const col = (i: number) => {
+      const c = this.sheet.cols.find((x) => i >= x.from && i <= x.to)
+      return c?.hidden ? 0 : (c?.width ?? this.sheet.defaultWidth)
+    }
+    const row = (i: number) => {
+      const r = this.sheet.rows.get(i)
+      return r?.hidden ? 0 : (r?.height ?? this.sheet.defaultHeight)
+    }
+    if (d.at) {
+      const [[c, x], [r, y]] = [walk(1, d.at[0], col, 2000), walk(1, d.at[1], row, 20_000)]
+      ;[d.from, d.fromBy] = [[r, c], [x, y]]
+    }
+    const [[c, x], [r, y]] = [walk(d.from[1], d.fromBy[0] + d.size[0], col, 2000), walk(d.from[0], d.fromBy[1] + d.size[1], row, 20_000)]
+    ;[d.to, d.toBy] = [[r, c], [x, y]]
   }
 
   /** The last row and column worth printing: with something in them, or drawn on, or framed or coloured just past that. */
@@ -218,21 +243,30 @@ class Plan {
   private cut(a: Range) {
     const { setup } = this.sheet
     const head = setup.headings ? [28, 13] : [0, 0]
-    const split = (at: Float64Array, from: number, to: number, room: number, breaks: number[], repeat?: [number, number]) => {
+    const split = (at: Float64Array, from: number, to: number, room: number, breaks: number[], whole: [number, number][], repeat?: [number, number]) => {
       const out: [number, number][] = []
       const again = repeat ? at[Math.min(repeat[1], to) + 1] - at[Math.min(repeat[0], to)] : 0
       let start = from
       for (let i = from; i <= to; i++) {
         const spent = repeat && start > repeat[1] ? again : 0
-        if (i > start && at[i + 1] - at[start] > room - spent + 0.05) (out.push([start, i - 1]), (start = i))
+        if (i > start && at[i + 1] - at[start] > room - spent + 0.05) {
+          // A chart or picture goes whole on to the next page, unless that would leave this one mostly empty.
+          let end = i
+          for (let again = true; again; ) {
+            again = false
+            for (const [a, b] of whole) if (a < end && b >= end && at[a] - at[start] > (room - spent) * 0.4 && at[b + 1] - at[a] <= room - spent) (end = a), (again = true)
+          }
+          out.push([start, end - 1])
+          i = start = end
+        }
         if (breaks.includes(i) && i < to) (out.push([start, i]), (start = i + 1))
       }
       if (start <= to) out.push([start, to])
       return out
     }
     return {
-      cols: split(this.x, a.c1, a.c2, this.width / this.scale - head[0], setup.colBreaks, setup.repeatCols),
-      rows: split(this.y, a.r1, a.r2, this.height / this.scale - head[1], setup.fit?.[1] === 1 ? [] : setup.rowBreaks, setup.repeatRows),
+      cols: split(this.x, a.c1, a.c2, this.width / this.scale - head[0], setup.colBreaks, this.drawings.map((d) => [d.from[1], Math.min(a.c2, d.to[1])]), setup.repeatCols),
+      rows: split(this.y, a.r1, a.r2, this.height / this.scale - head[1], setup.fit?.[1] === 1 ? [] : setup.rowBreaks, this.drawings.map((d) => [d.from[0], Math.min(a.r2, d.to[0])]), setup.repeatRows),
     }
   }
   /** Whether anything at all would be on a page. */

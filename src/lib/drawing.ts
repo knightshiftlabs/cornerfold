@@ -2,6 +2,7 @@
 // a shape doesn't say itself, it takes from its style, its placeholder on the slide's layout, and the file's theme.
 import { shapeOf, type Outline } from './geometry'
 import { BLACK, WHITE, colourIn, mixed, paler, type Colour, type Theme } from './officeColour'
+import type { Region } from './numberFormat'
 import type { Link, Package } from './package'
 import { boxPath, type Box, type Fill, type Gradient, type Pen, type Pictures, type Seg, type Stroke } from './paint'
 import { breakLines, type Line, type Span, type Style, type Type } from './textSet'
@@ -30,6 +31,9 @@ export interface Scene {
   /** What "slide number" and the like say here. */
   field(type: string, said: string): string
   chart(scene: Scene, part: string, box: Box): Promise<boolean>
+  /** What cells hold, for a chart saved without its numbers: "Sheet1!$B$2:$B$9". */
+  cells?(ref: string): (string | number | null)[]
+  region?: Region
   /** Something couldn't be drawn. */
   missed(): void
 }

@@ -4,6 +4,7 @@ import { PDFDocument } from '@cantoo/pdf-lib'
 import { drawChart } from './chart'
 import { EMU, drawTree, readFill, type Levels, type Scene } from './drawing'
 import { colourIn, readTheme, type Theme } from './officeColour'
+import type { Region } from './numberFormat'
 import { BadOfficeError, type Package } from './package'
 import { throwIfTooMany } from './pageLimit'
 import { Pen, Pictures, boxPath, type Box } from './paint'
@@ -19,7 +20,7 @@ interface Ground {
   holders: Node[]
 }
 
-export async function layOutSlides(file: Package): Promise<{ bytes: Uint8Array; notes: OfficeNotes }> {
+export async function layOutSlides(file: Package, region: Region): Promise<{ bytes: Uint8Array; notes: OfficeNotes }> {
   const root = file.first('', 'officeDocument') ?? 'ppt/presentation.xml'
   const xml = file.xml(root)
   if (xml?.name !== 'presentation') throw new BadOfficeError()
@@ -63,7 +64,7 @@ export async function layOutSlides(file: Package): Promise<{ bytes: Uint8Array; 
       return own ? { ...theme, map: { ...theme.map, ...own } } : theme
     }
     const pen = new Pen(doc, doc.addPage(page), type)
-    const scene = (of: string, look: Theme): Scene => ({ file, part: of, theme: look, pen, type, pictures, tables, text: [kid(xml, 'defaultTextStyle'), kid(master?.xml, 'txStyles', 'otherStyle')], field: (what, said) => (what === 'slidenum' ? String(first + i) : said), chart: drawChart, missed: () => void missed++ })
+    const scene = (of: string, look: Theme): Scene => ({ file, part: of, theme: look, pen, type, pictures, tables, text: [kid(xml, 'defaultTextStyle'), kid(master?.xml, 'txStyles', 'otherStyle')], field: (what, said) => (what === 'slidenum' ? String(first + i) : said), chart: drawChart, region, missed: () => void missed++ })
     const mine = mapped(slide)
     const under = mapped(layout?.xml)
     await background([[slide, part, mine], [layout?.xml, layout?.part, under], [master?.xml, master?.part, mapped(undefined)]], scene, { x: 0, y: 0, w: page[0], h: page[1] })
