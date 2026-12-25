@@ -19,6 +19,7 @@ import CleanScansPanel from './CleanScans'
 import { describeSheets, planSheets, type PerSheet, type SheetOptions } from '../../lib/sheets'
 import { takeMarkdownIntent } from '../../lib/routes'
 import FlattenPhotoPanel from './FlattenPhoto'
+import ScanCamera from './Scan'
 
 // Reading a page's structure and writing Word and Excel files is a good deal of code: it comes when it is asked for.
 const OfficePanel = lazy(() => import('./Office'))
@@ -45,6 +46,7 @@ export default function Tools() {
   if (tool === 'clean') return <CleanScansPanel />
   if (tool === 'sheets') return <SheetsPanel />
   if (tool === 'flatten') return <FlattenPhotoPanel />
+  if (tool === 'scan') return <ScanCamera />
   return null
 }
 

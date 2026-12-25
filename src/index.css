@@ -188,6 +188,12 @@ html:not([data-sel="check"]) .sel-badge { display: none; }
 @keyframes pop { from { opacity: 0; transform: scale(0.96) translateY(-4px); } to { opacity: 1; transform: none; } }
 @keyframes toast { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
+/* The scanner: a short blink when a picture is taken, and its choice of what to scan, on black whatever the theme. */
+.scan-flash { animation: scan-flash 220ms ease-out both; }
+@keyframes scan-flash { from { opacity: 0.7; } to { opacity: 0; } }
+.scan-seg .seg { background: rgb(255 255 255 / 0.14); box-shadow: none; }
+.scan-seg .seg > button { color: rgb(255 255 255 / 0.9); }
+html .scan-seg .seg > button[aria-checked="true"] { background: #fff; color: #101826; }
 .spin { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 

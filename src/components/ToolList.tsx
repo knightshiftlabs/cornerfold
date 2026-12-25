@@ -1,10 +1,11 @@
 // Every tool on the start page, as an index: each one a link to its own page. Choosing one shows that tool's page and
-// opens the file picker straight away, and once a file is in, the tool opens with it.
+// opens the file picker straight away (or the camera, for the scanner), and once a file is in, the tool opens with it.
 import type { ComponentType, MouseEvent } from 'react'
 import { pickFiles } from '../lib/actions'
 import { site } from '../lib/platform'
 import { chooseRoute, GROUPS, ROUTES, type Group, type Route } from '../lib/routes'
 import {
+  Camera,
   Crop,
   FileImage,
   FileText,
@@ -66,6 +67,7 @@ export const ROUTE_ICONS: Record<string, ComponentType<{ className?: string }>> 
   '/pdf-to-excel': FileTable,
   '/pdf-to-markdown': Markdown,
   '/extract-images': ImageDown,
+  '/scan': Camera,
   '/ocr': ScanText,
   '/clean-scans': ScanClean,
   '/flatten-photo': Flatten,
@@ -83,13 +85,16 @@ export const GROUP_COLOR: Record<Group, string> = {
 
 export const tileStyle = (color: string) => ({ background: `linear-gradient(180deg, color-mix(in srgb, ${color} 80%, #fff), ${color})` })
 
+/** What a tool's button does before there are any pages: asks for files, unless the tool makes its own. */
+export const begin = (route: Route | null) => (route?.start ?? pickFiles)()
+
 function choose(e: MouseEvent, route: Route) {
   // A new tab or window (Ctrl-click, middle click) opens the page itself.
   if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
   e.preventDefault()
   chooseRoute(route)
   window.scrollTo({ top: 0 })
-  pickFiles()
+  begin(route)
 }
 
 export function ToolList({ current }: { current: Route | null }) {

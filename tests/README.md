@@ -26,6 +26,9 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `scanClean.test.ts` | Cleaning scans, on made-up pages: tilt found to a fifth of a degree, paper whitened with colours and headings kept, dark edges cleared, photos left untouched |
 | `layers.test.ts` | Layers a PDF's author hid stay hidden in every export, and layers of pages left out aren't named in it |
 | `tags.test.ts` | Accessibility tags on a real tagged file: the export reads the same to a screen reader, follows a new page order, names nothing from a page left out, and gives up safely on a broken tree |
+| `camera.test.ts` | The scanner's camera, on a stand-in: never the microphone, what each refusal means, the light, full-size pictures and when to do without them, and that it is switched off |
+| `scanSteady.test.ts` | When the scanner takes a picture by itself: held still, close enough, once per page, and not again for a hovering phone or a passing hand |
+| `scanPage.test.ts` | Turning a scan into a page: whitening, looks, turns, a card's real size, and telling one page from another |
 | `flattenPhoto.test.ts` | Finding a sheet of paper in a photo, its true shape, and pulling it flat; saying it can't tell rather than guessing |
 | `repair.test.ts` | Damaged PDFs put together again: no index, no start, junk in front, parts cut off, and every possible cut of a file |
 | `sheets.test.ts` | Pages per sheet and booklets: the arithmetic, and the finished file with turned pages and filled-in forms |
@@ -101,6 +104,8 @@ that installs with the other packages.
 | `office.spec.ts` | PDF to Word and Excel: headings, tables, real amounts and dates, redacted pages found nowhere in either file, scans, Cancel, their own pages, and tables in Markdown |
 | `hindi.spec.ts` | Hindi in PDFs from Chrome and LibreOffice: read as typed, saved as Word, and a name found, covered and gone from the export |
 | `background.spec.ts` | Jobs finish while the tab is hidden |
+| `scan.spec.ts` | Scan with camera, with photos held in front of a stand-in camera (`camera.ts`): two pages taken by themselves and read, a card's two sides on one page with its number then found, fixing and deleting, no camera, the button, Back, and the camera going off |
+| `scan-camera.spec.ts` | The same with Chrome's own pretend camera, so the browser's real permission and the site's real headers are tested too |
 | `personal.spec.ts` | Hide personal numbers: every kind listed and gone from the export, QR codes put on the page five ways, reading stopped half way, the last four digits left showing, scans read first, text typed in Cornerfold, and the file's name |
 | `redact-typed.spec.ts` | Text typed on a page, form answers, and text typed on a photo are gone for good once covered by a redaction |
 | `smoke.spec.ts` | The security headers really arrive, and every page of the site loads under them |

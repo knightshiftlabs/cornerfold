@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { FILES } from '../e2e/global-setup'
 import { isTesseractNote } from '../e2e/guard'
 import { seenText } from '../e2e/pdf'
+import { pretendCamera } from '../e2e/camera'
 
 const PAGE = pathToFileURL(join(process.cwd(), 'dist-single', 'cornerfold.html')).href
 
@@ -145,4 +146,17 @@ test('choosing a tool from the list works from disk too: its page shows, files a
   await expect(app.getByRole('heading', { level: 1 })).toHaveText('Watermark a PDF without uploading it.')
   await chooser.setFiles(join(FILES, 'report.pdf'))
   await expect(app.getByRole('dialog')).toContainText(/Watermark/i)
+})
+
+test('a page is scanned with the camera, by code that is all in the file', async ({ app: page }) => {
+  const camera = await pretendCamera(page)
+  await page.reload({ waitUntil: 'domcontentloaded' }) // the stand-in camera is there from the next opening on
+  await page.locator('#tools').getByRole('link', { name: /^Scan with camera/ }).click()
+  const scanner = page.getByRole('dialog', { name: 'Scan with camera' })
+  await expect(scanner).toContainText('Point the camera at a page')
+  await camera.show('page-photo.jpg')
+  await scanner.getByRole('button', { name: 'Done' }).click({ timeout: 25_000 })
+  await scanner.getByRole('button', { name: 'Add 1 page' }).click({ timeout: 30_000 })
+  await thumbnails(page, 1)
+  expect(page.url()).toBe(PAGE)
 })

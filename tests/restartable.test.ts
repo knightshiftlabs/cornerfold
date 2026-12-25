@@ -64,6 +64,16 @@ describe('an engine that may stop answering', () => {
     expect(await other).toBe(3)
     expect(tries).toBe(3)
   })
+  it('can be ended by whoever uses it, and a step can have limits of its own', async () => {
+    const e = engines()
+    const waiting = e.use(never).catch((x: Error) => x.message)
+    e.end(new Error('closed'))
+    expect(await waiting).toBe('closed')
+    e.end(new Error('nothing to close'))
+    const quick = e.use(never, [10, 20]).catch((x: Error) => x.message)
+    await vi.advanceTimersByTimeAsync(31)
+    expect(await quick).toBe(TOO_SLOW)
+  })
   it('its ordinary errors come through as they are, and don’t cost the engine', async () => {
     const e = engines()
     await expect(e.use(() => Promise.reject(new Error('bad page')))).rejects.toThrow('bad page')

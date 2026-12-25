@@ -9,7 +9,7 @@ import { usePrefs } from '../lib/prefs'
 import { chooseRoute, GROUPS, ROUTES } from '../lib/routes'
 import { useStore } from '../lib/store'
 import { filterGroups } from '../lib/toolSearch'
-import { GROUP_COLOR, ROUTE_ICONS, tileStyle } from './ToolList'
+import { begin, GROUP_COLOR, ROUTE_ICONS, tileStyle } from './ToolList'
 import { useToolGroups, type ToolItem } from './toolGroups'
 import { ArrowDownToLine, CornerDownLeft, Palette, Plus, Search } from './icons'
 
@@ -34,7 +34,7 @@ function useCommands(): Group[] {
       const byGroup: Group[] = GROUPS.map((name) => ({
         name,
         items: ROUTES.filter((r) => r.group === name).map(
-          (r): Command => ({ icon: ROUTE_ICONS[r.path], label: r.name, hint: r.blurb, keywords: r.path.slice(1), color: GROUP_COLOR[name], run: () => (chooseRoute(r), pickFiles()) }),
+          (r): Command => ({ icon: ROUTE_ICONS[r.path], label: r.name, hint: r.blurb, keywords: r.path.slice(1), color: GROUP_COLOR[name], run: () => (chooseRoute(r), begin(r)) }),
         ),
       }))
       return [...byGroup, { name: 'General', items: [appearance] }]

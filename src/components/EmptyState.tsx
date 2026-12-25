@@ -1,11 +1,12 @@
 import type { CSSProperties } from 'react'
 import { site } from '../lib/platform'
-import { CloudOff, EyeOff, Plus, UserX, WifiOff } from './icons'
+import { Camera, CloudOff, EyeOff, Plus, UserX, WifiOff } from './icons'
 import { MOD, openSample, pickFiles } from '../lib/actions'
+import { useStore } from '../lib/store'
 import { reportHref } from '../lib/report'
 import { chooseStart, ROUTES, usePendingRoute } from '../lib/routes'
 import { Button } from './ui'
-import { ToolList } from './ToolList'
+import { begin, ToolList } from './ToolList'
 
 export function EmptyState() {
   const route = usePendingRoute()
@@ -66,21 +67,38 @@ export function EmptyState() {
             })}
           </ul>
           {route && <p className="mt-5 max-w-[46ch] rounded-xl border border-line px-3.5 py-2.5 text-[0.95rem] font-medium">{route.hint}</p>}
-          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 sm:mt-10">
-            <Button variant="primary" size="lg" onClick={pickFiles}>
-              <Plus />
-              Choose files
-            </Button>
-            <span className="text-muted [@media(pointer:coarse)]:hidden">
-              or drop them anywhere, press <kbd>{MOD}</kbd> <kbd>O</kbd>, or paste a screenshot
-            </span>
-            <button type="button" onClick={openSample} className="font-semibold text-link underline-offset-4 hover:underline">
-              Try with a sample PDF
-            </button>
-            <span className="hidden text-muted [@media(pointer:coarse)]:inline">Pick PDFs, photos or Word files from your phone. They stay on it.</span>
-          </div>
+          {route?.start ? (
+            <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 sm:mt-10">
+              <Button variant="primary" size="lg" onClick={route.start}>
+                <Camera />
+                Open the camera
+              </Button>
+              <span className="max-w-[46ch] text-muted">Your browser asks first. The camera is off again as soon as you’re done, and the microphone is never used.</span>
+            </div>
+          ) : (
+            <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 sm:mt-10">
+              <Button variant="primary" size="lg" onClick={pickFiles}>
+                <Plus />
+                Choose files
+              </Button>
+              {/* Paper is what a phone is handed most often, so its start page offers the camera beside the files. */}
+              {!route && (
+                <Button size="lg" onClick={() => useStore.getState().openTool('scan')} className="border border-line [@media(pointer:fine)]:hidden">
+                  <Camera />
+                  Scan paper
+                </Button>
+              )}
+              <span className="text-muted [@media(pointer:coarse)]:hidden">
+                or drop them anywhere, press <kbd>{MOD}</kbd> <kbd>O</kbd>, or paste a screenshot
+              </span>
+              <button type="button" onClick={openSample} className="font-semibold text-link underline-offset-4 hover:underline">
+                Try with a sample PDF
+              </button>
+              <span className="hidden text-muted [@media(pointer:coarse)]:inline">Pick PDFs, photos or Word files from your phone. They stay on it.</span>
+            </div>
+          )}
         </div>
-        <PaperStack />
+        <PaperStack begin={() => begin(route)} label={route?.start ? 'Open the camera' : 'Choose files'} />
       </div>
       <ToolList current={route} />
       <footer className="mx-auto flex w-full max-w-6xl flex-wrap gap-x-6 gap-y-1 pb-6 text-sm text-muted">
@@ -123,14 +141,14 @@ export function EmptyState() {
 }
 
 /** A small stack of sheets on the desk. It's also a big target that opens the file picker. */
-function PaperStack() {
+function PaperStack({ begin, label }: { begin: () => void; label: string }) {
   const sheets = [
     { cls: 'is-back', delay: 0 },
     { cls: 'is-middle', delay: 70 },
     { cls: 'is-front', delay: 140 },
   ]
   return (
-    <button type="button" onClick={pickFiles} aria-label="Choose files" className="stack order-first lg:order-none">
+    <button type="button" onClick={begin} aria-label={label} className="stack order-first lg:order-none">
       {sheets.map(({ cls, delay }) => (
         <span key={cls} className="stack-slot sheet-enter" style={{ '--d': `${200 + delay}ms`, '--tilt': '0deg' } as CSSProperties}>
           <span className={`stack-sheet ${cls}`}>

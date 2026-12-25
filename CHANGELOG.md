@@ -9,6 +9,7 @@ This file is the source for the public page at /changes.html, which is generated
 ## [Unreleased]
 
 ### Added
+- Scan with camera. Hold a phone over a page and keep still: it finds the paper, takes the picture itself and waits for the next page. Each page is pulled flat and whitened, in colour, grey, or black and white, and you can fix the corners, turn, reorder or delete before adding them. ID card mode puts both sides on one A4 page at their real size, ready for Hide personal numbers. The camera is asked for only when you open the scanner and is off when you leave it, the microphone is never used, and nothing is uploaded or saved. Without a camera, or for very small print, use photos instead. It has its own page, cornerfold.org/scan.
 - PDF to Word. Save as Word makes a .docx with the text, headings, lists, tables, columns, headers and footers as parts you can edit, and the pictures where they were. Charts and other drawings go in as pictures. It works out paragraphs and tables from how the page looks, so check the result against the PDF. It has its own page, cornerfold.org/pdf-to-word.
 - PDF to Excel. Save as Excel finds the tables, with or without lines round their cells, and puts each on a sheet of its own. A table that goes on over several pages, such as a bank statement, becomes one. Amounts (lakhs and crores too) and dates become real numbers and dates that look as they did; account numbers, and dates that could be read two ways, stay text. It has its own page, cornerfold.org/pdf-to-excel.
 - Both apply your redactions before anything is read. A page with a redaction goes into Word as a picture and is left out of Excel, and Cornerfold says so. Scanned pages need Read text in scans first.
@@ -18,6 +19,7 @@ This file is the source for the public page at /changes.html, which is generated
 
 ### Changed
 - Save as Markdown makes real tables from PDFs without accessibility tags, where their entries used to come out as lines of text. It reads columns one after the other, and pages printed sideways.
+- The camera is no longer switched off for the site, so that Scan with camera can ask for it. Only Cornerfold's own pages may, and your browser still asks you first.
 
 ### Fixed
 - Extract text and Save as Markdown give Hindi, Bengali, Tamil and other Indian scripts as they were typed, from PDFs that say so, as those saved from Chrome and LibreOffice do. Vowel signs came out in the wrong place or not at all.
