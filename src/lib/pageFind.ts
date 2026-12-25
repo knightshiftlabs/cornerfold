@@ -1,7 +1,7 @@
 // Finding things on a page to cover them: words someone typed in, or personal numbers and QR codes. Kept apart from
 // pdf.ts so that none of it is in the first download; it arrives with Fill and sign.
 import type { PDFPageProxy } from 'pdfjs-dist'
-import { cleanMaxPx, drawPage, drawPart, loadedDoc, loadPdfEngine, measureText } from './pdf'
+import { cleanMaxPx, drawPage, drawPart, loadedDoc, loadPdfEngine, measureText, wordsOn } from './pdf'
 import type { Page, Source } from './store'
 import { own } from './fileTrouble'
 import { LINE_HEIGHT, type Mark } from './marks'
@@ -38,6 +38,9 @@ interface Finder<H extends Hit> {
 const asPiece = (str: string): Piece => ({ str, transform: [10, 0, 0, 10, 0, 0], width: 10 * str.length, height: 10 })
 const anywhere: ToFraction = (x, y) => [0.5 + x / 1e6, 0.5 - y / 1e6]
 
+/** How much of the smaller of two boxes the other covers. */
+const overlap = (a: Box, b: Box) => (Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))) / Math.max(1e-9, Math.min(a.w * a.h, b.w * b.h))
+
 const WHOLE: Box = { x: 0, y: 0, w: 1, h: 1 }
 
 /** A page to look at: which one of its file, and what was added to it in Cornerfold. */
@@ -72,10 +75,9 @@ async function pageFinds<H extends Hit>(source: Source, { index, marks }: Spot, 
   const page = await doc.getPage(index + 1)
   try {
     const vp = page.getViewport({ scale: 1 }) // includes the page's own built-in turn, as marks do
-    const content = await page.getTextContent()
-    const pieces: Piece[] = content.items
-      .filter((i): i is typeof i & { str: string; transform: number[]; width: number; height: number; fontName: string; hasEOL?: boolean } => 'str' in i)
-      .map((i) => ({ str: i.str, transform: i.transform, width: i.width, height: i.height, hasEOL: i.hasEOL, family: content.styles[i.fontName]?.fontFamily }))
+    const { styles, drawn, said } = await wordsOn(page, source, index)
+    const asPieces = (items: typeof drawn): Piece[] => items.map((i) => ({ str: i.str, transform: i.transform, width: i.width, height: i.height, hasEOL: i.hasEOL, family: styles[i.fontName]?.fontFamily }))
+    const pieces = asPieces(drawn)
     const boxed = await wordsInBoxes(page, vp, answers)
     const hasText = pieces.some((p) => p.str.trim()) || boxed.length > 0
     const toFraction = (x: number, y: number): [number, number] => {
@@ -83,6 +85,13 @@ async function pageFinds<H extends Hit>(source: Source, { index, marks }: Spot, 
       return [vx / vp.width, vy / vp.height]
     }
     const hits = hasText ? find.onPage(pieces, toFraction) : []
+    // What the file says its words are is searched as well as the shapes that are seen, never in their place: a file could
+    // say something else than it shows.
+    if (said) {
+      const { oneBox } = await import('./said')
+      const more = find.onPage(asPieces(said), toFraction).map((h) => ({ ...h, boxes: oneBox(h.boxes, vp.height / vp.width) })).filter((h) => !hits.some((o) => o.boxes.some((a) => h.boxes.some((b) => overlap(a, b) > 0.5))))
+      if (more.length) hits.push(...more), hits.sort((a, b) => a.boxes[0].y - b.boxes[0].y || a.boxes[0].x - b.boxes[0].x)
+    }
     if (hits.some((h) => h.upright)) {
       // Look at the page itself, so no box ends halfway through a letter.
       const raster = await drawPart(source, index, WHOLE, 2000)

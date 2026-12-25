@@ -5,6 +5,9 @@ import { unzipSync } from 'fflate'
 import { JSDOM } from 'jsdom'
 import { cutNumber, snapToInk } from '../../src/lib/findText'
 import { findCorners, flatSize, inOrder, isSheet, trueShape, type Corners, type Point } from '../../src/lib/flattenPhoto'
+import { marksOn, tokens } from '../../src/lib/actualText'
+import { say, spaced } from '../../src/lib/said'
+import { PDFDocument, PDFName } from '@cantoo/pdf-lib'
 import { buildDoc } from '../../src/lib/officeDoc'
 import { writeDocx } from '../../src/lib/docxWrite'
 import { sheetsOf, writeXlsx } from '../../src/lib/xlsxWrite'
@@ -265,4 +268,61 @@ it('pages put together for Word and Excel: proper files, in good time, with ever
       }
     }
   })
+})
+
+it('what a page says its writing says: each word once and in order, and never stuck on a broken page', async () => {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const N = PDFName.of
+  const words = ['हिंदी', 'रिपोर्ट', 'কি', 'கோ', 'क्षत्रिय', 'plain', 'a(b)\\c', '>>', 'EMC', '']
+  const hex = (w: string) => `<FEFF${[...Array(w.length).keys()].map((i) => w.charCodeAt(i).toString(16).padStart(4, '0')).join('')}>`
+  const all: { seed: number; content: string; inner: string; want: string[] }[] = []
+  rounds(0.25, (t, i) => {
+    const want: string[] = []
+    let y = 780
+    // Stretches within stretches: the outermost that says something is the one that counts.
+    const piece = (deep: number, said: boolean): string => {
+      const show = () => (said || want.push('ab'), `BT /F1 10 Tf 50 ${(y -= 14)} Td (ab) Tj ET `)
+      const kind = t.int(0, 5)
+      const inside = () => Array.from({ length: t.int(0, 2) }, () => (deep ? piece(deep - 1, true) : '')).join('')
+      if (kind === 0 || !deep) return show()
+      if (kind === 1) return `/P <</MCID ${t.int(0, 9)}>> BDC ${piece(deep - 1, said)}EMC `
+      if (kind === 2) return `/Artifact BMC ${piece(deep - 1, said)}EMC `
+      const w = t.pick(words)
+      if (!said && w) want.push(w)
+      const what = `/Span<<${t.pick(['', '/K<</ActualText(no)>>', '/Lang (hi)'])}/ActualText${hex(w)}>>BDC `
+      return `${what}BT /F1 10 Tf 50 ${(y -= 14)} Td (xy) Tj ET ${inside()}EMC `
+    }
+    const content = Array.from({ length: t.int(1, 12) }, () => piece(3, false)).join('')
+    all.push({ seed: i, content, inner: '', want })
+    // The same page, damaged: anything may come of it but a crash or a long wait.
+    let broken = content
+    for (let k = t.int(1, 8); k; k--) {
+      const at = t.int(0, broken.length)
+      broken = broken.slice(0, at) + t.pick(['', '<<', '>>', '(', ')', '<', '/', '%', ' BI ID ', ' EMC ', '\u0000', ' BDC ', '[']) + broken.slice(at + t.int(0, 6))
+    }
+    timed(500, () => [...tokens(broken)])
+    all.push({ seed: i, content: broken, inner: 'broken', want: [] })
+  })
+  for (const { seed, content, inner, want } of all) {
+    const doc = await PDFDocument.create()
+    const p = doc.addPage()
+    p.node.set(N('Resources'), doc.context.obj({ Font: { F1: { Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' } } }))
+    p.node.set(N('Contents'), doc.context.register(doc.context.stream(content)))
+    const marks = timed(500, () => marksOn(doc, 0))
+    const pdf = await pdfjs.getDocument({ data: await doc.save(), verbosity: 0 }).promise
+    // pdf.js may refuse a damaged page, which is said to whoever opened it.
+    const { items } = await (await pdf.getPage(1)).getTextContent({ includeMarkedContent: true }).catch((e) => {
+      if (!inner) throw e
+      return { items: [] }
+    })
+    const said = marks && say(items, marks)
+    await pdf.loadingTask.destroy()
+    if (inner) {
+      if (said) spaced(said)
+      continue
+    }
+    const got = (said ?? items).flatMap((i) => ('str' in i && i.str.trim() ? [i.str] : []))
+    // Without a word that is said, the shapes are what there is.
+    if (marks) expect(got, `round ${seed} of ${SEED}: ${content}`).toEqual(want.map((w) => w.normalize('NFC')))
+  }
 })

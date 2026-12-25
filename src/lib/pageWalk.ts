@@ -141,14 +141,16 @@ export function walkPage(steps: Steps, OPS: Record<string, number>, view: readon
       }
       // Four corners, each on two sides of the box around them: a box, whichever way it was drawn.
       const box = p.corners.length >= 4 && p.corners.length <= 5 && p.corners.every(([x, y]) => Math.min(x - l, r - x) < LEAN && Math.min(y - t, b - y) < LEAN)
-      if (fills && box) {
+      // One no thicker than a line is a line, whatever its ends look like: web pages cut the corners of borders at a slant.
+      const line = (b - t <= THIN && r - l > 3) || (r - l <= THIN && b - t > 3)
+      if (fills && (box || line)) {
         if (b - t <= THIN && r - l > 3) rule(l, (t + b) / 2, r, (t + b) / 2, b - t, s.fill)
         else if (r - l <= THIN && b - t > 3) rule((l + r) / 2, t, (l + r) / 2, b, r - l, s.fill)
         // A pattern or a run of colours is no single colour: a drawing.
         else if (!s.fill) shape()
         else if (out.fills.length < MOST_RULES) out.fills.push({ x, y, w, h, color: onPaper(s.fill) })
       }
-      if (fills && !box) shape()
+      if (fills && !box && !line) shape()
       else if (strokes && !box && p.corners.some(([x, y], i) => i && Math.abs(x - p.corners[i - 1][0]) > LEAN && Math.abs(y - p.corners[i - 1][1]) > LEAN)) shape()
       if (strokes) {
         const c = p.closed || (box && p.corners.length === 5) ? [...p.corners, p.corners[0]] : p.corners

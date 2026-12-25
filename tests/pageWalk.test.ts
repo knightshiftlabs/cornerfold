@@ -21,6 +21,10 @@ describe('lines and boxes', () => {
     expect(w.rules).toEqual([{ x1: 10, x2: 110, y1: 79.5, y2: 79.5, thick: 1, color: '#0000ff' }, { x1: 10.5, x2: 10.5, y1: 30, y2: 80, thick: 1, color: '#0000ff' }])
     expect(w.fills).toEqual([{ x: 30, y: 50, w: 40, h: 20, color: '#0000ff' }])
   })
+  it('a thin piece with ends cut at a slant is a line as well', () => {
+    const w = walk([path('fill', 0, 10, 10, 1, 11, 11, 1, 11, 49, 1, 10, 50, 4)])
+    expect(w).toMatchObject({ rules: [{ x1: 10.5, y1: 50, y2: 90, thick: 1 }], shapes: [] })
+  })
   it('the frame of a box is four lines, closed or not', () => {
     expect(walk([box('stroke', 10, 10, 50, 30)]).rules).toHaveLength(4)
     expect(walk([path('stroke', 0, 10, 10, 1, 60, 10, 1, 60, 40, 1, 10, 40, 1, 10, 10)]).rules).toHaveLength(4)

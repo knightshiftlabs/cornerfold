@@ -1,6 +1,9 @@
 // Reads one page of a PDF into plain parts: words with their look, lines, boxes and pictures (see pageModel.ts for what
 // is made of them). Works on a pdf.js page, in a browser or not.
 import type { PDFPageProxy } from 'pdfjs-dist'
+import type { Mark } from './actualText'
+import { isJoined } from './joined'
+import { say } from './said'
 import { lookAt, type PageParts, type Word } from './pageModel'
 import { walkPage, type Box, type Walked } from './pageWalk'
 
@@ -67,10 +70,15 @@ function turnOf(items: readonly { str?: string; transform: number[] }[], v: read
 // eslint-disable-next-line no-control-regex
 const UNREAD = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\ufffd]/g
 
-export async function readParts(page: PDFPageProxy, OPS: Record<string, number>): Promise<ReadPage> {
+/** `marks` gives what the file says its writing says, and is asked only when a page has a script that needs it. */
+export async function readParts(page: PDFPageProxy, OPS: Record<string, number>, marks?: () => Promise<Mark[] | null>): Promise<ReadPage> {
   const steps = await page.getOperatorList()
   const content = await page.getTextContent({ includeMarkedContent: true })
-  const items = content.items as unknown as { type?: string; id?: string; str?: string; dir?: string; transform: number[]; width: number; fontName: string }[]
+  let items = content.items as unknown as { type?: string; id?: string; str?: string; dir?: string; transform: number[]; width: number; fontName: string }[]
+  if (marks && isJoined(items)) {
+    const known = await marks()
+    items = (known && say(items, known)) || items
+  }
   const rotation = (page.rotate + turnOf(items, page.getViewport({ scale: 1 }).transform)) % 360
   const vp = page.getViewport({ scale: 1, rotation })
   const font = (id: string) => {

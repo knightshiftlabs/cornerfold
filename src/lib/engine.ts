@@ -6,9 +6,10 @@ import type { UnlockResult } from './unlock'
 import type { Block, Notes, Setup } from './wordRead'
 import type { PlacedWord } from './ocrLayer'
 import type { Rebuilt } from './rebuild'
+import type { Mark } from './actualText'
 
 type OutFile = { name: string; bytes: Uint8Array }
-export type JobResult = { word?: { bytes: Uint8Array; notes: Notes }; layered?: Uint8Array; rebuilt?: Rebuilt | null; views?: number[]; files: OutFile[]; stats?: { original: number; size: number; met: boolean }; unlock?: UnlockResult; info?: { parts: number; oversize: number } }
+export type JobResult = { word?: { bytes: Uint8Array; notes: Notes }; layered?: Uint8Array; rebuilt?: Rebuilt | null; views?: number[]; marks?: Mark[] | null; files: OutFile[]; stats?: { original: number; size: number; met: boolean }; unlock?: UnlockResult; info?: { parts: number; oversize: number } }
 import type { Stamps } from './stampText'
 export type JobOptions = { preset?: 'light' | 'balanced' | 'smallest'; target?: number; groups?: number[][]; hidden?: number[]; maxBytes?: number; stamps?: Stamps; /** Turn form fields into page content. */ flatten?: boolean }
 type Waiter = { resolve: (r: JobResult) => void; reject: (e: Error) => void; timer?: ReturnType<typeof setTimeout> }
@@ -49,12 +50,12 @@ export function getWorker() {
   if (worker) return worker
   worker = engineWorker()
   worker.onmessage = (e) => {
-    const { id, ok, files, stats, info, views, unlock, word, layered, rebuilt, error } = e.data
+    const { id, ok, files, stats, info, views, marks, unlock, word, layered, rebuilt, error } = e.data
     const w = waiting.get(id)
     if (!w) return
     clearTimeout(w.timer)
     waiting.delete(id)
-    if (ok) w.resolve({ files, stats, info, views, unlock, word, layered, rebuilt })
+    if (ok) w.resolve({ files, stats, info, views, marks, unlock, word, layered, rebuilt })
     else w.reject(new Error(error))
   }
   // A crash, or a message the engine could not read, ends every job that is waiting, and the next job starts a fresh engine.
@@ -92,7 +93,7 @@ export async function runJob(op: 'merge' | 'split' | 'compress' | 'blank' | 'sta
  * A damaged file can be shown (the reader is forgiving) and still fail on export (the writer is not). When that happens
  * its files are rebuilt (rebuild.ts), kept in place of the damaged ones, and the job is tried once more.
  */
-async function sendOrRepair(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp' | 'views', pages: Page[], name: string, sources: () => Record<string, Source>, options?: JobOptions): Promise<JobResult> {
+async function sendOrRepair(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp' | 'views' | 'marks', pages: Page[], name: string, sources: () => Record<string, Source>, options?: JobOptions): Promise<JobResult> {
   try {
     return await send(op, pages, name, sources(), options)
   } catch (e) {
@@ -123,7 +124,10 @@ export const mergeWith = (pages: Page[], sources: Record<string, Source>, name: 
 /** Which of these pages of one file hold a part, out of view, of what its pages `hidden` show (otherViews.ts). */
 export const otherViewsOf = async (pages: Page[], hidden: number[]) => (await sendOrRepair('views', pages, '', () => useStore.getState().sources, { hidden })).views!
 
-function send(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp' | 'views', pages: Page[], name: string, sources: Record<string, Source>, options?: JobOptions): Promise<JobResult> {
+/** What a page of a file says its writing says (actualText.ts); null when it says nothing, or it can't be told. */
+export const marksOf = (source: Source, index: number): Promise<Mark[] | null> => send('marks', [{ id: '', sourceId: source.id, index, rotation: 0 }], '', { [source.id]: source }).then((r) => r.marks ?? null, () => null)
+
+function send(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp' | 'views' | 'marks', pages: Page[], name: string, sources: Record<string, Source>, options?: JobOptions): Promise<JobResult> {
   const w = getWorker()
   const id = ++seq
   const fresh = [...new Set(pages.map((p) => p.sourceId))].filter((sid) => !sent.has(sid))

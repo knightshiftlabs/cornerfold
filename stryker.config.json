@@ -13,10 +13,10 @@
     "src/lib/leftOut.ts",
     "src/lib/otherViews.ts",
     "src/lib/markDraw.ts",
-    "src/lib/findText.ts:379-422",
-    "src/lib/engine.ts:80-89",
+    "src/lib/findText.ts:380-423",
+    "src/lib/engine.ts:81-90",
     "src/lib/exporters.ts:59-82",
-    "src/lib/exporters.ts:123-135"
+    "src/lib/exporters.ts:123-155"
   ],
   "reporters": [
     "clear-text",

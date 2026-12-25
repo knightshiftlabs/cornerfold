@@ -4,14 +4,14 @@
 import type { PDFPageProxy } from 'pdfjs-dist'
 import { baseName, targets } from './actions'
 import { throwIfCancelled } from './cancel'
-import { runJob } from './engine'
+import { forgetSources, marksOf, runJob } from './engine'
 import { hasRedactions } from './marks'
 import { buildDoc } from './officeDoc'
 import { modelPage } from './pageModel'
 import { readParts, type ReadPage } from './pageParts'
 import { regionsOf, wordsLeft, type Region } from './pageRegions'
 import { loadPdfEngine, withPdf } from './pdf'
-import { useStore } from './store'
+import { useStore, type Source } from './store'
 import { writeDocx, type Image } from './docxWrite'
 import { sheetsOf, writeXlsx } from './xlsxWrite'
 
@@ -68,8 +68,8 @@ async function snap(page: PDFPageProxy, OPS: Record<string, number>, r: Region, 
 }
 
 /** What is read of one page: its parts, with the pictures that stand in it. */
-async function readPage(page: PDFPageProxy, OPS: Record<string, number>, asPicture: boolean, pictures: boolean) {
-  const parts: ReadPage = await readParts(page, OPS)
+async function readPage(page: PDFPageProxy, OPS: Record<string, number>, asPicture: boolean, pictures: boolean, marks: () => ReturnType<typeof marksOf>) {
+  const parts: ReadPage = await readParts(page, OPS, marks)
   const found: { key: string; image: Image }[] = []
   let drawings = 0
   const whole: Region = { x: 0, y: 0, w: parts.width, h: parts.height, drawing: true, at: [] }
@@ -101,6 +101,7 @@ async function readPage(page: PDFPageProxy, OPS: Record<string, number>, asPictu
   return { page: parts, found, drawings, scan: false, turned: parts.turned.join('').length, unread: parts.unread + lost }
 }
 
+let madeUp = 0
 /** Makes the file; null when it was called off, or there is nothing to do it on. */
 export async function toOffice(kind: Kind): Promise<OfficeResult | null> {
   const st = useStore.getState()
@@ -111,6 +112,7 @@ export async function toOffice(kind: Kind): Promise<OfficeResult | null> {
     const { OPS } = await loadPdfEngine()
     const name = baseName(list)
     const [file] = (await runJob('merge', list, name, { flatten: true })).files
+    const made: Source = { id: `made-${++madeUp}`, name, kind: 'pdf', bytes: file.bytes, pageCount: list.length }
     const images: Record<string, Image> = {}
     /** The same picture on many pages, such as a logo, goes in once. */
     const known = new Map<string, string>()
@@ -124,7 +126,7 @@ export async function toOffice(kind: Kind): Promise<OfficeResult | null> {
         const read = await use(async (doc) => {
           const page = await doc.getPage(i + 1)
           try {
-            return await readPage(page, OPS as unknown as Record<string, number>, covered, kind === 'word')
+            return await readPage(page, OPS as unknown as Record<string, number>, covered, kind === 'word', () => marksOf(made, i))
           } finally {
             page.cleanup()
           }
@@ -143,7 +145,7 @@ export async function toOffice(kind: Kind): Promise<OfficeResult | null> {
         tally.turned += read.turned
         tally.unread += read.unread
       }
-    })
+    }).finally(() => forgetSources([made.id]))
     throwIfCancelled()
     st.setBusy(kind === 'word' ? 'Writing the Word file' : 'Writing the Excel file')
     await new Promise((done) => setTimeout(done)) // so that the words above are seen

@@ -1,3 +1,4 @@
+import { isJoined } from './joined'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import { keepDrawing } from './frames'
 // Bundled and served from our own origin: no CDN, no third-party request.
@@ -482,15 +483,30 @@ export async function drawForCleaning(source: Source, index: number, longPx = cl
   }
 }
 
+/**
+ * A page's words as pdf.js reads them off its shapes and, for Hindi and other joined scripts, as the file itself says
+ * they read (null when it doesn't say).
+ */
+export async function wordsOn(page: PDFPageProxy, source: Source, index: number) {
+  const content = await page.getTextContent()
+  type Words = Extract<(typeof content.items)[number], { str: string }>
+  const drawn = content.items.filter((i): i is Words => 'str' in i)
+  if (!isJoined(drawn)) return { styles: content.styles, drawn, said: null }
+  const [{ say }, { marksOf }] = await Promise.all([import('./said'), import('./engine')])
+  const marks = await marksOf(source, index)
+  const said = marks && say((await page.getTextContent({ includeMarkedContent: true })).items, marks)
+  return { styles: content.styles, drawn, said: said ? said.filter((i): i is Words => 'str' in i) : null }
+}
+
 /** The text on one page, as plain lines. Pages that are pictures (scans, photos) have none. */
 export async function pageText(source: Source, index: number) {
   if (source.kind !== 'pdf') return ''
   const doc = await loadedDoc(source.id)
   const page = await doc.getPage(index + 1)
-  const content = await page.getTextContent()
+  const { drawn, said } = await wordsOn(page, source, index)
   page.cleanup()
   const { textFromItems } = await import('./text')
-  return textFromItems(content.items.filter((i): i is typeof i & { str: string; transform: number[] } => 'str' in i) as never)
+  return textFromItems(said ? (await import('./said')).spaced(said) : drawn)
 }
 
 /** One step on a page of an open file, with its pictures and the names of its fonts whole. */

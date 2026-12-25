@@ -19,6 +19,7 @@ import { plain } from './bytes'
 import { loadPdf } from './loadPdf'
 import { own } from './fileTrouble'
 import { copyOnly } from './leftOut'
+import { marksOn } from './actualText'
 import { otherViews } from './otherViews'
 import { carryStructure, dropUnreachable, pruneFields, type Placed } from './structure'
 import { layOut } from './wordLayout'
@@ -438,7 +439,7 @@ self.onmessage = async (e: MessageEvent) => {
   }
   const { id, op, name, pages, sources: incoming, options } = e.data as {
     id: number
-    op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp' | 'views'
+    op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp' | 'views' | 'marks'
     name: string
     pages: JobPage[]
     sources: WorkerSource[]
@@ -454,7 +455,11 @@ self.onmessage = async (e: MessageEvent) => {
     let stats: { original: number; size: number; met: boolean } | undefined
     let info: { parts: number; oversize: number } | undefined
     let views: number[] | undefined
-    if (op === 'views') {
+    let marks: ReturnType<typeof marksOn> | undefined
+    if (op === 'marks') {
+      files = []
+      marks = marksOn(await loadSource(pages[0].sourceId), pages[0].index)
+    } else if (op === 'views') {
       files = []
       views = otherViews(await loadSource(pages[0].sourceId), options?.hidden ?? [], pages.map((p) => p.index))
     } else if (op === 'blank') {
@@ -497,7 +502,7 @@ self.onmessage = async (e: MessageEvent) => {
       files = [{ name: `${name}-${single ? 'pages' : 'parts'}.zip`, bytes: zipSync(entries, { level: 0 }) }]
       info = { parts: groups.length, oversize }
     }
-    ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, files, stats, info, views }, files.map((f) => f.bytes.buffer))
+    ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, files, stats, info, views, marks }, files.map((f) => f.bytes.buffer))
   } catch (err) {
     ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
   }

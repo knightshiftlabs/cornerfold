@@ -2,7 +2,7 @@
 import { zipSync } from 'fflate'
 import { baseName, download, message, targets } from './actions'
 import { throwIfCancelled } from './cancel'
-import { runJob } from './engine'
+import { runJob, marksOf } from './engine'
 import { checkZipBudget } from './exportBudget'
 import { onPage, pagePictures, pageText, renderPageImage } from './pdf'
 import { hasRedactions } from './marks'
@@ -147,7 +147,7 @@ export async function collectMarkdown(): Promise<Awaited<ReturnType<typeof colle
     if (hasRedactions(p.marks)) continue
     const source = st.sources[p.sourceId]
     if (source.kind !== 'pdf') pages.push({ pieces: [] })
-    else await onPage(source, p.index, readParts).then(({ words, ...page }) => pages.push({ ...page, pieces: words }), () => failed.push(i + 1))
+    else await onPage(source, p.index, (page, OPS) => readParts(page, OPS, () => marksOf(source, p.index))).then(({ words, ...page }) => pages.push({ ...page, pieces: words }), () => failed.push(i + 1))
   }
   const withText = pages.filter((p) => p.pieces.length || p.turned?.length).length
   return { text: toMarkdown(pages), withText, without: list.length - withText - failed.length, failed, total: list.length, name: `${baseName(list)}.md` }

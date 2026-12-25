@@ -6,7 +6,7 @@ import { strFromU8, unzipSync } from 'fflate'
 
 const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
 const runJob = vi.fn()
-vi.mock('../src/lib/engine', () => ({ runJob: (...a: unknown[]) => runJob(...a), getWorker: () => {} }))
+vi.mock('../src/lib/engine', () => ({ runJob: (...a: unknown[]) => runJob(...a), getWorker: () => {}, forgetSources: () => {}, marksOf: async () => null }))
 vi.mock('../src/lib/pdf', () => ({
   loadPdfEngine: async () => pdfjs,
   withPdf: async (bytes: Uint8Array, step: (use: (one: (doc: unknown) => unknown) => unknown) => unknown) => {

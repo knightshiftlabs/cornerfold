@@ -676,7 +676,8 @@ export function parasOf(lines: readonly Line[], left: number, right: number, { c
   const out: Para[] = []
   if (!lines.length) return out
   const leads = lines.slice(1).map((l, i) => (l.y - lines[i].y) / Math.max(l.size, lines[i].size)).filter((g) => g > 0.8 && g < 2.6)
-  const usual = leads.length ? Math.min(median(leads), 2) : 1.2
+  // A few lines, all far apart, are more likely paragraphs of one line each than one that is widely set.
+  const usual = !leads.length || (median(leads) > 1.7 && leads.length < 6) ? 1.2 : Math.min(median(leads), 2)
   const textLeft = Math.min(...lines.map((l) => l.x))
   const textRight = Math.max(...lines.map((l) => l.right))
   // A cell's edges are known; a column's are as far as its writing goes, or the lines under its headings.
