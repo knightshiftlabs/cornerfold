@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.32.1] - 2026-12-25
+
 ### Security
 - Pages you redact, delete or split off leave nothing behind in the exported file. In every version up to 1.32.0, another page that stayed could bring their original pictures, drawings or notes along: hidden, not shown on any page, but there for someone who takes the file apart. It depended on how the PDF was made. Some programs give all pages one shared list of pictures, and a button, an article or a reply to a note can point from one page to another. Text that is written straight on the page, as in most PDFs, came along only when a page pointed at it in one of those ways. If you redacted or removed pages with something private on them and shared the file, export it again from the original and share the new one.
 - When a page that stays shows only part of a picture or drawing that a redacted page shows too, such as the other half of a scanned spread, it is exported as a picture as well. Otherwise the redacted half would still be in the file, off the edge of the page beside it.
