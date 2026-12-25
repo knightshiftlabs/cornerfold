@@ -9,12 +9,14 @@ const pageText = vi.fn()
 const pagePictures = vi.fn()
 const protectPdf = vi.fn()
 vi.mock('../src/lib/protect', () => ({ protectPdf: (...a: unknown[]) => protectPdf(...a) }))
-vi.mock('../src/lib/engine', () => ({ runJob: (...a: unknown[]) => runJob(...a), getWorker: () => {} }))
-vi.mock('../src/lib/pdf', () => ({ renderPageImage: (...a: unknown[]) => renderPageImage(...a), pageText: (...a: unknown[]) => pageText(...a), pagePictures: (...a: unknown[]) => pagePictures(...a), openPdf: vi.fn(), getThumb: vi.fn(), EngineError: class extends Error {}, releaseSource: () => {} }))
+const onPage = vi.fn()
+vi.mock('../src/lib/pageParts', () => ({ readParts: async (page: unknown) => page }))
+vi.mock('../src/lib/engine', () => ({ runJob: (...a: unknown[]) => runJob(...a), getWorker: () => {}, marksOf: async () => null }))
+vi.mock('../src/lib/pdf', () => ({ onPage: (...a: unknown[]) => onPage(...a), renderPageImage: (...a: unknown[]) => renderPageImage(...a), pageText: (...a: unknown[]) => pageText(...a), pagePictures: (...a: unknown[]) => pagePictures(...a), openPdf: vi.fn(), getThumb: vi.fn(), EngineError: class extends Error {}, releaseSource: () => {} }))
 vi.mock('../src/lib/actions', async (original) => ({ ...(await original<typeof import('../src/lib/actions')>()), download: (...a: unknown[]) => download(...a) }))
 ;(globalThis as Record<string, unknown>).matchMedia = () => ({ matches: false })
 
-const { collectText, exportProtected, exportStamped, saveImages, savePictures } = await import('../src/lib/exporters')
+const { collectMarkdown, collectText, exportProtected, exportStamped, saveImages, savePictures } = await import('../src/lib/exporters')
 const { useStore } = await import('../src/lib/store')
 const { setNameCleaner } = await import('../src/lib/actions')
 setNameCleaner((name) => name) // as Fill and sign does when it loads, but leaving the made-up names here alone
@@ -23,7 +25,7 @@ const pagesOf = (n: number) => Array.from({ length: n }, (_, index) => ({ id: `p
 const toast = () => useStore.getState().toast
 
 beforeEach(() => {
-  for (const f of [runJob, download, renderPageImage, pageText, pagePictures, protectPdf]) f.mockReset()
+  for (const f of [runJob, download, renderPageImage, pageText, pagePictures, protectPdf, onPage]) f.mockReset()
   renderPageImage.mockImplementation(async (_s, index) => new Uint8Array([index, 1, 2]))
   useStore.setState({ sources: { a: { id: 'a', name: 'report', kind: 'pdf', bytes: new Uint8Array(1), pageCount: 3 } }, pages: pagesOf(3), selected: new Set(), toast: null, busy: null })
 })
@@ -233,5 +235,34 @@ describe('locking with a password', () => {
     expect(await exportProtected({ password: 'pw' })).toBe(false)
     expect(download).not.toHaveBeenCalled()
     expect(toast()).toMatchObject({ tone: 'error', text: 'Couldn’t lock the file: engine gone' })
+  })
+})
+
+describe('Markdown', () => {
+  const word = (str: string, y = 100, size = 10) => ({ str, x: 60, y, width: str.length * 5, size })
+  const say = (words: (index: number) => object[]) => onPage.mockImplementation(async (_s: unknown, index: number, step: (page: unknown) => unknown) => step({ words: words(index), width: 600, height: 800, rules: [], fills: [], turned: [] }))
+  it('is made of every page in order, and says which had words', async () => {
+    say((i) => (i === 1 ? [] : [word(`Title ${i + 1}`, 60, 20), word('Some words that go under it.'), word('And some more of the same.', 300)]))
+    const r = await collectMarkdown()
+    expect(r.text).toBe('# Title 1\n\nSome words that go under it.\n\nAnd some more of the same.\n\n# Title 3\n\nSome words that go under it.\n\nAnd some more of the same.\n')
+    expect([r.withText, r.without, r.total, r.failed, r.name]).toEqual([2, 1, 3, [], 'report.md'])
+  })
+  it('never reads a page with a redaction', async () => {
+    say((i) => [word(`Secret ${i + 1}`)])
+    useStore.setState({ pages: pagesOf(3).map((p) => (p.index === 1 ? { ...p, marks: [{ id: 'm', kind: 'redact', x: 0, y: 0, w: 1, h: 1 }] } : p)) as never })
+    const r = await collectMarkdown()
+    expect(r.text).toBe('Secret 1\n\nSecret 3\n')
+    expect(onPage.mock.calls.map((c) => c[1])).toEqual([0, 2])
+    expect([r.withText, r.without]).toEqual([2, 1])
+  })
+  it('goes on when a page can’t be read, and has nothing to read in a photo', async () => {
+    say((i) => [word(`Page ${i + 1}`)])
+    onPage.mockRejectedValueOnce(new Error('broken'))
+    const r = await collectMarkdown()
+    expect([r.failed, r.withText, r.without]).toEqual([[1], 2, 0])
+    onPage.mockClear()
+    useStore.setState((s) => ({ sources: { a: { ...s.sources.a, kind: 'image' } } }))
+    expect(await collectMarkdown()).toMatchObject({ text: '', withText: 0, without: 3 })
+    expect(onPage).not.toHaveBeenCalled()
   })
 })

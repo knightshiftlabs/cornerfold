@@ -1,8 +1,17 @@
 // Fuzzing Cornerfold's own readers of text and pictures: whatever a page holds, they must come back quickly, stay on
 // the page, and not miss what was plainly put there. The PDF engines are fuzzed in pdf.test.ts.
 import { expect, it } from 'vitest'
+import { unzipSync } from 'fflate'
+import { JSDOM } from 'jsdom'
 import { cutNumber, snapToInk } from '../../src/lib/findText'
 import { findCorners, flatSize, inOrder, isSheet, trueShape, type Corners, type Point } from '../../src/lib/flattenPhoto'
+import { marksOn, tokens } from '../../src/lib/actualText'
+import { say, spaced } from '../../src/lib/said'
+import { PDFDocument, PDFName } from '@cantoo/pdf-lib'
+import { buildDoc } from '../../src/lib/officeDoc'
+import { writeDocx } from '../../src/lib/docxWrite'
+import { sheetsOf, writeXlsx } from '../../src/lib/xlsxWrite'
+import type { Block, PageParts } from '../../src/lib/pageModel'
 import { toMarkdown, type PagePieces, type Tag } from '../../src/lib/markdown'
 import { findPersonal, KINDS, luhn, nameWithoutNumbers, verhoeff, type Kind } from '../../src/lib/personal'
 import { findQrCodes } from '../../src/lib/qrFind'
@@ -220,4 +229,100 @@ it('Markdown: any page and any tags come out as text, with nothing a viewer woul
     expect(out).not.toMatch(/(^|[^\\])(\\\\)*<\/?(script|img)/)
     expect(out).not.toMatch(/(^|[^\\])(\\\\)*\]\(javascript/)
   })
+})
+
+it('pages put together for Word and Excel: proper files, in good time, with every word in them once', () => {
+  const said = (b: Block): string => (b.kind === 'para' ? b.runs.map((r) => r.text).join('') : b.kind === 'table' ? b.rows.map((r) => r.cells.map((c) => c?.paras.map(said).join(' ') ?? '').join(' ')).join(' ') : '')
+  const parser = new (new JSDOM('').window.DOMParser)()
+  rounds(0.15, (t) => {
+    const place = (most: number) => t.pick([() => t.int(0, most), () => t.int(0, most), () => t.int(0, 10) * 60, () => t.int(0, 50) * 12, () => t.pick([-50, 0, 1e7, -1e9, 0.0001])])()
+    let n = 0
+    const pages = Array.from({ length: t.int(1, 4) }, (): PageParts => {
+      const words = Array.from({ length: t.int(0, 150) }, () => {
+        const size = t.pick([0, 0.5, 6, 10, 10, 10, 14, 24, 900])
+        return { str: `${t.pick(['', '• ', '1. ', '(a) ', '₹ ', '<b>&"', '\u0000', '\ud800', '-'])}q${++n}z`, x: place(600), y: place(800), width: t.pick([0, 5, 30, 30, 30, 200, -4]), size, font: t.pick(['Arial', 'A & B', undefined]), bold: t.r() < 0.2, color: t.pick([undefined, '#ffffff', '#12ab34', 'red;"']), rtl: t.r() < 0.05 || undefined, role: t.pick([undefined, undefined, 'H1', 'TD']), link: t.pick([undefined, undefined, 'https://example.com/"&<']), stretch: t.pick([undefined, 58]) }
+      })
+      const rules = Array.from({ length: t.pick([0, 4, 60]) }, () => {
+        const [a, b, c] = [place(600), place(800), place(600)]
+        return t.r() < 0.5 ? { x1: Math.min(a, c), x2: Math.max(a, c), y1: b, y2: b, thick: t.pick([0, 1, 40]), color: t.pick(['#000000', '']) } : { x1: a, x2: a, y1: Math.min(b, c), y2: Math.max(b, c) }
+      })
+      const fills = Array.from({ length: t.pick([0, 0, 30]) }, () => ({ x: place(600), y: place(800), w: t.int(0, 600), h: t.int(0, 300), color: t.pick(['#ffffff', '#ddeeff', 'none']) }))
+      return { width: t.pick([600, 1, 14400]), height: t.pick([800, 1]), words, rules, fills, pictures: t.r() < 0.2 ? [{ x: place(600), y: place(800), w: t.int(0, 300), h: t.int(0, 300), key: 'a' }] : [] }
+    })
+    const [docx, xlsx] = timed(4000, () => {
+      const doc = buildDoc(pages)
+      const { sheets, tables } = sheetsOf(doc)
+      const all = [doc.header && said(doc.header.para), ...doc.pages.map((p) => p.bands.map((b) => b.columns.map((c) => c.blocks.map(said).join(' ')).join(' ')).join(' '))].join(' ')
+      const got = all.match(/q\d+z/g) ?? []
+      const lost = pages.flatMap((p) => p.words).filter((w) => !got.includes(/q\d+z/.exec(w.str)![0]))
+      if (!doc.header && !doc.footer) expect([lost.map((w) => ({ ...w })), got.length]).toEqual([[], n])
+      return [writeDocx({ ...doc, images: { a: { bytes: new Uint8Array([1]), type: 'png' } } }), tables ? writeXlsx(sheets) : null]
+    })
+    for (const file of [docx, xlsx]) {
+      if (!file) continue
+      for (const [name, bytes] of Object.entries(unzipSync(file))) {
+        if (!/\.(xml|rels)$/.test(name)) continue
+        const xml = new TextDecoder().decode(bytes)
+        expect(parser.parseFromString(xml, 'application/xml').querySelector('parsererror')?.textContent, name).toBeUndefined()
+        expect(xml, name).not.toMatch(/NaN|Infinity|undefined/)
+      }
+    }
+  })
+})
+
+it('what a page says its writing says: each word once and in order, and never stuck on a broken page', async () => {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const N = PDFName.of
+  const words = ['हिंदी', 'रिपोर्ट', 'কি', 'கோ', 'क्षत्रिय', 'plain', 'a(b)\\c', '>>', 'EMC', '']
+  const hex = (w: string) => `<FEFF${[...Array(w.length).keys()].map((i) => w.charCodeAt(i).toString(16).padStart(4, '0')).join('')}>`
+  const all: { seed: number; content: string; inner: string; want: string[] }[] = []
+  rounds(0.25, (t, i) => {
+    const want: string[] = []
+    let y = 780
+    // Stretches within stretches: the outermost that says something is the one that counts.
+    const piece = (deep: number, said: boolean): string => {
+      const show = () => (said || want.push('ab'), `BT /F1 10 Tf 50 ${(y -= 14)} Td (ab) Tj ET `)
+      const kind = t.int(0, 5)
+      const inside = () => Array.from({ length: t.int(0, 2) }, () => (deep ? piece(deep - 1, true) : '')).join('')
+      if (kind === 0 || !deep) return show()
+      if (kind === 1) return `/P <</MCID ${t.int(0, 9)}>> BDC ${piece(deep - 1, said)}EMC `
+      if (kind === 2) return `/Artifact BMC ${piece(deep - 1, said)}EMC `
+      const w = t.pick(words)
+      if (!said && w) want.push(w)
+      const what = `/Span<<${t.pick(['', '/K<</ActualText(no)>>', '/Lang (hi)'])}/ActualText${hex(w)}>>BDC `
+      return `${what}BT /F1 10 Tf 50 ${(y -= 14)} Td (xy) Tj ET ${inside()}EMC `
+    }
+    const content = Array.from({ length: t.int(1, 12) }, () => piece(3, false)).join('')
+    all.push({ seed: i, content, inner: '', want })
+    // The same page, damaged: anything may come of it but a crash or a long wait.
+    let broken = content
+    for (let k = t.int(1, 8); k; k--) {
+      const at = t.int(0, broken.length)
+      broken = broken.slice(0, at) + t.pick(['', '<<', '>>', '(', ')', '<', '/', '%', ' BI ID ', ' EMC ', '\u0000', ' BDC ', '[']) + broken.slice(at + t.int(0, 6))
+    }
+    timed(500, () => [...tokens(broken)])
+    all.push({ seed: i, content: broken, inner: 'broken', want: [] })
+  })
+  for (const { seed, content, inner, want } of all) {
+    const doc = await PDFDocument.create()
+    const p = doc.addPage()
+    p.node.set(N('Resources'), doc.context.obj({ Font: { F1: { Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' } } }))
+    p.node.set(N('Contents'), doc.context.register(doc.context.stream(content)))
+    const marks = timed(500, () => marksOn(doc, 0))
+    const pdf = await pdfjs.getDocument({ data: await doc.save(), verbosity: 0 }).promise
+    // pdf.js may refuse a damaged page, which is said to whoever opened it.
+    const { items } = await (await pdf.getPage(1)).getTextContent({ includeMarkedContent: true }).catch((e) => {
+      if (!inner) throw e
+      return { items: [] }
+    })
+    const said = marks && say(items, marks)
+    await pdf.loadingTask.destroy()
+    if (inner) {
+      if (said) spaced(said)
+      continue
+    }
+    const got = (said ?? items).flatMap((i) => ('str' in i && i.str.trim() ? [i.str] : []))
+    // Without a word that is said, the shapes are what there is.
+    if (marks) expect(got, `round ${seed} of ${SEED}: ${content}`).toEqual(want.map((w) => w.normalize('NFC')))
+  }
 })

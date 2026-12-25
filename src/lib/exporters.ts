@@ -2,9 +2,9 @@
 import { zipSync } from 'fflate'
 import { baseName, download, message, targets } from './actions'
 import { throwIfCancelled } from './cancel'
-import { runJob } from './engine'
+import { runJob, marksOf } from './engine'
 import { checkZipBudget } from './exportBudget'
-import { pagePictures, pagePieces, pageText, renderPageImage } from './pdf'
+import { onPage, pagePictures, pageText, renderPageImage } from './pdf'
 import { hasRedactions } from './marks'
 import { useStore } from './store'
 import { combineText } from './text'
@@ -140,14 +140,16 @@ export async function collectText() {
 export async function collectMarkdown(): Promise<Awaited<ReturnType<typeof collectText>>> {
   const st = useStore.getState()
   const list = targets()
-  const { toMarkdown } = await import('./markdown')
-  const pages: Awaited<ReturnType<typeof pagePieces>>[] = []
+  const [{ toMarkdown }, { readParts }] = await Promise.all([import('./markdown'), import('./pageParts')])
+  const pages: Parameters<typeof toMarkdown>[0][number][] = []
   const failed: number[] = []
   for (const [i, p] of list.entries()) {
     if (hasRedactions(p.marks)) continue
-    await pagePieces(st.sources[p.sourceId], p.index).then((x) => pages.push(x), () => failed.push(i + 1))
+    const source = st.sources[p.sourceId]
+    if (source.kind !== 'pdf') pages.push({ pieces: [] })
+    else await onPage(source, p.index, (page, OPS) => readParts(page, OPS, () => marksOf(source, p.index))).then(({ words, ...page }) => pages.push({ ...page, pieces: words }), () => failed.push(i + 1))
   }
-  const withText = pages.filter((p) => p.pieces.length).length
+  const withText = pages.filter((p) => p.pieces.length || p.turned?.length).length
   return { text: toMarkdown(pages), withText, without: list.length - withText - failed.length, failed, total: list.length, name: `${baseName(list)}.md` }
 }
 

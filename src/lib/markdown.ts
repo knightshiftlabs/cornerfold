@@ -1,26 +1,15 @@
 // Pages as Markdown: headings, lists, tables, links' words and paragraphs, not just words. A file with accessibility
 // tags says what each part is, and that is used; otherwise it is worked out from the size, weight and place of the text.
-export interface Piece {
-  str: string
-  x: number
-  /** From the top of the page. */
-  y: number
-  width: number
-  size: number
-  bold?: boolean
-  /** The tag this belongs to, in a tagged file. */
-  id?: string
-}
-export interface Tag {
-  role?: string
-  type?: string
-  id?: string
-  alt?: string
-  children?: Tag[]
-}
-export interface PagePieces {
+import { breaksWord, modelPage, wordsOf, type Block, type PageParts, type Para, type Word } from './pageModel'
+import type { Tag } from './pageParts'
+
+export type { Tag }
+export type Piece = Word
+export interface PagePieces extends Partial<Omit<PageParts, 'words' | 'pictures'>> {
   pieces: Piece[]
   tree?: Tag | null
+  /** Words written sideways or at a slant. */
+  turned?: string[]
 }
 interface Line {
   text: string
@@ -54,8 +43,9 @@ function linesOf(pieces: readonly Piece[]): Line[] {
   }
   return out.map((l) => ({ ...l, text: l.text.replace(/\s+/g, ' ').trim() }))
 }
+type Known = ReadonlySet<string>
 /** Lines as running text; a word broken at a line's end is put together again. */
-const flow = (lines: readonly Line[]) => lines.reduce((s, l) => (!s ? l.text : /\p{L}-$/u.test(s) && /^\p{Ll}/u.test(l.text) ? s.slice(0, -1) + l.text : `${s} ${l.text}`), '')
+const flow = (lines: readonly Line[], known: Known) => lines.reduce((s, l) => (!s ? l.text : /\p{L}-$/u.test(s) && /^\p{Ll}/u.test(l.text) ? (breaksWord(s, l.text, false, known) ? s.slice(0, -1) : s) + l.text : `${s} ${l.text}`), '')
 
 /** The size most letters are set in, and the sizes used for headings, largest first. */
 function sizesOf(pages: readonly PagePieces[]) {
@@ -75,55 +65,48 @@ function sizesOf(pages: readonly PagePieces[]) {
 type Sizes = ReturnType<typeof sizesOf>
 const heading = (level: number, text: string) => `${'#'.repeat(level)} ${escape(text)}`
 
-/** An untagged page, by how it looks. */
-function guess(lines: Line[], sizes: Sizes): string[] {
+const cellText = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/[\\`*_[\]<|]/g, '\\$&')
+/** A table, its first row as the heads. */
+function tableOf(table: readonly string[][]): string {
+  const wide = Math.max(...table.map((r) => r.length))
+  const line = (r: readonly string[]) => `| ${Array.from({ length: wide }, (_, i) => r[i] ?? '').join(' | ')} |`
+  return [line(table[0]), `|${' --- |'.repeat(wide)}`, ...table.slice(1).map(line)].join('\n')
+}
+
+/** An untagged page, by how it looks: put together as for Word (see pageModel.ts). */
+function guess(page: PagePieces, sizes: Sizes, known: Known): string[] {
+  const { pieces, width = 612, height = 792, rules = [], fills = [], turned = [] } = page
+  const model = modelPage({ width, height, words: pieces.map((p) => ({ ...p })), rules, fills, pictures: [] }, { level: sizes.level, known })
   const out: string[] = []
-  const right = Math.max(0, ...lines.map((l) => l.right))
-  let open: Line[] = []
-  let kind: 'text' | 'item' | 'head' = 'text'
-  let mark = ''
-  const close = () => {
-    if (!open.length) return
-    const text = flow(open)
-    if (kind === 'head') out.push(heading(sizes.level(open[0].size) || sizes.small, text))
-    else if (kind === 'item') {
-      const item = `${mark}${escape(text)}`
+  const textOf = (p: Para) => p.runs.map((r) => r.text).join('').replace(/\s+/g, ' ').trim()
+  let listed = false
+  const block = (b: Block) => {
+    if (b.kind === 'picture') return
+    if (b.kind === 'table') {
+      listed = false
+      return void out.push(tableOf(b.rows.map((r) => r.cells.map((c) => cellText(c?.paras.map(textOf).join(' ') ?? '')))))
+    }
+    const text = textOf(b)
+    if (!text) return
+    if (b.list) {
+      const item = `${'  '.repeat(b.list.level)}${b.list.ordered ? `${b.list.n}. ` : '- '}${escape(text)}`
       // Items of one list stay together, without an empty line between.
-      if (out.length && /^(- |\d+\. )/.test(out[out.length - 1].split('\n').at(-1)!)) out[out.length - 1] += `\n${item}`
+      if (listed) out[out.length - 1] += `\n${item}`
       else out.push(item)
-    } else out.push(guard(escape(text)))
-    open = []
-  }
-  for (const l of lines) {
-    const last = open[open.length - 1]
-    const level = sizes.level(l.size)
-    const isHead = !!level || (l.bold && l.text.length < 80 && !/[.,;:]$/.test(l.text))
-    const item = !level && (BULLET.exec(l.text) ?? NUMBER.exec(l.text))
-    const near = last && l.y - last.y > 0 && l.y - last.y < Math.max(last.size, l.size) * 1.75
-    if (item) {
-      close()
-      kind = 'item'
-      mark = item[1] ? `${item[1]}. ` : '- '
-      open = [{ ...l, text: l.text.slice(item[0].length) }]
-      continue
+      listed = true
+      return
     }
-    const goesOn =
-      near &&
-      (kind === 'head'
-        ? isHead && Math.abs(last.size - l.size) < 0.6
-        : !isHead && Math.abs(last.size - l.size) < 1 && (kind === 'item' ? l.x > open[0].x + 2 : true) && (last.right > right * 0.72 || !/[.!?:]$/.test(last.text)))
-    if (!goesOn) {
-      close()
-      kind = isHead ? 'head' : 'text'
-    }
-    open.push(l)
+    listed = false
+    // A short line on its own, all in bold, is a heading of the least kind.
+    const small = b.from === b.to && text.length < 80 && !/[.,;:]$/.test(text) && b.runs.every((r) => r.bold || !r.text.trim())
+    out.push(b.heading || small ? heading(b.heading || sizes.small, text) : guard(escape(text)))
   }
-  close()
-  return out
+  for (const band of model.bands) for (const c of band.columns) c.blocks.forEach(block)
+  return [...out, ...turned.map((t) => guard(escape(t)))]
 }
 
 /** A tagged page, by what its tags say. */
-function told(page: PagePieces, sizes: Sizes): { blocks: string[]; used: Set<Piece> } {
+function told(page: PagePieces, sizes: Sizes, known: Known): { blocks: string[]; used: Set<Piece> } {
   const byId = new Map<string, Piece[]>()
   for (const p of page.pieces) if (p.id) byId.set(p.id, [...(byId.get(p.id) ?? []), p])
   const used = new Set<Piece>()
@@ -131,9 +114,9 @@ function told(page: PagePieces, sizes: Sizes): { blocks: string[]; used: Set<Pie
     t.type === 'content'
       ? (byId.get(t.id ?? '') ?? []).map((p) => (used.add(p), p))
       : (t.children ?? []).flatMap(under)
-  const words = (t: Tag) => flow(linesOf(under(t)))
+  const words = (t: Tag) => flow(linesOf(under(t)), known)
   const blocks: string[] = []
-  const cells = (row: Tag): string[] => (row.children ?? []).filter((c) => /^T[HD]$/.test(c.role ?? '')).map((c) => words(c).replace(/[\\`*_[\]<|]/g, '\\$&'))
+  const cells = (row: Tag): string[] => (row.children ?? []).filter((c) => /^T[HD]$/.test(c.role ?? '')).map((c) => cellText(words(c)))
   const rows = (t: Tag): Tag[] => (t.children ?? []).flatMap((c) => (c.role === 'TR' ? [c] : /^T(Head|Body|Foot)$/.test(c.role ?? '') ? rows(c) : []))
   const list = (t: Tag, depth: number): string[] =>
     (t.children ?? []).flatMap((li) => {
@@ -157,17 +140,14 @@ function told(page: PagePieces, sizes: Sizes): { blocks: string[]; used: Set<Pie
       const caption = (t.children ?? []).find((c) => c.role === 'Caption')
       if (caption) walk(caption)
       const table = rows(t).map(cells).filter((r) => r.length)
-      if (!table.length) return
-      const wide = Math.max(...table.map((r) => r.length))
-      const line = (r: string[]) => `| ${Array.from({ length: wide }, (_, i) => r[i] ?? '').join(' | ')} |`
-      blocks.push([line(table[0]), `|${' --- |'.repeat(wide)}`, ...table.slice(1).map(line)].join('\n'))
+      if (table.length) blocks.push(tableOf(table))
     } else if (role === 'Figure' || role === 'Formula') {
       const text = words(t)
       if (t.alt || text) blocks.push(t.alt ? `*Picture: ${escape(t.alt)}*` : guard(escape(text)))
     } else if (/^(P|Caption|BlockQuote|Quote|Code|Note|TOCI|LBody|Lbl|Span|Link|Reference|BibEntry|Title)$/.test(role) || (t.children ?? []).some((c) => c.type === 'content')) {
       const lines = linesOf(under(t))
       if (!lines.length) return
-      const text = flow(lines)
+      const text = flow(lines, known)
       const level = sizes.level(Math.max(...lines.map((l) => l.size)))
       // Some programs tag a heading as an ordinary paragraph; its size gives it away.
       blocks.push(role === 'BlockQuote' ? `> ${escape(text)}` : role === 'Title' ? heading(1, text) : level && text.length < 200 ? heading(level, text) : guard(escape(text)))
@@ -180,13 +160,14 @@ function told(page: PagePieces, sizes: Sizes): { blocks: string[]; used: Set<Pie
 /** Every page as one Markdown text. */
 export function toMarkdown(pages: readonly PagePieces[]): string {
   const sizes = sizesOf(pages)
+  const known = wordsOf(pages.flatMap((p) => p.pieces))
   const blocks = pages.flatMap((page) => {
-    if (!page.tree) return guess(linesOf(page.pieces), sizes)
-    const { blocks, used } = told(page, sizes)
+    if (!page.tree) return guess(page, sizes, known)
+    const { blocks, used } = told(page, sizes, known)
     // Words no tag speaks for (page numbers, mostly) are left out, unless the tags leave out much of the page.
     const all = page.pieces.reduce((n, p) => n + p.str.trim().length, 0)
     const spoken = [...used].reduce((n, p) => n + p.str.trim().length, 0)
-    return spoken < all * 0.6 ? guess(linesOf(page.pieces), sizes) : blocks
+    return spoken < all * 0.6 ? guess(page, sizes, known) : blocks
   })
   return blocks.length ? `${blocks.join('\n\n')}\n` : ''
 }

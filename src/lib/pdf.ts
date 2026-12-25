@@ -1,4 +1,5 @@
-import type { PDFDocumentProxy } from 'pdfjs-dist'
+import { isJoined } from './joined'
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import { keepDrawing } from './frames'
 // Bundled and served from our own origin: no CDN, no third-party request.
 import { PDFJS_DATA, pdfjsWorker } from './platform'
@@ -85,7 +86,8 @@ function open(bytes: Uint8Array, copies?: FullCopies) {
   // pdf.js transfers the buffer to its worker, so hand it a copy and keep ours for export.
   return loadPdfEngine().then((m) => {
     if (copies) copies.worker ??= new m.PDFWorker({ port: copies.port as never }) // pdf.js's type says null, its docs say a Worker
-    const how = copies ? { worker: copies.worker! } : { canvasMaxAreaInBytes: CARD_PICTURE_BYTES }
+    // Font names say what is bold, and what the font is called in Word; pdf.js leaves them out unless asked.
+    const how = copies ? { worker: copies.worker!, fontExtraProperties: true } : { canvasMaxAreaInBytes: CARD_PICTURE_BYTES }
     return Promise.race([m.getDocument({ data: bytes.slice(), ...how, ...PDFJS_DATA }).promise, engineFailed, ...(copies ? [copies.failed] : [])])
   })
 }
@@ -117,6 +119,21 @@ function onFull<T>(id: string, step: (doc: PDFDocumentProxy) => Promise<T>): Pro
     }
     return step(await p)
   })
+}
+
+let readings = 0
+/**
+ * Opens a PDF just made here (an export, say) to read its pages, out of sight, and lets go of it after. `step` is given
+ * what does one thing with the open file; that may be run again from its start (see onFull).
+ */
+export async function withPdf<T>(bytes: Uint8Array, step: (use: <U>(one: (doc: PDFDocumentProxy) => Promise<U>) => Promise<U>) => Promise<T>): Promise<T> {
+  const id = `reading-${++readings}`
+  bytesOf.set(id, bytes)
+  try {
+    return await step((one) => onFull(id, one))
+  } finally {
+    releaseSource(id)
+  }
 }
 
 /** Free everything held for a file that no page, and no undo step, refers to any more. */
@@ -466,47 +483,43 @@ export async function drawForCleaning(source: Source, index: number, longPx = cl
   }
 }
 
+/**
+ * A page's words as pdf.js reads them off its shapes and, for Hindi and other joined scripts, as the file itself says
+ * they read (null when it doesn't say).
+ */
+export async function wordsOn(page: PDFPageProxy, source: Source, index: number) {
+  const content = await page.getTextContent()
+  type Words = Extract<(typeof content.items)[number], { str: string }>
+  const drawn = content.items.filter((i): i is Words => 'str' in i)
+  if (!isJoined(drawn)) return { styles: content.styles, drawn, said: null }
+  const [{ say }, { marksOf }] = await Promise.all([import('./said'), import('./engine')])
+  const marks = await marksOf(source, index)
+  const said = marks && say((await page.getTextContent({ includeMarkedContent: true })).items, marks)
+  return { styles: content.styles, drawn, said: said ? said.filter((i): i is Words => 'str' in i) : null }
+}
+
 /** The text on one page, as plain lines. Pages that are pictures (scans, photos) have none. */
 export async function pageText(source: Source, index: number) {
   if (source.kind !== 'pdf') return ''
   const doc = await loadedDoc(source.id)
   const page = await doc.getPage(index + 1)
-  const content = await page.getTextContent()
+  const { drawn, said } = await wordsOn(page, source, index)
   page.cleanup()
   const { textFromItems } = await import('./text')
-  return textFromItems(content.items.filter((i): i is typeof i & { str: string; transform: number[] } => 'str' in i) as never)
+  return textFromItems(said ? (await import('./said')).spaced(said) : drawn)
 }
 
-/** One page's text with where it stands, how big and how bold it is, and its tags: what Markdown is made from. */
-export async function pagePieces(source: Source, index: number): Promise<import('./markdown').PagePieces> {
-  if (source.kind !== 'pdf') return { pieces: [] }
-  const doc = await loadedDoc(source.id)
-  const page = await doc.getPage(index + 1)
-  try {
-    const vp = page.getViewport({ scale: 1 })
-    const content = await page.getTextContent({ includeMarkedContent: true })
-    if (!content.items.some((i) => 'str' in i && i.str.trim())) return { pieces: [] }
-    // The names of fonts, which say whether they are bold, come with the page's drawing.
-    await page.getOperatorList()
-    const bold = new Map<string, boolean>()
-    const isBold = (font: string) => {
-      if (!bold.has(font)) bold.set(font, page.commonObjs.has(font) && /bold|black|heavy|semibold/i.test((page.commonObjs.get(font) as { name?: string } | null)?.name ?? ''))
-      return bold.get(font)!
+/** One step on a page of an open file, with its pictures and the names of its fonts whole. */
+export async function onPage<T>(source: Source, index: number, step: (page: PDFPageProxy, OPS: Record<string, number>) => Promise<T>): Promise<T> {
+  const { OPS } = await loadPdfEngine()
+  return onFull(source.id, async (doc) => {
+    const page = await doc.getPage(index + 1)
+    try {
+      return await step(page, OPS as unknown as Record<string, number>)
+    } finally {
+      page.cleanup()
     }
-    const pieces: import('./markdown').Piece[] = []
-    const open: (string | undefined)[] = []
-    for (const i of content.items as unknown as { type?: string; id?: string; str?: string; transform: number[]; width: number; fontName: string }[]) {
-      if (i.type?.startsWith('beginMarkedContent')) open.push(i.id ?? undefined)
-      else if (i.type === 'endMarkedContent') open.pop()
-      else if (i.str) {
-        const [x, y] = vp.convertToViewportPoint(i.transform[4], i.transform[5])
-        pieces.push({ str: i.str, x, y, width: i.width, size: Math.hypot(i.transform[2], i.transform[3]), bold: isBold(i.fontName), id: open.filter(Boolean).at(-1) })
-      }
-    }
-    return { pieces, tree: (await page.getStructTree().catch(() => null)) as import('./markdown').Tag | null }
-  } finally {
-    page.cleanup()
-  }
+  })
 }
 
 let measuring: CanvasRenderingContext2D | null | undefined

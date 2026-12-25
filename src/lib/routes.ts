@@ -61,6 +61,8 @@ const OPENERS: Record<string, () => void> = {
   '/compress': () => useStore.getState().setCompressOpen(true),
   '/protect': tool('protect'),
   '/pdf-to-jpg': tool('images'),
+  '/pdf-to-word': tool('word'),
+  '/pdf-to-excel': tool('excel'),
   '/pdf-to-text': tool('text'),
   '/extract-images': tool('pictures'),
   '/ocr': tool('ocr'),
