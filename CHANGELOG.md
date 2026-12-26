@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.34.0] - 2026-12-26
+
 ### Added
 - Excel to PDF. Add an .xlsx file like any other and its sheets become pages: cell colours and borders, merged cells, number and date formats (lakhs and crores included), conditional colours, tables, charts, pictures, and headers and footers. The print area, paper, margins, page breaks and repeated title rows the file sets are followed. Where it sets nothing, a wide sheet's columns are kept together on one page, and a number too wide for its cell is made to fit instead of showing as ####. It has its own page, cornerfold.org/excel-to-pdf.
 - PowerPoint to PDF. Each slide of a .pptx becomes a page, with its shapes, text, lists, tables, charts, SmartArt and pictures where they were. It has its own page, cornerfold.org/ppt-to-pdf.
