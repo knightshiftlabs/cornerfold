@@ -86,3 +86,17 @@ export async function openWith(bytes: Uint8Array, password?: string) {
     return (e as Error).name
   }
 }
+
+/** The colour of a page at each point, as fractions from its top left as it appears. */
+export async function exportedColours(bytes: Uint8Array, points: [number, number][], pageNumber = 1): Promise<number[][]> {
+  const { createCanvas } = await import('@napi-rs/canvas')
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const doc = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, verbosity: 0 }).promise
+  const page = await doc.getPage(pageNumber)
+  const vp = page.getViewport({ scale: 1 })
+  const canvas = createCanvas(Math.ceil(vp.width), Math.ceil(vp.height))
+  const ctx = canvas.getContext('2d')
+  await page.render({ canvasContext: ctx as never, viewport: vp }).promise
+  await doc.loadingTask.destroy()
+  return points.map(([x, y]) => [...ctx.getImageData(Math.floor(x * canvas.width), Math.floor(y * canvas.height), 1, 1).data.subarray(0, 3)])
+}

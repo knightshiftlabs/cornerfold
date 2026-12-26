@@ -5,11 +5,15 @@
 // with no visible letters (as text recognition does, see ocrLayer.ts), so they can still be selected and searched.
 
 import type { PDFDocument, PDFFont, PDFPage, PDFRef } from '@cantoo/pdf-lib'
-import { degrees } from '@cantoo/pdf-lib'
+import { PDFHexString, PDFImage, PngEmbedder, degrees } from '@cantoo/pdf-lib'
 import { glyphlessFont, writeWords } from './ocrLayer'
 
 /** Pixels drawn per point: sharp when printed (288 dots to the inch). */
 const SCALE = 4
+/** Fewer for text so large that its picture would be more than a phone can hold, which is sharp enough all the same. */
+const LONGEST = 8000
+const MOST = 12_000_000
+const scaleFor = (width: number, height: number) => Math.min(SCALE, LONGEST / width, LONGEST / height, Math.sqrt(MOST / (width * height)))
 
 /** Whether `text` has characters `font` can't write. */
 export function needsDevice(text: string, font: PDFFont) {
@@ -41,32 +45,35 @@ export function measure(text: string, look: Look) {
 }
 
 interface Picture {
-  png: Uint8Array
+  /** How solid each point is, row by row: the letters are one colour, so that is all there is to a picture of them. */
+  solid: Uint8Array
+  pixels: [number, number]
   /** In points. */
   width: number
   ascent: number
   descent: number
 }
 
-async function picture(text: string, look: Look): Promise<Picture> {
-  const px = look.size * SCALE
+function picture(text: string, look: Look): Picture {
+  const scale = scaleFor(Math.max(1, measure(text, look)), Math.max(1, look.size * 1.5))
+  const px = look.size * scale
   const probe = new OffscreenCanvas(8, 8).getContext('2d') as OffscreenCanvasRenderingContext2D
   probe.font = cssFont(look, px)
   const m = probe.measureText(text)
   // Room above and below the line from the font's own measures, with a little more for accents and descenders.
   const ascent = Math.ceil(Math.max(m.fontBoundingBoxAscent ?? 0, m.actualBoundingBoxAscent ?? 0, px * 0.9)) + 2
   const descent = Math.ceil(Math.max(m.fontBoundingBoxDescent ?? 0, m.actualBoundingBoxDescent ?? 0, px * 0.25)) + 2
-  const width = Math.max(1, Math.ceil(m.width) + 2)
+  const width = Math.min(2 * LONGEST, Math.max(1, Math.ceil(m.width) + 2))
   const canvas = new OffscreenCanvas(width, ascent + descent)
   try {
     const ctx = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D
     ctx.font = cssFont(look, px)
-    const [r, g, b] = look.color ?? [0, 0, 0]
-    ctx.fillStyle = `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})`
     ctx.textBaseline = 'alphabetic'
     ctx.fillText(text, 1, ascent)
-    const blob = await canvas.convertToBlob({ type: 'image/png' })
-    return { png: new Uint8Array(await blob.arrayBuffer()), width: width / SCALE, ascent: ascent / SCALE, descent: descent / SCALE }
+    const { data } = ctx.getImageData(0, 0, width, ascent + descent)
+    const solid = new Uint8Array(data.length / 4)
+    for (let i = 0; i < solid.length; i++) solid[i] = data[i * 4 + 3]
+    return { solid, pixels: [width, ascent + descent], width: width / scale, ascent: ascent / scale, descent: descent / scale }
   } finally {
     canvas.width = canvas.height = 0
   }
@@ -79,7 +86,19 @@ export function searchFont(doc: PDFDocument) {
   if (!font) fonts.set(doc, (font = glyphlessFont(doc)))
   return font
 }
-const pictures = new WeakMap<PDFDocument, Map<string, Promise<{ image: Awaited<ReturnType<PDFDocument['embedPng']>>; p: Picture }>>>()
+type Embedded = { image: PDFImage; p: Omit<Picture, 'solid'> }
+const pictures = new WeakMap<PDFDocument, Map<string, Embedded>>()
+
+/** The picture in `doc`: one colour all over, and how solid it is at each point. Made straight from the canvas, with no PNG in between. */
+function embed(doc: PDFDocument, { solid, pixels: [width, height], ...p }: Picture, color: Look['color'] = [0, 0, 0]): Embedded {
+  const ctx = doc.context
+  const same = { Type: 'XObject', Subtype: 'Image', Width: width, Height: height, BitsPerComponent: 8 }
+  const mask = ctx.register(ctx.flateStream(solid, { ...same, ColorSpace: 'DeviceGray' }))
+  // One number for each point, all nought: the first and only colour of a list of one.
+  const ink = color.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')
+  const ref = ctx.register(ctx.flateStream(new Uint8Array(width * height), { ...same, ColorSpace: ['Indexed', 'DeviceRGB', 0, PDFHexString.of(ink)], SMask: mask }))
+  return { image: PDFImage.of(ref, doc, Object.assign(Object.create(PngEmbedder.prototype) as PngEmbedder, { width, height })), p: { ...p, pixels: [width, height] } }
+}
 
 /** `text` drawn with the device's fonts, embedded in `doc` (once for the same text and look). */
 export function devicePicture(doc: PDFDocument, text: string, look: Look) {
@@ -87,10 +106,7 @@ export function devicePicture(doc: PDFDocument, text: string, look: Look) {
   if (!cache) pictures.set(doc, (cache = new Map()))
   const key = JSON.stringify([text, look])
   let made = cache.get(key)
-  if (!made) {
-    made = picture(text, look).then(async (p) => ({ image: await doc.embedPng(p.png), p }))
-    cache.set(key, made)
-  }
+  if (!made) cache.set(key, (made = embed(doc, picture(text, look), look.color)))
   return made
 }
 
@@ -110,7 +126,7 @@ export interface Placement {
  * The same text with the same look is stored once per document, however many pages show it.
  */
 export async function drawDeviceText(doc: PDFDocument, page: PDFPage, text: string, look: Look, at: Placement) {
-  const { image, p } = await devicePicture(doc, text, look)
+  const { image, p } = devicePicture(doc, text, look)
   const theta = ((at.rotate ?? 0) * Math.PI) / 180
   // The picture's corner sits below the baseline by its descent, turned with the text.
   const x = at.x + Math.sin(theta) * p.descent

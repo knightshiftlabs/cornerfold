@@ -35,6 +35,8 @@ export function restartable<E>(start: () => E, stop: (engine: E) => void, limits
     engine: () => running().engine,
     /** The engine if there is one, for giving back what it holds. */
     peek: () => now?.engine ?? null,
+    /** Ends it, if it is running, when nobody is waiting for it and it won't be needed for a while. */
+    rest: () => now && shut(now, new StuckError()),
     /** Does one step with it. The step may be run again from its start, with a fresh engine, so it must not keep half a result. */
     async use<T>(step: (engine: E) => Promise<T>): Promise<T> {
       for (let tries = 0; ; ) {

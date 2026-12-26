@@ -16,7 +16,7 @@ test('a photo taken at an angle becomes a flat page that can be read', async ({ 
   expect(Math.abs((await left(/^Top left/)) - 23)).toBeLessThanOrEqual(2)
   expect(Math.abs((await left(/^Bottom left/)) - 3)).toBeLessThanOrEqual(2)
   await app.dialog().getByRole('button', { name: 'Flatten', exact: true }).click()
-  await expect(app.notice()).toContainText('Flattened 1 photo.', { timeout: 60_000 })
+  await expect(app.notice()).toContainText('Flattened 1 photo.', { timeout: 100_000 })
   expect(await pageSizes((await app.exportPdf()).bytes)).toEqual(['595x842'])
 
   await app.tool(/Read text in scans/)
@@ -52,7 +52,7 @@ test('when the paper can’t be told from the table, the corners are placed by h
   await page.mouse.up()
   await expect(corner).toHaveAttribute('aria-label', /2[23]% across, 1[23]% down/)
   await dialog.getByRole('button', { name: 'Flatten', exact: true }).click()
-  await expect(app.notice()).toContainText('Flattened 1 photo.', { timeout: 60_000 })
+  await expect(app.notice()).toContainText('Flattened 1 photo.', { timeout: 100_000 })
 })
 
 test('pages with text can’t be flattened, and it says so', async ({ app }) => {

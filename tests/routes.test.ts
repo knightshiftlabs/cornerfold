@@ -96,7 +96,7 @@ describe('shareable tool links', () => {
       expect(useStore.getState().tool, path).toBe({ '/crop': 'layout', '/page-numbers': 'numbers', '/watermark': 'watermark', '/metadata': 'details', '/pdf-to-jpg': 'images', '/pdf-to-text': 'text', '/extract-images': 'pictures', '/compare': 'compare' }[path])
     }
     // These need no tool panel: the pages themselves are the tool.
-    for (const path of ['/merge', '/organise', '/rotate', '/unlock', '/word-to-pdf', '/jpg-to-pdf']) {
+    for (const path of ['/merge', '/organise', '/rotate', '/unlock', '/word-to-pdf', '/excel-to-pdf', '/ppt-to-pdf', '/heic-to-pdf', '/jpg-to-pdf']) {
       reset()
       open(path)
       expect(useStore.getState().tool, path).toBeNull()

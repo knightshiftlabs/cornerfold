@@ -67,8 +67,11 @@ for (const [key, { pkg, dir }] of [...found].sort(([a], [b]) => a.localeCompare(
       for (const f of readdirSync(join(dir, sub)).filter((f) => /^licen[cs]e/i.test(f) && !/QUICKJS/i.test(f)).sort())
         parts.push('', `--- ${sub}/${f} ---`, readFileSync(join(dir, sub, f), 'utf8').trim())
   if (pkg.name === '@neslinesli93/qpdf-wasm') parts.push('', readFileSync(join(root, 'scripts', 'notices', 'qpdf-apache-2.0.txt'), 'utf8').trim())
+  if (pkg.name === 'libheif-js') parts.push('', 'It holds libheif (https://github.com/strukturag/libheif) and libde265 (https://github.com/strukturag/libde265), both under this license, compiled to WebAssembly and unchanged.')
   if (!files.length) parts.push('', `(No license file shipped with this package. Declared license: ${id}.)`)
 }
+// Not a package, but copied into the code: scripts/shape-data.py says how.
+parts.push('', rule, 'Outlines of Office’s ready-made shapes (src/lib/shapeData.ts)', 'License: Apache-2.0', 'Source: https://github.com/apache/poi (presetShapeDefinitions.xml, from ECMA-376)', rule, '', 'Copyright The Apache Software Foundation. Changed: rewritten as short lines, with nothing but the outlines kept.', '', readFileSync(join(root, 'scripts', 'notices', 'qpdf-apache-2.0.txt'), 'utf8').split('\n').slice(3).join('\n').trim())
 writeFileSync(join(root, 'public', 'licenses.txt'), parts.filter((x) => x !== '').join('\n').replace(/\n(={72})\n/g, '\n\n$1\n') + '\n')
 console.log(`licenses.txt generated (${found.size} packages)`)
 if (unknown.length) {

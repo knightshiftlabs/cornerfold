@@ -4,12 +4,14 @@ import { DAMAGED } from './fileTrouble'
 import { useStore, type Page, type Source } from './store'
 import type { UnlockResult } from './unlock'
 import type { Block, Notes, Setup } from './wordRead'
+import type { OfficeKind } from './officeToPdf'
 import type { PlacedWord } from './ocrLayer'
 import type { Rebuilt } from './rebuild'
+import type { OfficeNotes } from './sheetPage'
 import type { Mark } from './actualText'
 
 type OutFile = { name: string; bytes: Uint8Array }
-export type JobResult = { word?: { bytes: Uint8Array; notes: Notes }; layered?: Uint8Array; rebuilt?: Rebuilt | null; views?: number[]; marks?: Mark[] | null; files: OutFile[]; stats?: { original: number; size: number; met: boolean }; unlock?: UnlockResult; info?: { parts: number; oversize: number } }
+export type JobResult = { office?: { bytes: Uint8Array; notes: OfficeNotes }; word?: { bytes: Uint8Array; notes: Notes }; layered?: Uint8Array; rebuilt?: Rebuilt | null; views?: number[]; marks?: Mark[] | null; files: OutFile[]; stats?: { original: number; size: number; met: boolean }; unlock?: UnlockResult; info?: { parts: number; oversize: number } }
 import type { Stamps } from './stampText'
 export type JobOptions = { preset?: 'light' | 'balanced' | 'smallest'; target?: number; groups?: number[][]; hidden?: number[]; maxBytes?: number; stamps?: Stamps; /** Turn form fields into page content. */ flatten?: boolean }
 type Waiter = { resolve: (r: JobResult) => void; reject: (e: Error) => void; timer?: ReturnType<typeof setTimeout> }
@@ -50,12 +52,12 @@ export function getWorker() {
   if (worker) return worker
   worker = engineWorker()
   worker.onmessage = (e) => {
-    const { id, ok, files, stats, info, views, marks, unlock, word, layered, rebuilt, error } = e.data
+    const { id, ok, files, stats, info, views, marks, unlock, office, word, layered, rebuilt, error } = e.data
     const w = waiting.get(id)
     if (!w) return
     clearTimeout(w.timer)
     waiting.delete(id)
-    if (ok) w.resolve({ files, stats, info, views, marks, unlock, word, layered, rebuilt })
+    if (ok) w.resolve({ files, stats, info, views, marks, unlock, office, word, layered, rebuilt })
     else w.reject(new Error(error))
   }
   // A crash, or a message the engine could not read, ends every job that is waiting, and the next job starts a fresh engine.
@@ -185,6 +187,23 @@ export function layoutInWorker(blocks: Block[], setup: Setup): Promise<{ bytes: 
     arm(id, pictures.reduce((n, p) => n + p.length, 0))
     try {
       w.postMessage({ id, op: 'layout', blocks, setup }, pictures.map((p) => p.buffer))
+    } catch (e) {
+      clearTimeout(waiting.get(id)?.timer)
+      waiting.delete(id)
+      reject(e instanceof Error ? e : new Error(String(e)))
+    }
+  })
+}
+
+/** An Excel or PowerPoint file's pages, as a PDF. The bytes are given away, not copied: nothing else needs them. */
+export function officeInWorker(kind: OfficeKind, bytes: Uint8Array, name: string): Promise<{ bytes: Uint8Array; notes: OfficeNotes }> {
+  const w = getWorker()
+  const id = ++seq
+  return new Promise((resolve, reject) => {
+    waiting.set(id, { resolve: (r) => resolve(r.office!), reject })
+    arm(id, bytes.length * 20) // it is packed: what is inside is many times larger
+    try {
+      w.postMessage({ id, op: 'office', kind, bytes, name }, [bytes.buffer])
     } catch (e) {
       clearTimeout(waiting.get(id)?.timer)
       waiting.delete(id)

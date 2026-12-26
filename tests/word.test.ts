@@ -149,7 +149,7 @@ describe('reading what mammoth writes', () => {
   it('says what was left out, only when something was', () => {
     expect(describeNotes('memo.docx', { replaced: 0, pictures: 0 })).toBeNull()
     expect(describeNotes('memo.docx', { replaced: 1, pictures: 2 })).toBe(
-      'memo.docx: 1 character outside Latin letters became “?”, and 2 pictures in a format other than PNG or JPEG were left out.',
+      'memo.docx: 1 character outside Latin letters became “?”, and 2 pictures couldn’t be shown and were left out.',
     )
   })
 })

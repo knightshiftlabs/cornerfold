@@ -2,6 +2,7 @@
 // see-through background, ready to place on a page. Everything happens here in the browser.
 import type { MarkImage } from './marks'
 import { ImageTooLargeError, MAX_SIGNATURE_PHOTO_BYTES, MAX_SIGNATURE_PHOTO_PIXELS, UNKNOWN_PICTURE_PIXELS, admit, decodeBudget } from './imageLimits'
+import { decodePicture } from './heic'
 import { newId } from './store'
 import { signatureFontUrl } from './platform'
 
@@ -79,7 +80,7 @@ export async function photoSignature(file: Blob): Promise<MarkImage | null> {
 }
 
 async function photoToInk(file: Blob): Promise<MarkImage | null> {
-  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' })
+  const bmp = await decodePicture(file)
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!
   try {

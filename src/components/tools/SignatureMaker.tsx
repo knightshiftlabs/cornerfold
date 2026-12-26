@@ -5,7 +5,7 @@ import { ImageTooLargeError } from '../../lib/imageLimits'
 import { SIGNATURE_FILE, SIGNATURE_NOTE, inkToImage, loadSignatureFont, photoSignature, typedSignature } from '../../lib/signature'
 import { Button, Sheet } from '../ui'
 import { Choices } from './parts'
-import { download } from '../../lib/actions'
+import { PICTURES, download } from '../../lib/actions'
 import { plain } from '../../lib/bytes'
 
 type Way = 'draw' | 'type' | 'photo'
@@ -146,7 +146,7 @@ export function SignatureMaker({ onClose, onMade }: { onClose: () => void; onMad
               A photo of your signature on paper, or a signature file you saved
               <input
                 type="file"
-                accept="image/*"
+                accept={PICTURES}
                 className="mt-2 block w-full text-sm"
                 onChange={async (e) => {
                   const file = e.currentTarget.files?.[0]

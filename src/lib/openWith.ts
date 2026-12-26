@@ -1,4 +1,4 @@
-// "Open with Cornerfold": once installed as an app, the computer's file menus can open PDFs, Word files and pictures in
+// "Open with Cornerfold": once installed as an app, the computer's file menus can open PDFs, Office files and pictures in
 // it (file_handlers in the manifest, vite.config.ts). The browser hands over the files themselves, from the disk, and
 // they are read like ones dropped on the page. Only Chrome and Edge on computers do this so far; elsewhere this does
 // nothing.

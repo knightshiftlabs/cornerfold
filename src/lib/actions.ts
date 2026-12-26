@@ -115,7 +115,7 @@ export function pickFiles() {
   const input = document.createElement('input')
   input.type = 'file'
   input.multiple = true
-  input.accept = 'application/pdf,.pdf,image/*,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  input.accept = `application/pdf,.pdf,${PICTURES},${OFFICE}`
   input.hidden = true
   const done = () => {
     input.remove()
@@ -131,6 +131,15 @@ export function pickFiles() {
   picker = input
   input.click()
 }
+
+/**
+ * The pictures a file picker offers. Windows and Linux don't count HEIC among a browser's pictures, so it is named; an
+ * iPhone turns its photos into JPEGs itself as long as it isn't.
+ */
+export const PICTURES = /iP(hone|ad|od)|Mac/.test(navigator.userAgent) ? 'image/*' : 'image/*,.heic,.heif'
+const TYPE = 'application/vnd.openxmlformats-officedocument.'
+/** Word, Excel and PowerPoint files, by name and by type: some phones only go by the type. */
+const OFFICE = `.docx,.docm,.dotx,.xlsx,.xlsm,.xltx,.pptx,.pptm,.ppsx,.potx,${TYPE}wordprocessingml.document,${TYPE}spreadsheetml.sheet,${TYPE}presentationml.presentation,${TYPE}presentationml.slideshow`
 
 export const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent)
 export const MOD = isMac ? '⌘' : 'Ctrl'
