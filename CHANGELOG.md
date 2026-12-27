@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.35.0] - 2026-12-27
+
 ### Added
 - Scan with camera. Hold a phone over a page and keep still: it finds the paper, takes the picture itself and waits for the next page. Each page is pulled flat and whitened. Nothing is uploaded or saved, the camera is asked for only when you open the scanner and is off when you leave it, and the microphone is never used. It has its own page, cornerfold.org/scan.
 - Scan with camera has two more ways to scan. Open book takes both pages at once and parts them at the fold. ID card puts both sides on one A4 page at their real size, ready for Hide personal numbers.
