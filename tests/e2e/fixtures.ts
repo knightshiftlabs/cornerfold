@@ -1,6 +1,6 @@
 // What every browser test shares: the documents, a guard that holds every test to the privacy promise,
 // and an `app` helper so tests read like what a person does.
-import { badRequest, isBrowserNoise, isTesseractNote } from './guard'
+import { badRequest, isBrowserNoise, isTesseractNote, isVideoPlayerStyle } from './guard'
 import { test as base, expect, type Page } from '@playwright/test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -87,7 +87,7 @@ export const test = base.extend<Fixtures>({
   // Every test, automatically: no request may leave the site, nothing may break the security policy, and
   // there may be no script errors. A tool that quietly phoned home would fail every test that touches it.
   guard: [
-    async ({ page, context, baseURL }, use) => {
+    async ({ page, context, baseURL, browserName }, use, info) => {
       const problems: string[] = []
       const origin = new URL(baseURL!).origin
       await context.addInitScript(() => {
@@ -107,7 +107,8 @@ export const test = base.extend<Fixtures>({
       await use()
       const violations = await page.evaluate(() => (window as unknown as { __violations?: string[] }).__violations ?? []).catch(() => [])
       problems.push(...violations.map((v) => `security policy: ${v}`))
-      expect(problems, 'privacy and security guard').toEqual([])
+      const own = browserName === 'webkit' && /scan\.spec\.ts$/.test(info.file)
+      expect(problems.filter((p) => !(own && isVideoPlayerStyle(p))), 'privacy and security guard').toEqual([])
     },
     { auto: true },
   ],

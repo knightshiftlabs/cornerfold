@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { badRequest, isBrowserNoise, isTesseractNote } from './e2e/guard'
+import { badRequest, isBrowserNoise, isTesseractNote, isVideoPlayerStyle } from './e2e/guard'
 
 const origin = 'http://127.0.0.1:4173'
 const bad = (url: string, method = 'GET', hasBody = false) => badRequest(origin, { url, method, hasBody })
@@ -81,5 +81,16 @@ describe('Tesseract notes', () => {
       expect(isTesseractNote(m), m).toBe(true)
     for (const m of ['Warning: Parameter not found: x; fetch("https://evil.example")', 'Refused to connect to https://evil.example', 'Too few characters. Skipping this page and sending it'])
       expect(isTesseractNote(m), m).toBe(false)
+  })
+})
+
+describe('the video player’s own style, in Safari’s engine', () => {
+  it('is told apart from any other blocked style', () => {
+    expect(isVideoPlayerStyle('security policy: style-src-elem blocked inline on /scan')).toBe(true)
+    expect(isVideoPlayerStyle('security policy: style-src-elem blocked inline on /')).toBe(true)
+    expect(isVideoPlayerStyle('security policy: style-src-elem blocked inline on /sign')).toBe(false)
+    expect(isVideoPlayerStyle('security policy: style-src-elem blocked inline on /scan (/assets/index.js:3)')).toBe(false)
+    expect(isVideoPlayerStyle('security policy: script-src-elem blocked inline on /scan')).toBe(false)
+    expect(isVideoPlayerStyle('security policy: style-src-elem blocked https://evil.example/a.css on /scan')).toBe(false)
   })
 })

@@ -25,6 +25,7 @@ export const PDFJS_DATA = {
 }
 
 export const engineWorker = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+export const scanWorker = () => new Worker(new URL('./scan.worker.ts', import.meta.url), { type: 'module' })
 export const protectWorker = () => new Worker(new URL('./protect.worker.ts', import.meta.url), { type: 'module' })
 export const heicWorker = () => new Worker(new URL('./heic.worker.ts', import.meta.url), { type: 'module' })
 

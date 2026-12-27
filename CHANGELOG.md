@@ -8,10 +8,19 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.35.0] - 2026-12-27
+
 ### Added
+- Scan with camera. Hold a phone over a page and keep still: it finds the paper, takes the picture itself and waits for the next page. Each page is pulled flat and whitened. Nothing is uploaded or saved, the camera is asked for only when you open the scanner and is off when you leave it, and the microphone is never used. It has its own page, cornerfold.org/scan.
+- Scan with camera has two more ways to scan. Open book takes both pages at once and parts them at the fold. ID card puts both sides on one A4 page at their real size, ready for Hide personal numbers.
+- Scanned pages can be put right before they are added. Each can be taken again, turned, moved, deleted, or have its corners fixed, and can have a look of its own: colour, grey, black and white, or left as a photo, with lighter or darker writing.
+- The scanner points out pages that look the same as an earlier one, and pages whose edges were hard to find.
+- Before adding a scan you can name it, choose a page size (A4, A5, Letter, Legal), and have the words read on your device as it is added so they can be searched and copied.
+- The scanner has a light, zoom, pressing to focus and changing cameras, where the phone and browser allow them. Without a camera, or for very small print, use photos instead.
 - A link to KnightShift Labs, who make Cornerfold, at the foot of every page and on the About page.
 
 ### Changed
+- The camera is no longer switched off for the site, so that Scan with camera can ask for it. Only Cornerfold's own pages may, and your browser still asks you first.
 - Shorter, matching rows of links at the foot of the home screen and every page. Open-source licenses and How it’s built are linked from the About page, and Report a problem is in the privacy panel once a file is open.
 
 ## [1.34.0] - 2026-12-26
