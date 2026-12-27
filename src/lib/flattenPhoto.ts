@@ -34,14 +34,15 @@ export function isSheet(c: Corners): boolean {
 /**
  * Where the paper is: a large area brighter than what it lies on, with four straight sides. Null when nothing in the
  * photo is clearly that (white paper on a white table, a photo of something else), so that a person can point instead.
+ * `bridge` closes dark lines up to about twice that share of the photo wide, as the fold of an open book makes.
  */
-export function findCorners(p: Pixels): Corners | null {
+export function findCorners(p: Pixels, bridge = 0): Corners | null {
   // A small, slightly blurred copy: writing and grain disappear, and the paper stays.
   const f = Math.max(1, Math.max(p.width, p.height) / 320)
   const w = Math.floor(p.width / f)
   const h = Math.floor(p.height / f)
   if (w < 20 || h < 20) return null
-  const tone = new Uint8Array(w * h)
+  let tone = new Uint8Array(w * h)
   const n = Math.max(1, Math.floor(f))
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
@@ -57,6 +58,7 @@ export function findCorners(p: Pixels): Corners | null {
         }
       tone[y * w + x] = sum / (n * n)
     }
+  if (bridge) tone = bridged(tone, w, h, Math.round(bridge * Math.max(w, h)))
   const counts = new Uint32Array(256)
   for (const t of tone) counts[t]++
 
@@ -79,6 +81,93 @@ export function findCorners(p: Pixels): Corners | null {
   }
   // The whole photo is no sheet lying on anything: there is nothing to pull flat, or the paper can't be told apart.
   return found && found.score > 0.9 && area(found.corners) < 0.97 ? found.corners : null
+}
+
+/** Dark lines narrower than twice `r` filled with the light on either side of them; everything wider stays as it was. */
+function bridged(tone: Uint8Array<ArrayBuffer>, w: number, h: number, r: number) {
+  let out: Uint8Array<ArrayBuffer> = tone
+  for (const [dx, dy] of [[1, 0], [0, 1]] as const)
+    for (const pick of [Math.max, Math.min]) {
+      const from = out
+      out = new Uint8Array(from.length)
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          let v = from[y * w + x]
+          for (let k = -r; k <= r; k++) {
+            const [a, b] = [x + k * dx, y + k * dy]
+            if (a >= 0 && b >= 0 && a < w && b < h) v = pick(v, from[b * w + a])
+          }
+          out[y * w + x] = v
+        }
+    }
+  return out
+}
+
+/**
+ * White paper on a white table: no clear step from light to dark, only the thin line its edge makes. Four long straight
+ * lines round most of the photo's middle are taken as a guess at the paper, for a person to check, never as a certainty.
+ */
+export function guessCorners(p: Pixels): Corners | null {
+  const f = Math.max(1, Math.max(p.width, p.height) / 320)
+  const [w, h] = [Math.floor(p.width / f), Math.floor(p.height / f)]
+  if (w < 60 || h < 60) return null
+  const n = Math.max(1, Math.floor(f))
+  const tone = new Float32Array(w * h)
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let sum = 0
+      for (let dy = 0; dy < n; dy++)
+        for (let dx = 0; dx < n; dx++) {
+          const i = (Math.min(p.height - 1, Math.floor(y * f) + dy) * p.width + Math.min(p.width - 1, Math.floor(x * f) + dx)) * 4
+          sum += p.data[i] + p.data[i + 1] + p.data[i + 2]
+        }
+      tone[y * w + x] = sum / (3 * n * n)
+    }
+  // A grainy photo is full of small steps, so an edge has to stand out from what is usual in it.
+  const steps: number[] = []
+  for (let k = 1; k < tone.length - 1; k += 7) steps.push(Math.abs(tone[k + 1] - tone[k - 1]))
+  const least = Math.max(3.5, steps.sort((a, b) => a - b)[steps.length >> 1] * 3)
+  /** The line that the most edge lies along, among those near one side: x (or y) at the photo's one end and its other. */
+  const line = (upright: boolean, from: number, to: number, outward: number) => {
+    const [across, along] = upright ? [w, h] : [h, w]
+    const at = (a: number, l: number) => (upright ? tone[l * w + a] : tone[a * w + l])
+    const [lo, hi] = [Math.max(3, Math.round(from * across)), Math.min(across - 4, Math.round(to * across))]
+    // An edge is a step in tone, or a thin dark line, that is steeper than the light falling off round it.
+    const edge = new Uint8Array(across * along)
+    for (let l = 0; l < along; l++)
+      for (let a = lo; a <= hi; a++) {
+        const step = Math.abs(at(a + 1, l) - at(a - 1, l))
+        const thin = (at(a - 3, l) + at(a + 3, l)) / 2 - at(a, l)
+        const round = Math.abs(at(a + 3, l) - at(a - 3, l))
+        if ((step > least && step > round * 0.7) || thin > least) edge[l * across + a] = 1
+      }
+    const [l1, l2] = [Math.round(along * 0.2), Math.round(along * 0.8)]
+    let best = { hits: 0, a: 0, b: 0 }
+    // Outermost first, so that of two lines as good as each other the paper's edge wins over a ruled frame on it.
+    const order = Array.from({ length: hi - lo + 1 }, (_, i) => (outward < 0 ? lo + i : hi - i))
+    for (const a of order)
+      for (let b = Math.max(lo, a - Math.round(across * 0.25)); b <= Math.min(hi, a + Math.round(across * 0.25)); b++) {
+        let hits = 0
+        for (let l = l1; l <= l2; l++) {
+          const x = Math.round(a + ((b - a) * (l - l1)) / (l2 - l1))
+          if (edge[l * across + x] || edge[l * across + x - 1] || edge[l * across + x + 1]) hits++
+        }
+        if (hits > best.hits * 1.06) best = { hits, a, b }
+      }
+    if (best.hits < (l2 - l1) * 0.72) return null
+    const slope = (best.b - best.a) / (l2 - l1)
+    return { at: (l: number) => best.a + slope * (l - l1), slope, zero: best.a - slope * l1 }
+  }
+  const sides = [line(true, 0, 0.42, -1), line(true, 0.58, 1, 1), line(false, 0, 0.42, -1), line(false, 0.58, 1, 1)]
+  if (sides.some((s) => !s)) return null
+  const [left, right, top, bottom] = sides as NonNullable<(typeof sides)[0]>[]
+  /** x = zero + slope * y meets y = zero + slope * x. */
+  const meet = (u: typeof left, v: typeof top): Point => {
+    const x = (u.zero + u.slope * v.zero) / (1 - u.slope * v.slope)
+    return [Math.min(1, Math.max(0, (x + 0.5) / w)), Math.min(1, Math.max(0, (v.zero + v.slope * x + 0.5) / h))]
+  }
+  const c: Corners = [meet(left, top), meet(right, top), meet(right, bottom), meet(left, bottom)]
+  return isSheet(c) && area(c) > 0.2 && area(c) < 0.97 ? c : null
 }
 
 /**
@@ -185,6 +274,9 @@ const SHAPES: [ratio: number, points: [number, number]][] = [
   [11 / 8.5, [612, 792]], // Letter
   [14 / 8.5, [612, 1008]], // Legal
 ]
+/** Sizes that can be asked for. A5 has the shape of A4, so it is never guessed. */
+export type PaperSize = 'a4' | 'a5' | 'letter' | 'legal'
+const ASKED: Record<PaperSize, (typeof SHAPES)[number]> = { a4: SHAPES[0], a5: [Math.SQRT2, [419.53, 595.28]], letter: SHAPES[1], legal: SHAPES[2] }
 
 /**
  * The paper's true height over its width. Seen at an angle, a page looks shorter or narrower than it is; how much
@@ -205,7 +297,7 @@ export function trueShape(c: Corners, width: number, height: number): number {
 }
 
 /** The flat page's size in pixels, and in points for the page it becomes. */
-export function flatSize(c: Corners, width: number, height: number, longest: number, paper: 'auto' | 'a4' | 'letter' = 'auto') {
+export function flatSize(c: Corners, width: number, height: number, longest: number, paper: 'auto' | PaperSize = 'auto') {
   const side = (a: Point, b: Point) => Math.hypot((a[0] - b[0]) * width, (a[1] - b[1]) * height)
   let w = Math.max(side(c[0], c[1]), side(c[3], c[2]))
   let h = Math.max(side(c[0], c[3]), side(c[1], c[2]))
@@ -215,7 +307,7 @@ export function flatSize(c: Corners, width: number, height: number, longest: num
   else w = h / shape
   const ratio = Math.max(w, h) / Math.min(w, h)
   // The shape is only as good as the corners and the lens, so one close to a known paper is taken to be that paper.
-  const known = paper === 'auto' ? SHAPES : [SHAPES[paper === 'a4' ? 0 : 1]]
+  const known = paper === 'auto' ? SHAPES : [ASKED[paper]]
   const near = known.map(([r, points]) => ({ r, points, off: Math.abs(ratio / r - 1) })).reduce((a, b) => (b.off < a.off ? b : a))
   let points: [number, number]
   if (near.off < 0.09 || paper !== 'auto') {
@@ -226,6 +318,13 @@ export function flatSize(c: Corners, width: number, height: number, longest: num
   } else points = [(w / Math.max(w, h)) * 841.89, (h / Math.max(w, h)) * 841.89]
   const k = Math.min(1, longest / Math.max(w, h))
   return { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)), points }
+}
+
+/** Where a point of the flat sheet (as fractions across and down it) is in the photo. */
+export function onPhoto(c: Corners, [u, v]: Point): Point {
+  const [a, b, x0, d, e, y0, g, k] = perspective(c, 1, 1, 1, 1)
+  const s = g * u + k * v + 1
+  return [(a * u + b * v + x0) / s, (d * u + e * v + y0) / s]
 }
 
 /** The eight numbers that carry the flat page's corners onto the photo's. */

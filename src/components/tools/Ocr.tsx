@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { isCancelled } from '../../lib/cancel'
 import { SINGLE, builtInLanguages } from '../../lib/platform'
 import { MAX_LANGUAGES, OCR_LANGUAGES, DETECTION_MB, downloadMb, languageByCode, loadChoice, saveChoice, type OcrChoice } from '../../lib/ocrLanguages'
+import { readText } from '../../lib/readText'
 import { useStore } from '../../lib/store'
 import { Button, Sheet } from '../ui'
 import { Choices } from './parts'
@@ -28,18 +28,7 @@ export default function OcrPanel() {
   const run = async () => {
     saveChoice(choice)
     close()
-    const st = useStore.getState()
-    st.setBusy('Getting ready')
-    try {
-      const { recognizePages, describeOcr } = await import('../../lib/ocr')
-      const result = await recognizePages(choice, (label) => useStore.getState().setBusy(label))
-      useStore.getState().notify(describeOcr(result))
-    } catch (e) {
-      if (!isCancelled(e))
-        useStore.getState().notify(`Couldn’t read the text: ${e instanceof Error ? e.message : String(e)}. ${SINGLE ? '' : 'If this is the first time with these languages, Cornerfold needs to be online once to fetch them.'}`, { tone: 'error' })
-    } finally {
-      useStore.getState().setBusy(null)
-    }
+    await readText(choice)
   }
 
   /** The reading engine itself, compressed on the way: about 1.5 MB. */

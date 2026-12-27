@@ -68,10 +68,11 @@ const once = (build: string) => {
 /**
  * Reloading closes whatever is open, so it is only done unasked when nothing is. No pages on screen is not enough:
  * pages that were all deleted can still be brought back with Undo, and that history, along with the files behind it,
- * is gone after a reload. Work in progress counts too.
+ * is gone after a reload. Work in progress counts too, and so
+ * does the scanner, which may hold pictures that aren't pages yet.
  */
-export const holdsWork = (s: { pages: unknown[]; past: unknown[]; future: unknown[]; busy: string | null }) =>
-  s.pages.length > 0 || s.past.length > 0 || s.future.length > 0 || s.busy !== null
+export const holdsWork = (s: { pages: unknown[]; past: unknown[]; future: unknown[]; busy: string | null; tool?: string | null }) =>
+  s.tool === 'scan' || s.pages.length > 0 || s.past.length > 0 || s.future.length > 0 || s.busy !== null
 export const canReloadUnasked = (s: Parameters<typeof holdsWork>[0]) => !holdsWork(s)
 
 /** How often a tab left open is asked whether there is a newer version. */
