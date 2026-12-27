@@ -11,6 +11,9 @@ This file is the source for the public page at /changes.html, which is generated
 ### Added
 - A link to KnightShift Labs, who make Cornerfold, at the foot of every page and on the About page.
 
+### Changed
+- Shorter, matching rows of links at the foot of the home screen and every page. Open-source licenses and How it’s built are linked from the About page, and Report a problem is in the privacy panel once a file is open.
+
 ## [1.34.0] - 2026-12-26
 
 ### Added

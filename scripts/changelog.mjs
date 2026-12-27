@@ -92,14 +92,12 @@ const html = `<!doctype html>
   <footer>
     <a href="/">Cornerfold</a>
     <a href="/about.html">About</a>
-    <a href="/changes.html">What’s new</a>
-    <a href="/privacy.html">Privacy</a>
     <a href="/verify.html">Check our claims</a>
-    <a href="/built.html">How it’s built</a>
-    <a href="/terms.html">Terms</a>
     <a href="/support.html">Support</a>
-    <a href="/licenses.txt">Open-source licenses</a>
-    <a href="https://github.com/knightshiftlabs/cornerfold">Source code</a>
+    <a href="/privacy.html">Privacy</a>
+    <a href="/terms.html">Terms</a>
+    <a href="mailto:hello@cornerfold.org">Contact</a>
+    <a href="https://github.com/knightshiftlabs/cornerfold" rel="noopener noreferrer">Source</a>
     <a href="https://byknightshift.com" rel="noopener noreferrer">KnightShift Labs</a>
   </footer>
 </main>

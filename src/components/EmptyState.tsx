@@ -2,7 +2,6 @@ import type { CSSProperties } from 'react'
 import { site } from '../lib/platform'
 import { CloudOff, EyeOff, Plus, UserX, WifiOff } from './icons'
 import { MOD, openSample, pickFiles } from '../lib/actions'
-import { reportHref } from '../lib/report'
 import { chooseStart, ROUTES, usePendingRoute } from '../lib/routes'
 import { Button } from './ui'
 import { ToolList } from './ToolList'
@@ -93,8 +92,8 @@ export function EmptyState() {
         <a href={site('/verify.html')} className="hover:text-fg">
           Check our claims
         </a>
-        <a href={site('/built.html')} className="hover:text-fg">
-          How it’s built
+        <a href={site('/support.html')} className="hover:text-fg">
+          Support
         </a>
         <a href={site('/privacy.html')} className="hover:text-fg">
           Privacy
@@ -102,20 +101,11 @@ export function EmptyState() {
         <a href={site('/terms.html')} className="hover:text-fg">
           Terms
         </a>
-        <a href={site('/support.html')} className="hover:text-fg">
-          Support
-        </a>
-        <a href={site('/licenses.txt')} className="hover:text-fg">
-          Open-source licenses
-        </a>
-        <a href="https://github.com/knightshiftlabs/cornerfold" className="hover:text-fg" rel="noopener">
-          Source code
-        </a>
         <a href="mailto:hello@cornerfold.org" className="hover:text-fg">
           Contact
         </a>
-        <a href={reportHref(__APP_VERSION__, navigator.userAgent)} className="hover:text-fg">
-          Report a problem
+        <a href="https://github.com/knightshiftlabs/cornerfold" className="hover:text-fg" rel="noopener noreferrer">
+          Source
         </a>
         <a href="https://byknightshift.com" className="hover:text-fg" rel="noopener noreferrer">
           KnightShift Labs

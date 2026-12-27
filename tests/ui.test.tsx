@@ -56,17 +56,20 @@ describe('home screen', () => {
     expect(text()).toContain('Nothing uploaded')
     expect(text()).toContain('Cornerfold test')
   })
+})
 
-  it('offers a Report a problem link that fills in the version (and sends nothing itself)', () => {
+describe('working with pages', () => {
+  it('offers a Report a problem link that fills in the version (and sends nothing itself)', async () => {
+    await addFourPages()
+    ;($$('button').find((b) => b.getAttribute('aria-label')?.includes('About your privacy')) as HTMLButtonElement).click()
+    await tick()
     const link = $$('a').find((a) => a.textContent === 'Report a problem') as HTMLAnchorElement
     expect(link).toBeTruthy()
     const href = link.getAttribute('href')!
     expect(href.startsWith('mailto:hello@cornerfold.org?subject=')).toBe(true)
     expect(decodeURIComponent(href)).toContain('Cornerfold test')
   })
-})
 
-describe('working with pages', () => {
   it('shows each page and a summary', async () => {
     await addFourPages()
     expect(cards()).toHaveLength(4)
