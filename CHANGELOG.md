@@ -8,6 +8,9 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Added
+- A link to KnightShift Labs, who make Cornerfold, at the foot of every page and on the About page.
+
 ## [1.34.0] - 2026-12-26
 
 ### Added

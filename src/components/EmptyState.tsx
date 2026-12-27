@@ -117,6 +117,9 @@ export function EmptyState() {
         <a href={reportHref(__APP_VERSION__, navigator.userAgent)} className="hover:text-fg">
           Report a problem
         </a>
+        <a href="https://byknightshift.com" className="hover:text-fg" rel="noopener noreferrer">
+          KnightShift Labs
+        </a>
       </footer>
     </section>
   )
