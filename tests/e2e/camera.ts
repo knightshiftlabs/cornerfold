@@ -10,6 +10,8 @@ interface Stand {
   show: (jpeg: string | null) => Promise<void>
   asked: MediaStreamConstraints[]
   live: () => number
+  told: MediaTrackConstraints[]
+  can?: object
   refuse?: string
 }
 declare global {
@@ -18,8 +20,8 @@ declare global {
   }
 }
 
-export async function pretendCamera(page: Page, refuse?: string) {
-  await page.addInitScript((refuse) => {
+export async function pretendCamera(page: Page, refuse?: string, can?: object) {
+  await page.addInitScript(([refuse, can]) => {
     const canvas = document.createElement('canvas')
     canvas.width = 1500
     canvas.height = 2000
@@ -36,6 +38,8 @@ export async function pretendCamera(page: Page, refuse?: string) {
     const streams: MediaStream[] = []
     window.__camera = {
       asked: [],
+      told: [],
+      can,
       refuse,
       live: () => streams.flatMap((s) => s.getTracks()).filter((t) => t.readyState === 'live').length,
       show: async (jpeg) => {
@@ -49,12 +53,17 @@ export async function pretendCamera(page: Page, refuse?: string) {
       window.__camera.asked.push(asked!)
       if (window.__camera.refuse) throw new DOMException('', window.__camera.refuse)
       const s = canvas.captureStream(15)
+      const [track] = s.getVideoTracks()
+      const plain = track.applyConstraints.bind(track)
+      // What Android phones say their cameras can do.
+      if (window.__camera.can) track.getCapabilities = () => window.__camera.can as MediaTrackCapabilities
+      track.applyConstraints = async (c) => (window.__camera.can ? void window.__camera.told.push(c!) : plain(c))
       streams.push(s)
       return s
     }
     // Chrome would offer full-size pictures of the canvas; the scanner then uses the video's own, as elsewhere.
     delete (window as { ImageCapture?: unknown }).ImageCapture
-  }, refuse)
+  }, [refuse, can] as const)
   const show = (name: string | null) => page.evaluate((j) => window.__camera.show(j), name && readFileSync(join(FILES, name)).toString('base64'))
-  return { show, asked: () => page.evaluate(() => window.__camera.asked), live: () => page.evaluate(() => window.__camera.live()), allow: () => page.evaluate(() => void (window.__camera.refuse = undefined)) }
+  return { told: () => page.evaluate(() => JSON.stringify(window.__camera.told)), show, asked: () => page.evaluate(() => window.__camera.asked), live: () => page.evaluate(() => window.__camera.live()), allow: () => page.evaluate(() => void (window.__camera.refuse = undefined)) }
 }

@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { createCanvas } from '@napi-rs/canvas'
 import type { Corners } from '../src/lib/flattenPhoto'
 import type { Pixels } from '../src/lib/scanClean'
-import { CARD, lookAt, makePage, printOf, type PageJob } from '../src/lib/scanPage'
-import { SAME, alike } from '../src/lib/scanSteady'
+import { CARD, lookAt, makePage, parted, printOf, type PageJob } from '../src/lib/scanPage'
+import { SAME, TWIN, alike } from '../src/lib/scanSteady'
 
 const [W, H] = [600, 800]
 const ON: Corners = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.95], [0.1, 0.95]]
@@ -32,7 +32,7 @@ function photo(words: readonly string[], { on = ON, light = 1, grain = 0, paper 
   return { data: new Uint8ClampedArray(data), width: W, height: H }
 }
 const LETTER = ['Dear Asha,', 'Thank you for the rent.', 'It arrived on Monday.', '', 'The garden is well, and', 'the mangoes are early.', '', 'Your cousin']
-const job = (over: Partial<PageJob> = {}): PageJob => ({ corners: ON, paper: 'auto', look: 'colour', turns: 0, longest: 1000, ...over })
+const job = (over: Partial<PageJob> = {}): PageJob => ({ corners: ON, paper: 'auto', look: 'colour', ink: 0, turns: 0, longest: 1000, ...over })
 const at = (p: Pixels, u: number, v: number) => [...p.data.subarray((Math.floor(v * p.height) * p.width + Math.floor(u * p.width)) * 4, (Math.floor(v * p.height) * p.width + Math.floor(u * p.width)) * 4 + 3)]
 const STAMP = [0.833, 0.882] as const
 
@@ -75,9 +75,74 @@ describe('the page', () => {
     }
     expect(Buffer.compare(Buffer.from(makePage(p, job({ turns: 4 })).data.buffer), Buffer.from(upright.data.buffer))).toBe(0)
   })
+  it('writing goes darker or lighter, and the paper stays white', () => {
+    const [light, normal, dark] = [-1, 0, 1].map((ink) => makePage(photo(LETTER), job({ look: 'grey', ink })))
+    const tone = (p: Pixels) => p.data.reduce((s, v, i) => s + (i % 4 ? 0 : v), 0)
+    expect(tone(light)).toBeGreaterThan(tone(normal))
+    expect(tone(normal)).toBeGreaterThan(tone(dark))
+    expect(Math.min(...at(dark, 0.5, 0.75))).toBeGreaterThan(245)
+  })
+  it('knows the same page when it is scanned twice, whatever its turn, and not another', () => {
+    const one = makePage(photo(LETTER), job()).print
+    const askew: Corners = [[0.105, 0.1], [0.9, 0.104], [0.896, 0.95], [0.1, 0.946]]
+    expect(alike(one, makePage(photo(LETTER, { light: 0.8, grain: 20 }), job({ turns: 1, corners: askew })).print)).toBeGreaterThan(TWIN)
+    expect(alike(one, makePage(photo(['TAX INVOICE', '', 'Two chairs', 'One table', '', '', 'Total 4,500']), job()).print)).toBeLessThan(TWIN)
+    const blank = makePage(photo([]), job()).print
+    expect(alike(one, blank)).toBeLessThan(TWIN)
+  })
   it('with no corners is the whole picture', () => {
     const page = makePage(photo(LETTER), job({ corners: null, look: 'photo' }))
     expect(at(page, 0.02, 0.5)).toEqual([0x6b, 0x4a, 0x30])
+  })
+})
+
+describe('an open book', () => {
+  /** Two pages on a table, with the shadow of the fold `at` this share of the way across, or none. */
+  const spread = (fold: number, shadow: number): Pixels => {
+    const c = createCanvas(1000, 800)
+    const x = c.getContext('2d')
+    x.fillStyle = '#6b4a30'
+    x.fillRect(0, 0, 1000, 800)
+    x.fillStyle = '#e4e0d6'
+    x.fillRect(80, 120, 840, 594)
+    const mid = 80 + 840 * fold
+    const g = x.createLinearGradient(mid - 14, 0, mid + 14, 0)
+    g.addColorStop(0, 'rgb(0 0 0 / 0)')
+    g.addColorStop(0.5, `rgb(0 0 0 / ${shadow})`)
+    g.addColorStop(1, 'rgb(0 0 0 / 0)')
+    x.fillStyle = g
+    x.fillRect(mid - 14, 120, 28, 594)
+    x.fillStyle = '#2b2b30'
+    x.font = '20px sans-serif'
+    for (let i = 0; i < 14; i++) for (const left of [120, mid + 40]) x.fillText('It was a bright cold day', left, 180 + i * 34)
+    const { data } = x.getImageData(0, 0, 1000, 800)
+    return { data: new Uint8ClampedArray(data), width: 1000, height: 800 }
+  }
+  for (const [fold, shadow] of [[0.5, 0.75], [0.46, 0.5], [0.54, 0.3]] as const)
+    it(`is found whole and parted at its fold (${fold}, shadow ${shadow})`, () => {
+      const [left, right] = lookAt(spread(fold, shadow), true).halves!
+      const mid = (80 + 840 * fold) / 1000
+      for (const x of [left[1][0], left[2][0]]) expect(mid - x).toBeGreaterThan(-0.004), expect(mid - x).toBeLessThan(0.03)
+      for (const x of [right[0][0], right[3][0]]) expect(x - mid).toBeGreaterThan(-0.004), expect(x - mid).toBeLessThan(0.03)
+      // No strip of the shadow is left on the page.
+      const page = makePage(spread(fold, shadow), job({ corners: left }))
+      expect(Math.min(...at(page, 0.985, 0.03))).toBeGreaterThan(235)
+      expect(left[0][0]).toBeLessThan(0.1)
+      expect(right[1][0]).toBeGreaterThan(0.9)
+      for (const c of [left, right]) {
+        const [w, h] = makePage(spread(fold, shadow), job({ corners: c })).points
+        expect(h).toBeGreaterThan(w)
+      }
+    })
+  it('with no shadow is parted in the middle, as seen at a slant', () => {
+    const c: Corners = [[0.2, 0.2], [0.8, 0.2], [0.95, 0.9], [0.05, 0.9]]
+    const white: Pixels = { data: new Uint8ClampedArray(1000 * 800 * 4).fill(230), width: 1000, height: 800 }
+    const [left] = parted(white, c)
+    expect(left[1][0]).toBeCloseTo(0.5, 2)
+    expect(left[2]).toEqual([expect.closeTo(0.5, 2), expect.closeTo(0.9, 2)])
+  })
+  it('one page of it alone isn’t taken for both', () => {
+    expect(lookAt(photo(LETTER), true)).toEqual({ corners: null, guess: null, print: null, halves: null })
   })
 })
 
@@ -108,6 +173,6 @@ describe('telling pages apart from the same place', () => {
       expect(Math.abs(y - ON[i][1])).toBeLessThan(0.02)
     })
     expect(alike(seen.print!, first)).toBeGreaterThan(0.6)
-    expect(lookAt(photo([], { on: [[0, 0], [0, 0], [0, 0], [0, 0]] }))).toEqual({ corners: null, print: null })
+    expect(lookAt(photo([], { on: [[0, 0], [0, 0], [0, 0], [0, 0]] }))).toEqual({ corners: null, guess: null, print: null, halves: null })
   })
 })

@@ -4,8 +4,7 @@ import { UNKNOWN_PICTURE_PIXELS, admit, decodeBudget } from './imageLimits'
 import { openPdf } from './pdf'
 import { scanWorker } from './platform'
 import { restartable } from './restartable'
-import type { MadePage, PageJob } from './scanPage'
-import type { Corners } from './flattenPhoto'
+import type { Look, MadePage, PageJob } from './scanPage'
 import type { ScanAsk } from './scan.worker'
 import { newId, useStore, type Page, type Source } from './store'
 
@@ -20,6 +19,8 @@ export interface MadeShot {
   height: number
   /** The page's size in points. */
   points: [number, number]
+  /** What is on it, to notice a page that was scanned twice. */
+  print?: Float32Array
 }
 
 const toJpeg = (canvas: HTMLCanvasElement, quality: number) => new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('The picture couldn’t be saved'))), 'image/jpeg', quality))
@@ -43,7 +44,7 @@ export const frameOf = (video: HTMLVideoElement) =>
     return toJpeg(canvas, 0.93)
   })
 
-type Answer = { id: number; look?: { corners: Corners | null; print: Float32Array | null }; page?: MadePage; error?: string }
+type Answer = { id: number; look?: Look; page?: MadePage; error?: string }
 
 /** How long a look at the video may take, and making a page, before the worker is replaced and asked again. */
 const LOOK_LIMITS = [4000, 8000]
@@ -69,7 +70,7 @@ const startHelper = (): Helper => {
   return h
 }
 /** Hands a picture over (its memory goes with it, so it can be handed over once only) and waits for the answer. */
-const ask = (h: Helper, a: { picture: ImageData } & ({ what: 'look' } | { what: 'page'; job: PageJob })) =>
+const ask = (h: Helper, a: { picture: ImageData } & ({ what: 'look'; book?: boolean; guess?: boolean } | { what: 'page'; job: PageJob })) =>
   new Promise<Answer>((done, fail) => {
     const id = ++h.last
     h.waiting.set(id, { done, fail })
@@ -85,7 +86,7 @@ export function startScan() {
 
   return {
     /** Where the paper is in the video now, and what is on it. */
-    look: (video: HTMLVideoElement) =>
+    look: (video: HTMLVideoElement, book = false) =>
       helper.use(async (h) => {
         const [w, height] = [video.videoWidth, video.videoHeight]
         const k = Math.min(1, LOOK / Math.max(w, height))
@@ -94,16 +95,16 @@ export function startScan() {
           ctx.drawImage(video, 0, 0, ...size)
           return ctx.getImageData(0, 0, ...size)
         })
-        return (await ask(h, { what: 'look', picture })).look!
+        return (await ask(h, { what: 'look', picture, book })).look!
       }, LOOK_LIMITS),
     /** Where the paper is in a photo. */
-    find: (photo: Blob) => helper.use((h) => decoded(photo, 1000, async (picture) => (await ask(h, { what: 'look', picture })).look!)),
+    find: (photo: Blob, book = false) => helper.use((h) => decoded(photo, 1000, async (picture) => (await ask(h, { what: 'look', picture, book, guess: true })).look!)),
     make: (photo: Blob, job: Omit<PageJob, 'longest'>): Promise<MadeShot> => {
       const next = turn.then(async () => {
         const page = await helper.use((h) => decoded(photo, LONGEST, async (picture) => (await ask(h, { what: 'page', picture, job: { ...job, longest: Math.max(picture.width, picture.height) } })).page!))
         return onCanvas(page.width, page.height, async (ctx, canvas) => {
           ctx.putImageData(new ImageData(page.data, page.width, page.height), 0, 0)
-          return { picture: await toJpeg(canvas, job.look === 'mono' ? 0.75 : 0.88), width: page.width, height: page.height, points: page.points }
+          return { picture: await toJpeg(canvas, job.look === 'mono' ? 0.75 : 0.88), width: page.width, height: page.height, points: page.points, print: page.print }
         })
       })
       turn = next.catch(() => {})
@@ -164,9 +165,9 @@ export async function cardSheet(sides: readonly MadeShot[]): Promise<MadeShot> {
 /** "Scan 25 Dec 2026", in the person's own time. */
 export const scanName = (now = new Date()) => `Scan ${now.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][now.getMonth()]} ${now.getFullYear()}`
 
-/** Adds the scans to the document as one new file, after the pages already there. */
-export async function addScans(made: readonly MadeShot[]) {
-  const name = scanName()
+/** Adds the scans to the document as one new file, after the pages already there. Gives back the new pages. */
+export async function addScans(made: readonly MadeShot[], called = '') {
+  const name = called.trim() || scanName()
   const parts: Record<string, Source> = {}
   const pages: Page[] = []
   for (const m of made) {
@@ -179,5 +180,7 @@ export async function addScans(made: readonly MadeShot[]) {
   forgetSources(Object.keys(parts))
   const id = newId()
   const doc = await openPdf(id, bytes)
-  useStore.getState().addPages([{ id, name, kind: 'pdf', bytes, pageCount: doc.numPages }], pages.map((_, index) => ({ id: newId(), sourceId: id, index, rotation: 0 })))
+  const added: Page[] = pages.map((_, index) => ({ id: newId(), sourceId: id, index, rotation: 0 }))
+  useStore.getState().addPages([{ id, name, kind: 'pdf', bytes, pageCount: doc.numPages }], added)
+  return added
 }

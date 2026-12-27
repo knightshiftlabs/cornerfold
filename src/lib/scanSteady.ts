@@ -38,6 +38,8 @@ const JUMP_PER_SECOND = 0.3
  */
 export const SAME = 0.93
 const OTHER = 0.8
+/** Enough to ask whether a finished page was scanned twice: its corners, and so its little picture, are never quite the same again. */
+export const TWIN = 0.89
 /** The phone hasn't moved: close enough to where the sheet was taken for the two pictures to be compared. */
 const IN_PLACE = 0.03
 /** Another sheet in the same place must be seen this many times in a row: once could be a hand passing over it. */

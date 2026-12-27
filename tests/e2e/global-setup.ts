@@ -241,6 +241,7 @@ export default async function globalSetup() {
   write('page-photo.jpg', await pagePhoto())
   write('white-photo.jpg', await pagePhoto(false))
   write('page-photo-2.jpg', await pagePhoto(true, ['TAX INVOICE 4452', 'Payable within thirty days of the last delivery']))
+  write('book-photo.jpg', await bookPhoto())
   write('table-photo.jpg', await pagePhoto(true, null))
   write('card-front.jpg', await cardPhoto('front'))
   write('card-back.jpg', await cardPhoto('back'))
@@ -395,6 +396,32 @@ async function pagePhoto(onWood = true, words: [string, string] | null = ['RENT 
   lamp.addColorStop(1, 'rgb(0 0 0 / .4)')
   x.fillStyle = lamp
   x.fillRect(0, 0, W, H)
+  return c.encode('jpeg', 90)
+}
+
+/** An open book on the same table, seen from above, with the shadow of its fold. The camera is held upright, as phones are. */
+async function bookPhoto() {
+  const c = createCanvas(1500, 2000)
+  const x = c.getContext('2d')
+  for (let y = 0; y < 2000; y += 8) {
+    x.fillStyle = `rgb(${112 + ((y * 7) % 23)} ${78 + ((y * 5) % 17)} ${50 + ((y * 3) % 13)})`
+    x.fillRect(0, y, 1500, 8)
+  }
+  x.fillStyle = '#e9e6df'
+  x.fillRect(70, 520, 1360, 960)
+  const fold = x.createLinearGradient(730, 0, 770, 0)
+  fold.addColorStop(0, 'rgb(0 0 0 / 0)')
+  fold.addColorStop(0.5, 'rgb(0 0 0 / .7)')
+  fold.addColorStop(1, 'rgb(0 0 0 / 0)')
+  x.fillStyle = fold
+  x.fillRect(730, 520, 40, 960)
+  x.fillStyle = '#26262a'
+  for (const [left, title] of [[130, 'CHAPTER 41'], [810, 'CHAPTER 42']] as const) {
+    x.font = 'bold 54px sans-serif'
+    x.fillText(title, left, 640)
+    x.font = '30px sans-serif'
+    for (let i = 0; i < 16; i++) x.fillText('The rains came late that year', left, 730 + i * 44)
+  }
   return c.encode('jpeg', 90)
 }
 

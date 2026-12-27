@@ -116,7 +116,7 @@ that installs with the other packages.
 | `office.spec.ts` | PDF to Word and Excel: headings, tables, real amounts and dates, redacted pages found nowhere in either file, scans, Cancel, their own pages, and tables in Markdown |
 | `hindi.spec.ts` | Hindi in PDFs from Chrome and LibreOffice: read as typed, saved as Word, and a name found, covered and gone from the export |
 | `background.spec.ts` | Jobs finish while the tab is hidden |
-| `scan.spec.ts` | Scan with camera, with photos held in front of a stand-in camera (`camera.ts`): two pages taken by themselves and read, a card's two sides on one page with its number then found, fixing and deleting, no camera, the button, Back, and the camera going off |
+| `scan.spec.ts` | Scan with camera, with photos held in front of a stand-in camera (`camera.ts`): two pages taken by themselves and read, a card's two sides on one page with its number then found, fixing and deleting, no camera, the button, Back, the camera going off, an open book named and read, a page taken again in its place, and zoom and focus |
 | `scan-camera.spec.ts` | The same with Chrome's own pretend camera, so the browser's real permission and the site's real headers are tested too |
 | `personal.spec.ts` | Hide personal numbers: every kind listed and gone from the export, QR codes put on the page five ways, reading stopped half way, the last four digits left showing, scans read first, text typed in Cornerfold, and the file's name |
 | `redact-typed.spec.ts` | Text typed on a page, form answers, and text typed on a photo are gone for good once covered by a redaction |

@@ -2,12 +2,12 @@
 import { lookAt, makePage, type PageJob } from './scanPage'
 import type { Pixels } from './scanClean'
 
-export type ScanAsk = { id: number; picture: Pixels } & ({ what: 'look' } | { what: 'page'; job: PageJob })
+export type ScanAsk = { id: number; picture: Pixels } & ({ what: 'look'; book?: boolean; guess?: boolean } | { what: 'page'; job: PageJob })
 
 self.onmessage = (e: MessageEvent<ScanAsk>) => {
   const ask = e.data
   try {
-    if (ask.what === 'look') return self.postMessage({ id: ask.id, look: lookAt(ask.picture) })
+    if (ask.what === 'look') return self.postMessage({ id: ask.id, look: lookAt(ask.picture, ask.book, ask.guess) })
     const page = makePage(ask.picture, ask.job)
     self.postMessage({ id: ask.id, page }, { transfer: [page.data.buffer] })
   } catch (err) {

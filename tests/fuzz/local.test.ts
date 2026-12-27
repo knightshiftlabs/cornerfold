@@ -208,12 +208,12 @@ it('the scanner makes a page of any picture, with its corners anywhere, and neve
   rounds(0.15, (t) => {
     const [width, height] = [t.int(1, 220), t.int(1, 220)]
     const picture = { data: Uint8ClampedArray.from({ length: width * height * 4 }, () => (t.r() < 0.5 ? t.int(200, 255) : t.int(0, 255))), width, height }
-    const seen = lookAt(picture)
+    const seen = lookAt(picture, t.pick([true, false]), true)
     expect(!seen.corners).toBe(!seen.print)
     const any = inOrder(Array.from({ length: 4 }, (): Point => [t.r(), t.r()])) as Corners
     const corners = seen.corners ?? (isSheet(any) ? any : null)
     const longest = t.int(20, 400)
-    const page = timed(2000, () => makePage(picture, { corners, paper: t.pick(['auto', 'a4', 'letter', 'card']), look: t.pick(['colour', 'grey', 'mono', 'photo']), turns: t.int(-5, 5), longest }))
+    const page = timed(2000, () => makePage(picture, { corners, paper: t.pick(['auto', 'a4', 'a5', 'letter', 'legal', 'card']), look: t.pick(['colour', 'grey', 'mono', 'photo']), ink: t.int(-2, 2), turns: t.int(-5, 5), longest }))
     expect(page.data.length).toBe(page.width * page.height * 4)
     expect(Math.max(page.width, page.height)).toBeLessThanOrEqual(longest)
     for (const v of [page.width, page.height, ...page.points]) expect(Number.isFinite(v) && v > 0, String(v)).toBe(true)

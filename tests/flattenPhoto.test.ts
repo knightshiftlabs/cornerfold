@@ -1,6 +1,6 @@
 // Flattening a photo of a page, on made-up photos: a light sheet with dark lines, lying at an angle on a darker table.
 import { describe, expect, it } from 'vitest'
-import { findCorners, flatSize, inOrder, isSheet, pullFlat, trueShape, WHOLE, type Corners, type Point } from '../src/lib/flattenPhoto'
+import { findCorners, flatSize, guessCorners, inOrder, isSheet, onPhoto, pullFlat, trueShape, WHOLE, type Corners, type Point } from '../src/lib/flattenPhoto'
 import type { Pixels } from '../src/lib/scanClean'
 
 const W = 900
@@ -51,7 +51,46 @@ describe('finding the paper', () => {
   })
 })
 
+describe('white paper on a white table', () => {
+  const c: Corners = [[0.18, 0.12], [0.86, 0.15], [0.82, 0.88], [0.13, 0.85]]
+  const table = (x: number, y: number): Rgb => {
+    const v = 228 - Math.hypot(x - 250, y - 300) * 0.05
+    return [v, v, v - 4]
+  }
+  /** Its edge is only a thin line of shadow; `frame` rules two lines on it. */
+  const faint = (frame: boolean) =>
+    photo((x, y) => {
+      const on = inside(c, x / W, y / H)
+      const base = table(x, y)
+      if (on !== inside(c, (x - 5) / W, (y - 6) / H)) return base.map((t) => t - 26) as Rgb
+      if (frame && on && (Math.abs(x - 260) < 3 || Math.abs(x - 620) < 3) && y > 250 && y < 950) return [30, 30, 30]
+      return on ? (base.map((t) => t + 3) as Rgb) : base
+    })
+  it('is guessed at from its edges, and never called certain', () => {
+    for (const frame of [false, true]) {
+      expect(findCorners(faint(frame))).toBeNull()
+      near(guessCorners(faint(frame))!, c, 0.03)
+    }
+  })
+  it('isn’t guessed at where there is none', () => {
+    expect(guessCorners(photo(table))).toBeNull()
+    let s = 5
+    const grain = (): Rgb => {
+      s = (s * 1664525 + 1013904223) >>> 0
+      const v = 200 + (s / 2 ** 32) * 50
+      return [v, v, v]
+    }
+    expect(guessCorners(photo(grain))).toBeNull()
+    expect(guessCorners({ data: new Uint8ClampedArray(16), width: 2, height: 2 })).toBeNull()
+  })
+})
+
 describe('pulling it flat', () => {
+  it('says where a spot on the flat page is in the photo', () => {
+    const q: Corners = [[0.25, 0.15], [0.75, 0.16], [0.93, 0.9], [0.07, 0.88]]
+    const spots: Point[] = [[0, 0], [1, 0], [1, 1], [0, 1]]
+    spots.forEach((p, i) => onPhoto(q, p).forEach((v, k) => expect(v).toBeCloseTo(q[i][k], 6)))
+  })
   const c: Corners = [[0.25, 0.15], [0.75, 0.16], [0.93, 0.9], [0.07, 0.88]]
   it('puts each corner of the paper in a corner, and no table is left', () => {
     const out: Pixels = { data: new Uint8ClampedArray(300 * 424 * 4), width: 300, height: 424 }

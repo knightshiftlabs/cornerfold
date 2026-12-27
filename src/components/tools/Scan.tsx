@@ -1,26 +1,43 @@
 // Scan with camera: point it at a page, and it finds the paper, takes the picture when you hold still, and goes on to the
 // next one. The pages are pulled flat and whitened, can be put right afterwards, and join the document like any others.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { openCamera, problemOf, CameraError, type Camera, type CameraProblem } from '../../lib/camera'
 import type { Corners } from '../../lib/flattenPhoto'
+import { loadChoice } from '../../lib/ocrLanguages'
+import { languagesIn, readText } from '../../lib/readText'
 import { ImageTooLargeError } from '../../lib/imageLimits'
-import type { ScanLook, ScanPaper } from '../../lib/scanPage'
-import { addScans, cardSheet, frameOf, startScan, type MadeShot, type Scan } from '../../lib/scanRun'
-import { steadyHand, type Aim } from '../../lib/scanSteady'
+import type { Look, ScanLook, ScanPaper } from '../../lib/scanPage'
+import { addScans, cardSheet, frameOf, scanName, startScan, type MadeShot, type Scan } from '../../lib/scanRun'
+import { TWIN, alike, steadyHand, type Aim } from '../../lib/scanSteady'
 import { newId, useStore } from '../../lib/store'
 import { Segmented } from '../controls'
-import { Camera as CameraIcon, Check, ChevronLeft, ChevronRight, Images, Lamp, LoaderCircle, Plus, RotateCw, Trash2, X } from '../icons'
+import { Camera as CameraIcon, CameraSwitch, Check, ChevronLeft, ChevronRight, Images, Lamp, LoaderCircle, Plus, RotateCw, Trash2, X } from '../icons'
 import { Button, IconButton, useDialog } from '../ui'
 import { CornerEditor, START } from './CornerEditor'
 
+/** What is being scanned. An open book gives two pages each time. */
+type Mode = 'page' | 'book' | 'card'
 type Kind = 'page' | 'card'
+type Ink = 'lighter' | 'normal' | 'darker'
+interface Taken {
+  photo: Blob
+  corners: Corners | null
+  guessed?: boolean
+}
 interface Shot {
   id: string
   kind: Kind
   photo: Blob
   /** Where the sheet is, or null to keep the whole picture. */
   corners: Corners | null
+  /** The corners are a guess, for the person to check. */
+  guessed?: boolean
   turns: number
+  /** Its own look, where it differs from the other pages'. */
+  look?: ScanLook
+  ink?: Ink
+  /** Goes up when the picture is taken again. */
+  take: number
   made?: MadeShot & { url: string; key: string }
   problem?: string
 }
@@ -34,6 +51,8 @@ const LOOK_EVERY_MS = 110
  */
 const SILENT_MS = 5000
 const SILENT_TRIES = 2
+/** How long it may look for paper before saying that the button works without it. */
+const LOST_MS = 6000
 /** Fewer dots an inch than this, and small print is hard to read. */
 const LOW_DPI = 150
 
@@ -44,8 +63,13 @@ const PROBLEMS: Record<CameraProblem, string> = {
   silent: 'The camera opened, but no picture is coming from it. Try again, or use photos instead.',
   unsupported: 'This browser can’t show the camera here.',
 }
-const SAY: Record<Kind, Record<Aim, string>> = {
+const INK: Record<Ink, number> = { lighter: -1, normal: 0, darker: 1 }
+const INKS: { value: Ink; label: string }[] = [{ value: 'lighter', label: 'Lighter' }, { value: 'normal', label: 'Normal' }, { value: 'darker', label: 'Darker' }]
+const LOOKS: { value: ScanLook; label: string }[] = [{ value: 'colour', label: 'Colour' }, { value: 'grey', label: 'Grey' }, { value: 'mono', label: 'Black and white' }, { value: 'photo', label: 'Photo' }]
+const PAPERS: { value: Exclude<ScanPaper, 'card'>; label: string }[] = [{ value: 'auto', label: 'Automatic' }, { value: 'a4', label: 'A4' }, { value: 'a5', label: 'A5' }, { value: 'letter', label: 'Letter' }, { value: 'legal', label: 'Legal' }]
+const SAY: Record<Mode, Record<Aim, string>> = {
   page: { looking: 'Point the camera at a page', closer: 'Come a little closer', moving: 'Hold still', holding: 'Hold still', shoot: 'Hold still', taken: 'Got it. Bring in the next page', same: 'You have this page. Press the button to take it again' },
+  book: { looking: 'Point the camera at both open pages', closer: 'Come a little closer', moving: 'Hold still', holding: 'Hold still', shoot: 'Hold still', taken: 'Got both. Turn the page', same: 'You have these pages. Press the button to take them again' },
   card: { looking: 'Point the camera at the card', closer: 'Come a little closer', moving: 'Hold still', holding: 'Hold still', shoot: 'Hold still', taken: 'Got it. Now the other side', same: 'You have this side. Now turn the card over' },
 }
 const dpiOf = (m: MadeShot) => Math.round(m.height / (m.points[1] / 72))
@@ -85,9 +109,18 @@ function useBackStep(step: () => void) {
 export default function ScanCamera() {
   const close = useStore((s) => s.closeTool)
   const [view, setView] = useState<View>({ at: 'camera' })
-  const [kind, setKind] = useState<Kind>('page')
+  const [mode, setMode] = useState<Mode>('page')
+  /** The page being taken again, if one is. */
+  const [again, setAgain] = useState<string | null>(null)
   const [shots, setShots] = useState<Shot[]>([])
   const [look, setLook] = useState<ScanLook>('colour')
+  const [ink, setInk] = useState<Ink>('normal')
+  const [name, setName] = useState(() => scanName())
+  const [searchable, setSearchable] = useState(false)
+  const [which, setWhich] = useState<string | undefined>()
+  const [cameras, setCameras] = useState<{ ids: string[]; at: number }>({ ids: [], at: 0 })
+  const [zoom, setZoom] = useState(1)
+  const [spot, setSpot] = useState<[number, number] | null>(null)
   const [paper, setPaper] = useState<Exclude<ScanPaper, 'card'>>('auto')
   const [problem, setProblem] = useState<CameraProblem | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -96,6 +129,7 @@ export default function ScanCamera() {
   const [size, setSize] = useState<[number, number] | null>(null)
   const [outline, setOutline] = useState<Corners | null>(null)
   const [aim, setAim] = useState<{ aim: Aim; progress: number }>({ aim: 'looking', progress: 0 })
+  const [lost, setLost] = useState(false)
   const [auto, setAuto] = useState(true)
   const [light, setLight] = useState(false)
   const [taking, setTaking] = useState(false)
@@ -109,12 +143,14 @@ export default function ScanCamera() {
   const phone = useRef<HTMLInputElement>(null)
   const session = useRef<Scan | null>(null)
   const hand = useRef(steadyHand())
-  const seen = useRef<{ corners: Corners | null; print: Float32Array | null }>({ corners: null, print: null })
+  const seen = useRef<Look>({ corners: null, guess: null, print: null, halves: null })
   const busy = useRef(false)
   const silent = useRef(0)
   /** What the loop below needs to know, without starting it afresh each time one of them changes. */
-  const now = useRef({ auto, kind, shots, camera })
-  now.current = { auto, kind, shots, camera }
+  const redo = shots.find((s) => s.id === again)
+  const kind: Mode = redo ? redo.kind : mode
+  const now = useRef({ auto, kind, shots, camera, again })
+  now.current = { auto, kind, shots, camera, again: redo ? again : null }
   const scan = () => (session.current ??= startScan())
 
   useEffect(() => {
@@ -136,16 +172,22 @@ export default function ScanCamera() {
     openCamera(() => {
       setProblem('busy')
       setCamera(null)
-    }).then(
+    }, which).then(
       (c) => {
         if (!wanted) return c.stop()
         mine = c
         setCamera(c)
+        setZoom(1)
+        void c.others().then((o) => wanted && setCameras(o))
         const v = video.current!
         v.srcObject = c.stream
         void v.play().catch(() => {}) // it also has autoplay; whichever comes first
       },
-      (e) => wanted && setProblem(e instanceof CameraError ? e.problem : problemOf(e)),
+      (e) => {
+        if (!wanted) return
+        setWhich(undefined) // the one chosen may be gone
+        setProblem(e instanceof CameraError ? e.problem : problemOf(e))
+      },
     )
     return () => {
       wanted = false
@@ -155,7 +197,7 @@ export default function ScanCamera() {
       setOutline(null)
       if (video.current) video.current.srcObject = null
     }
-  }, [attempt, hidden])
+  }, [attempt, hidden, which])
 
   // While pages are being looked over nothing is taken from the camera, though it stays ready to go on.
   const aiming = view.at === 'camera' && !!camera && !leaving
@@ -171,6 +213,7 @@ export default function ScanCamera() {
   // What went wrong is said on the screen it went wrong on; over the camera it gives the line back to the aiming words.
   useEffect(() => {
     if (view.at === 'camera') setNotice(null)
+    else setAgain(null) // going to look over the pages instead of taking one again
   }, [view.at])
   useEffect(() => {
     if (!notice || view.at !== 'camera') return
@@ -195,7 +238,7 @@ export default function ScanCamera() {
         return setCamera(null)
       }
       if (v && v.readyState >= 2 && v.videoWidth && !busy.current) {
-        const s = await scan().look(v).catch(() => null)
+        const s = await scan().look(v, now.current.kind === 'book').catch(() => null)
         if (!wanted) return
         if (s && !busy.current) {
           seen.current = s
@@ -226,12 +269,16 @@ export default function ScanCamera() {
       const frame = await frameOf(v)
       navigator.vibrate?.(25)
       const still = await c.still(Math.max(v.videoWidth, v.videoHeight))
-      const larger = still && (await scan().find(still).catch(() => null))
+      const book = now.current.kind === 'book'
+      const larger = still && (await scan().find(still, book).catch(() => null))
       const useStill = !!larger && (!!larger.corners || !live.corners)
-      const corners = useStill ? larger.corners : ((await scan().find(frame)).corners ?? live.corners)
+      const found = useStill ? larger : await scan().find(frame, book)
+      const corners = found.corners ?? (useStill ? null : live.corners)
+      const halves = found.halves ?? (useStill ? null : live.halves)
+      const photo = useStill ? still : frame
       hand.current.took(live.corners, live.print)
       setAim({ aim: 'taken', progress: 1 })
-      add([{ photo: useStill ? still : frame, corners }])
+      add(halves ? halves.map((c) => ({ photo, corners: c })) : [{ photo, corners: corners ?? found.guess, guessed: !corners && !!found.guess }])
     } catch (e) {
       setNotice(`Couldn’t take that picture: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
@@ -240,10 +287,17 @@ export default function ScanCamera() {
     }
   }
 
-  const add = (taken: { photo: Blob; corners: Corners | null }[]) => {
+  const add = (taken: Taken[]) => {
     setNotice(null)
-    const k = now.current.kind
-    const next = [...now.current.shots, ...taken.map((t): Shot => ({ id: newId(), kind: k, turns: 0, ...t }))]
+    const id = now.current.again
+    if (id) {
+      change(id, { ...taken[0], guessed: !!taken[0].guessed, turns: 0, take: now.current.shots.find((s) => s.id === id)!.take + 1 })
+      setAgain(null)
+      setView({ at: 'page', id })
+      return
+    }
+    const k: Kind = now.current.kind === 'card' ? 'card' : 'page'
+    const next = [...now.current.shots, ...taken.map((t): Shot => ({ id: newId(), kind: k, turns: 0, take: 0, ...t }))]
     now.current.shots = next
     setShots(next)
     // Both sides of a card are all there is to scan.
@@ -251,26 +305,30 @@ export default function ScanCamera() {
   }
 
   const fromFiles = async (list: FileList | null) => {
-    const taken: { photo: Blob; corners: Corners | null }[] = []
+    const taken: Taken[] = []
     const failed: string[] = []
     setTaking(true)
     for (const f of [...(list ?? [])]) {
       try {
-        taken.push({ photo: f, corners: (await scan().find(f)).corners })
+        const r = await scan().find(f, now.current.kind === 'book')
+        if (r.halves) taken.push(...r.halves.map((corners) => ({ photo: f, corners })))
+        else taken.push({ photo: f, corners: r.corners ?? r.guess, guessed: !r.corners && !!r.guess })
       } catch (e) {
         failed.push(e instanceof ImageTooLargeError ? `${f.name} is too large to open safely here.` : `${f.name} couldn’t be opened as a photo.`)
       }
     }
     setTaking(false)
     if (taken.length) {
+      if (!now.current.again) setView({ at: 'pages' })
       add(taken)
-      setView({ at: 'pages' })
     }
     if (failed.length) setNotice(failed.length === 1 ? failed[0] : `${failed[0]} ${failed.length - 1} more couldn’t be opened either.`)
   }
 
   // Each photo is made into a page, and made again when its corners, its turn or the look of the pages change.
-  const wantedKey = (s: Shot) => JSON.stringify([s.corners, s.turns, look, s.kind === 'card' ? 'card' : paper])
+  const lookOf = (s: Shot) => s.look ?? look
+  const inkOf = (s: Shot) => s.ink ?? ink
+  const wantedKey = (s: Shot) => JSON.stringify([s.corners, s.turns, lookOf(s), inkOf(s), s.take, s.kind === 'card' ? 'card' : paper])
   const making = useRef(new Map<string, string>())
   useEffect(() => {
     for (const s of shots) {
@@ -280,7 +338,7 @@ export default function ScanCamera() {
       const still = () => making.current.get(s.id) === key && now.current.shots.some((x) => x.id === s.id)
       const put = (change: Partial<Shot>) => setShots((all) => all.map((x) => (x.id === s.id ? { ...x, ...change } : x)))
       // Whitening is for paper: on a card it would bleach the photo and the colours, so those are kept unless grey is asked for.
-      const job = { corners: s.corners, turns: s.turns, paper: s.kind === 'card' ? ('card' as const) : paper, look: s.kind === 'card' && look === 'colour' ? ('photo' as const) : look }
+      const job = { corners: s.corners, turns: s.turns, paper: s.kind === 'card' ? ('card' as const) : paper, look: s.kind === 'card' && lookOf(s) === 'colour' ? ('photo' as const) : lookOf(s), ink: INK[inkOf(s)] }
       scan()
         .make(s.photo, job)
         .then(
@@ -294,7 +352,7 @@ export default function ScanCamera() {
         )
         .finally(() => making.current.get(s.id) === key && making.current.delete(s.id))
     }
-  }, [shots, look, paper])
+  }, [shots, look, ink, paper])
 
   const change = (id: string, to: Partial<Shot>) => setShots((all) => all.map((s) => (s.id === id ? { ...s, ...to } : s)))
   const remove = (id: string) => {
@@ -317,6 +375,14 @@ export default function ScanCamera() {
     })
 
   const ready = shots.filter((s) => s.made && s.made.key === wantedKey(s))
+  /** The earlier page this one looks just like, if any: it may have been scanned twice. */
+  const twinOf = (s: Shot) => {
+    const at = shots.indexOf(s)
+    const mine = s.made?.print
+    return mine ? shots.findIndex((o, i) => i < at && o.kind === s.kind && !!o.made?.print && alike(o.made.print, mine) > TWIN) + 1 : 0
+  }
+  /** What to look at again on a page, in a word or two. */
+  const doubt = (s: Shot) => (!s.corners || s.guessed ? 'Check the corners' : twinOf(s) ? `Same as ${twinOf(s)}?` : s.made && dpiOf(s.made) < LOW_DPI ? 'Low detail' : '')
   const allReady = shots.length > 0 && ready.length === shots.length
   /** How many pages the scans will make: two sides of a card share one. */
   const cards = shots.filter((s) => s.kind === 'card').length
@@ -339,9 +405,10 @@ export default function ScanCamera() {
         } else if (sides.push(s.made!) === 2) await together()
       }
       await together()
-      await addScans(made)
+      const added = await addScans(made, name)
       const st = useStore.getState()
       close()
+      if (searchable) return void readText(loadChoice(), added)
       st.notify(`Added ${pagesWord(made.length)}. They’re only in this tab until you save them.`, { action: { label: 'Make them searchable', run: () => useStore.getState().openTool('ocr') } })
     } catch (e) {
       setAdding(false)
@@ -352,6 +419,10 @@ export default function ScanCamera() {
   const back = () => {
     if (adding) return
     if (leaving) return setLeaving(false)
+    if (view.at === 'camera' && again) {
+      setAgain(null)
+      return setView(redo ? { at: 'page', id: redo.id } : { at: 'pages' })
+    }
     if (view.at === 'page') return setView(view.corners ? { at: 'page', id: view.id } : { at: 'pages' })
     if (shots.length) return setLeaving(true)
     close()
@@ -390,8 +461,50 @@ export default function ScanCamera() {
       setNotice('The light couldn’t be switched on.')
     }
   }
-  const chooseKind = (k: Kind) => {
-    setKind(k)
+  // White paper on a white table may never be found, so after a while it says what to do instead.
+  const looking = aiming && aim.aim === 'looking'
+  useEffect(() => {
+    setLost(false)
+    if (!looking) return
+    const t = setTimeout(() => setLost(true), LOST_MS)
+    return () => clearTimeout(t)
+  }, [looking])
+
+  const zoomTo = async (times: number) => {
+    try {
+      await camera!.setZoom(times)
+      setZoom(times)
+    } catch {
+      setNotice('The camera couldn’t come closer.')
+    }
+  }
+  /** Pressing on the picture makes the camera look sharply there, on phones that can. */
+  const focusAt = (e: MouseEvent) => {
+    if (!camera?.focusAt || !size) return
+    const b = video.current!.getBoundingClientRect()
+    const k = Math.min(b.width / size[0], b.height / size[1])
+    const [x, y] = [(e.clientX - b.left - (b.width - size[0] * k) / 2) / (size[0] * k), (e.clientY - b.top - (b.height - size[1] * k) / 2) / (size[1] * k)]
+    if (x < 0 || y < 0 || x > 1 || y > 1) return
+    setSpot([x, y])
+    void camera.focusAt(x, y).catch(() => {})
+  }
+  useEffect(() => {
+    if (!spot) return
+    const t = setTimeout(() => setSpot(null), 900)
+    return () => clearTimeout(t)
+  }, [spot])
+
+  // Nothing scanned is saved, so closing the tab asks first.
+  const any = shots.length > 0
+  useEffect(() => {
+    if (!any) return
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [any])
+
+  const chooseMode = (k: Mode) => {
+    setMode(k)
     hand.current.again()
     setAim({ aim: 'looking', progress: 0 })
   }
@@ -415,6 +528,11 @@ export default function ScanCamera() {
             <X />
           </DarkButton>
           <span className="ml-auto [@media(max-height:500px)]:mt-auto" />
+          {cameras.ids.length > 1 && !problem && (
+            <DarkButton label="Switch camera" onClick={() => setWhich(cameras.ids[(cameras.at + 1) % cameras.ids.length])}>
+              <CameraSwitch />
+            </DarkButton>
+          )}
           {camera?.hasLight && (
             <DarkButton label="Light" pressed={light} onClick={() => void toggleLight()}>
               <Lamp />
@@ -424,7 +542,7 @@ export default function ScanCamera() {
             Auto {auto ? 'on' : 'off'}
           </button>
         </div>
-        <div className="relative min-h-0 flex-1 overflow-hidden">
+        <div className="relative min-h-0 flex-1 overflow-hidden" onClick={focusAt}>
           <video
             ref={video}
             autoPlay
@@ -446,6 +564,20 @@ export default function ScanCamera() {
                 vectorEffect="non-scaling-stroke"
               />
             </svg>
+          )}
+          {size && spot && (
+            <svg viewBox={`0 0 ${size[0]} ${size[1]}`} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full">
+              <circle cx={spot[0] * size[0]} cy={spot[1] * size[1]} r={Math.min(...size) * 0.07} fill="none" stroke="#fff" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+            </svg>
+          )}
+          {camera && !problem && camera.mostZoom >= 2 && (
+            <div role="group" aria-label="Zoom" className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+              {[1, 2, 3].filter((t) => t <= camera.mostZoom).map((t) => (
+                <button key={t} type="button" aria-pressed={zoom === t} aria-label={`${t} times`} onClick={() => void zoomTo(t)} className={`size-11 rounded-full text-sm font-bold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-[#ffc83d] ${zoom === t ? 'bg-[#ffc83d] text-black' : 'bg-black/55'}`}>
+                  {t}×
+                </button>
+              ))}
+            </div>
           )}
           {taking && <div aria-hidden="true" className="scan-flash pointer-events-none absolute inset-0 bg-white" />}
           {problem ? (
@@ -471,11 +603,11 @@ export default function ScanCamera() {
         </div>
         <div className="shrink-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 [@media(max-height:500px)]:flex [@media(max-height:500px)]:w-64 [@media(max-height:500px)]:flex-col [@media(max-height:500px)]:justify-center [@media(max-height:500px)]:pr-[max(1rem,env(safe-area-inset-right))]">
           <p role="status" aria-live="polite" className="mb-3 min-h-6 text-center font-semibold">
-            {notice ?? (!camera || problem ? '' : taking ? 'Taking it' : !auto && (aim.aim === 'holding' || aim.aim === 'shoot') ? 'Ready. Press the button' : kind === 'card' && cards % 2 === 1 && aim.aim === 'looking' ? 'Now the other side of the card' : SAY[kind][aim.aim])}
+            {notice ?? (!camera || problem ? '' : taking ? 'Taking it' : !auto && (aim.aim === 'holding' || aim.aim === 'shoot') ? 'Ready. Press the button' : lost ? 'Can’t find the edges? Press the button anyway' : redo && aim.aim === 'looking' ? 'Bring that page back into view' : kind === 'card' && cards % 2 === 1 && aim.aim === 'looking' ? 'Now the other side of the card' : SAY[kind][aim.aim])}
           </p>
           <div className="mb-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
             <div className="scan-seg">
-              <Segmented label="What to scan" value={kind} onChange={chooseKind} options={[{ value: 'page', label: 'Pages' }, { value: 'card', label: 'ID card, both sides' }]} />
+              {redo ? <p className="grid h-10 place-items-center text-sm font-semibold text-[#ffc83d]">Taking {redo.kind === 'card' ? 'side' : 'page'} {shots.indexOf(redo) + 1} again</p> : <Segmented<Mode> label="What to scan" value={mode} onChange={chooseMode} options={[{ value: 'page', label: 'Pages' }, { value: 'book', label: 'Open book' }, { value: 'card', label: 'ID card' }]} />}
             </div>
           </div>
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 [@media(max-height:500px)]:gap-2">
@@ -526,8 +658,20 @@ export default function ScanCamera() {
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
             <div className="mx-auto max-w-4xl space-y-5">
               <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-                <Segmented<ScanLook> label="Look" value={look} onChange={setLook} options={[{ value: 'colour', label: 'Colour' }, { value: 'grey', label: 'Grey' }, { value: 'mono', label: 'Black and white' }, { value: 'photo', label: 'As taken' }]} />
-                {shots.length > cards && <Segmented label="Page size" value={paper} onChange={setPaper} options={[{ value: 'auto', label: 'Automatic size' }, { value: 'a4', label: 'A4' }, { value: 'letter', label: 'Letter' }]} />}
+                <Segmented<ScanLook> label="Look" value={look} onChange={(v) => (setLook(v), setShots((all) => all.map((s) => ({ ...s, look: undefined }))))} options={LOOKS} />
+                <Segmented<Ink> label="Writing" value={ink} onChange={(v) => (setInk(v), setShots((all) => all.map((s) => ({ ...s, ink: undefined }))))} options={INKS} />
+                {shots.length > cards && (
+                  <label className="flex items-center gap-2 text-sm font-semibold">
+                    Page size
+                    <select value={paper} onChange={(e) => setPaper(e.currentTarget.value as typeof paper)} className="h-10 rounded-lg border border-line bg-desk px-2.5 text-base font-medium">
+                      {PAPERS.map((p) => (
+                        <option key={p.value} value={p.value}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
               </div>
               <ol className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
                 {shots.map((s, i) => (
@@ -536,7 +680,7 @@ export default function ScanCamera() {
                       <Picture shot={s} fresh={s.made?.key === wantedKey(s)} />
                       <span className="mt-1.5 flex items-baseline justify-between gap-2 text-sm">
                         <span className="font-semibold tabular-nums">{s.kind === 'card' ? `Side ${i + 1}` : i + 1}</span>
-                        <span className="text-muted">{!s.corners ? 'Check the corners' : s.made && dpiOf(s.made) < LOW_DPI ? 'Low detail' : ''}</span>
+                        <span className="text-muted">{doubt(s)}</span>
                       </span>
                     </button>
                   </li>
@@ -548,6 +692,19 @@ export default function ScanCamera() {
                   </button>
                 </li>
               </ol>
+              <div className="grid gap-x-6 gap-y-3 border-t border-line pt-4 sm:grid-cols-2">
+                <label className="grid gap-1.5 text-sm font-semibold">
+                  Name
+                  <input value={name} maxLength={100} onChange={(e) => setName(e.currentTarget.value)} onFocus={(e) => e.currentTarget.select()} enterKeyHint="done" autoComplete="off" className="h-11 rounded-lg border border-line bg-desk px-3 text-base font-medium" />
+                </label>
+                <label className="flex min-h-11 items-start gap-2.5 text-sm sm:pt-7">
+                  <input type="checkbox" checked={searchable} onChange={(e) => setSearchable(e.currentTarget.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--ink)]" />
+                  <span>
+                    <span className="font-semibold">Read the words, so they can be searched and copied</span>
+                    <span className="block text-muted">In {languagesIn(loadChoice())}, on this device. Read text in scans has other languages.</span>
+                  </span>
+                </label>
+              </div>
               {cards > 0 && <p className="text-sm text-muted">The two sides of a card go on one A4 page, at their real size. To cover its numbers, use Hide personal numbers once it’s added.</p>}
             </div>
           </div>
@@ -574,6 +731,12 @@ export default function ScanCamera() {
             ) : (
               <div className="grid justify-items-center gap-3">
                 <Picture shot={current} fresh={current.made?.key === wantedKey(current)} large />
+                <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2.5">
+                  <Segmented<ScanLook> label="Look of this page" value={lookOf(current)} onChange={(v) => change(current.id, { look: v })} options={LOOKS} />
+                  <Segmented<Ink> label="Writing on this page" value={inkOf(current)} onChange={(v) => change(current.id, { ink: v })} options={INKS} />
+                </div>
+                {(!current.corners || current.guessed) && <p className="max-w-[52ch] text-center text-muted">The edges of the paper are hard to make out here. Look at them with Corners.</p>}
+                {twinOf(current) > 0 && <p className="max-w-[52ch] text-center text-muted">This looks the same as {twinOf(current)}. If it was scanned twice, delete one.</p>}
                 {current.made && dpiOf(current.made) < LOW_DPI && (
                   <p className="max-w-[52ch] text-center text-muted">
                     About {dpiOf(current.made)} dots an inch, so small print may be hard to read. Come closer, or take it with the phone’s own camera app and add the photo.
@@ -588,7 +751,7 @@ export default function ScanCamera() {
                 <Button onClick={() => setView({ at: 'page', id: current.id })}>Cancel</Button>
                 <Button
                   onClick={() => {
-                    change(current.id, { corners: null })
+                    change(current.id, { corners: null, guessed: false })
                     setView({ at: 'page', id: current.id })
                   }}
                 >
@@ -597,7 +760,7 @@ export default function ScanCamera() {
                 <Button
                   variant="primary"
                   onClick={() => {
-                    change(current.id, { corners: view.corners!.now })
+                    change(current.id, { corners: view.corners!.now, guessed: false })
                     setView({ at: 'page', id: current.id })
                   }}
                 >
@@ -619,6 +782,17 @@ export default function ScanCamera() {
                 <IconButton label="Delete this page" onClick={() => remove(current.id)}>
                   <Trash2 />
                 </IconButton>
+                <Button
+                  className="border border-line"
+                  onClick={() => {
+                    hand.current.again()
+                    setAim({ aim: 'looking', progress: 0 })
+                    setAgain(current.id)
+                    setView({ at: 'camera' })
+                  }}
+                >
+                  Retake
+                </Button>
                 <Button className="border border-line" onClick={() => setView({ at: 'page', id: current.id, corners: { url: URL.createObjectURL(current.photo), now: current.corners ?? START } })}>
                   Corners
                 </Button>
