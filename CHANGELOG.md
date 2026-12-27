@@ -17,9 +17,11 @@ This file is the source for the public page at /changes.html, which is generated
 - The scanner points out pages that look the same as an earlier one, and pages whose edges were hard to find.
 - Before adding a scan you can name it, choose a page size (A4, A5, Letter, Legal), and have the words read on your device as it is added so they can be searched and copied.
 - The scanner has a light, zoom, pressing to focus and changing cameras, where the phone and browser allow them. Without a camera, or for very small print, use photos instead.
+- A link to KnightShift Labs, who make Cornerfold, at the foot of every page and on the About page.
 
 ### Changed
 - The camera is no longer switched off for the site, so that Scan with camera can ask for it. Only Cornerfold's own pages may, and your browser still asks you first.
+- Shorter, matching rows of links at the foot of the home screen and every page. Open-source licenses and How it’s built are linked from the About page, and Report a problem is in the privacy panel once a file is open.
 
 ## [1.34.0] - 2026-12-26
 
