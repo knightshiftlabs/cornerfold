@@ -129,4 +129,21 @@ test.describe('a new version while the page is open', () => {
       await site.done()
     }
   })
+
+  test('servers that disagree about which version is out don’t set the page reloading', async ({ page }) => {
+    const server = await startServer()
+    let loads = 0
+    let asked = 0
+    page.on('framenavigated', (f) => f === page.mainFrame() && loads++)
+    await page.route('**/version.json', (r) => r.fulfill({ json: { version: '9.9.9', build: `build-${asked++ % 2}` } }))
+    try {
+      await page.goto(server.url).catch(() => {}) // a reload can come before the first load is over
+      await page.waitForTimeout(6000)
+      expect(asked).toBeGreaterThan(1)
+      expect(loads).toBeLessThanOrEqual(3) // the visit, one reload, and at most one for the offline copy
+      await expect(page.getByRole('status').filter({ hasText: 'Cornerfold 9.9.9' })).toBeVisible()
+    } finally {
+      await server.close()
+    }
+  })
 })

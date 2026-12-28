@@ -2,6 +2,7 @@
 // Heavy lifting runs here so the UI never stutters while a 300-page PDF is being built.
 import { drawSheets } from './sheetDraw'
 import { rebuildPdf } from './rebuild'
+import { disarm } from './disarm'
 import { carryLayers, markLayers } from './layers'
 import { allTagged, carryTags, drawTagged, type Drawn } from './tags'
 import { unlockPdf } from './unlock'
@@ -25,7 +26,8 @@ import { carryStructure, dropUnreachable, pruneFields, type Placed } from './str
 import { layOut } from './wordLayout'
 import { setDeviceText } from './fieldText'
 import { unsupportedCharacters } from './stampText'
-import { addTextLayer, writeWords, type PlacedWord } from './ocrLayer'
+import { addTextLayer, writeWords } from './ocrLayer'
+import type { PlacedWord } from './placeWords'
 import { searchFont } from './scriptText'
 import type { Block, Setup } from './wordRead'
 import type { OfficeKind } from './officeToPdf'
@@ -201,6 +203,7 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
   pruneFields(out)
   if (recipe.flatten) out.getForm().flatten()
   carryTags(out, taggable ? placed : [], drawn)
+  disarm(out)
   // Nothing from a page that isn't in this file stays in it, even where nothing points to it any more.
   dropUnreachable(out)
   carryLayers(out)

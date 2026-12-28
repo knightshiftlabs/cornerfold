@@ -7,7 +7,9 @@ import { unzlibSync } from 'fflate'
 import { TEXT_FILTERS } from './asciiFilters'
 import type { DocDetails } from './details'
 import { writeDetails } from './detailsWrite'
+import { disarm } from './disarm'
 import { loadPdf } from './loadPdf'
+import { dropUnreachable } from './structure'
 
 export interface Codec<B extends { width: number; height: number }> {
   decodeJpeg(bytes: Uint8Array): Promise<B>
@@ -94,7 +96,7 @@ export class Compressor<B extends { width: number; height: number }> {
   private turn: Promise<unknown> = Promise.resolve()
 
   constructor(
-    readonly source: Uint8Array,
+    public source: Uint8Array,
     private codec: Codec<B>,
     private budgets: Budgets = DEFAULT_BUDGETS,
     /** Details the person chose to add; everything else is stripped, as always. */
@@ -107,6 +109,12 @@ export class Compressor<B extends { width: number; height: number }> {
 
   async init() {
     const doc = await loadPdf(this.source)
+    // A file that asks its reader to do things is compressed from a copy that doesn't, which is also what comes back when
+    // compressing gains nothing.
+    if (disarm(doc)) {
+      dropUnreachable(doc)
+      this.source = await doc.save()
+    }
     this.maxPagePt = Math.max(...doc.getPages().map((p) => Math.max(p.getWidth(), p.getHeight())), 1)
     this.candidates = findCandidates(doc)
   }

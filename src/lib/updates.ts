@@ -49,16 +49,23 @@ export async function checkLatest(get: typeof fetch = getter ?? fetch) {
     findUpdate()
     // With nothing open, reloading loses nothing, and the page comes fresh from the site. Once only for each new
     // build, in case the copy in charge of this tab is an older one that still answers from its own store.
-    if (canReloadUnasked(useStore.getState()) && once(live.build)) location.reload()
+    if (canReloadUnasked(useStore.getState()) && once(live.build)) void reloadPage()
   } catch {
     // Offline, or the site is unreachable: nothing to say.
   }
 }
 
+/**
+ * While a release spreads, one server can answer with the new build and the next with the old one. A page that reloaded
+ * for each answer would never stop, so it does so by itself only this often; in between, the bar offers it.
+ */
+export const RELOAD_GAP_MS = 5 * 60_000
 const once = (build: string) => {
   try {
-    if (sessionStorage.getItem('cornerfold.reloadedFor') === build) return false
-    sessionStorage.setItem('cornerfold.reloadedFor', build)
+    const [last, when] = (sessionStorage.getItem('cornerfold.reloadedFor') ?? '').split(' ')
+    const since = Date.now() - Number(when)
+    if (last === build || (since >= 0 && since < RELOAD_GAP_MS)) return false
+    sessionStorage.setItem('cornerfold.reloadedFor', `${build} ${Date.now()}`)
     return true
   } catch {
     return false
@@ -75,6 +82,25 @@ export const holdsWork = (s: { pages: unknown[]; past: unknown[]; future: unknow
   s.tool === 'scan' || s.pages.length > 0 || s.past.length > 0 || s.future.length > 0 || s.busy !== null
 export const canReloadUnasked = (s: Parameters<typeof holdsWork>[0]) => !holdsWork(s)
 
+/**
+ * Reloads once the new version has fully taken over. The browser says so while it is still settling in, and a page
+ * reloaded just then can lose its first requests and stay blank: in Chrome 161, between one update in seven and one in
+ * three; with this wait, none in 500.
+ */
+export const RELOAD_WAIT_MS = 300
+async function reloadPage(asked = false) {
+  const worker = navigator.serviceWorker?.controller
+  if (worker && worker.state !== 'activated')
+    await new Promise<void>((done) => {
+      worker.addEventListener('statechange', () => worker.state === 'activated' && done())
+      setTimeout(done, 3000)
+    })
+  await new Promise((done) => setTimeout(done, RELOAD_WAIT_MS))
+  // Files may have been added during the wait. The new version is in charge by now, so all the bar has left to do is reload.
+  if (asked || canReloadUnasked(useStore.getState())) location.reload()
+  else useUpdate.setState({ ready: true, apply: () => void reloadPage(true) })
+}
+
 /** How often a tab left open is asked whether there is a newer version. */
 export const CHECK_EVERY_MS = 30 * 60_000
 
@@ -83,13 +109,14 @@ export function startUpdates(register: typeof registerSW = registerSW, get: type
   // The plugin reloads once the new version takes over, but only for a page that began under an older version.
   // A tab opened at the very moment of a first install would otherwise stay on old code, so this does it as well.
   let reloading = false
+  let asked = false
   const take = () => {
     navigator.serviceWorker?.addEventListener(
       'controllerchange',
       () => {
         if (reloading) return
         reloading = true
-        location.reload()
+        void reloadPage(asked)
       },
       { once: true },
     )
@@ -117,7 +144,7 @@ export function startUpdates(register: typeof registerSW = registerSW, get: type
   const reload = register({
     immediate: true,
     onNeedReload() {
-      if (!quiet) location.reload()
+      if (!quiet) void reloadPage(asked)
     },
     onNeedRefresh() {
       const decide = () => {
@@ -151,7 +178,13 @@ export function startUpdates(register: typeof registerSW = registerSW, get: type
     },
   })
   // Reload now: into the downloaded new version if there is one, otherwise straight from the site.
-  useUpdate.setState({ apply: () => (downloaded ? take() : location.reload()) })
+  useUpdate.setState({
+    apply: () => {
+      asked = true
+      if (downloaded) take()
+      else void reloadPage(true)
+    },
+  })
   void checkLatest(get)
   return unwatch
 }

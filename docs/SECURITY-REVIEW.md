@@ -1,7 +1,7 @@
 # Security review
 
 What was looked at, what was found, and what is not covered. Written on 24 December 2026, for the release after 1.31.0,
-and added to on 25 December 2026, when a copy of the app was attacked again before 1.32.1.
+and added to on 25 December 2026, when a copy of the app was attacked again before 1.32.1, and on 28 December 2026, after 1.35.0.
 
 **Who did it.** The same AI that writes Cornerfold (Claude), working with KnightShift Labs. It is a self-review, not an
 independent audit: it can find mistakes, but it shares its author's blind spots. No outside person has audited
@@ -45,6 +45,26 @@ hold on to another, 20 PDFs and 23 Word files built to hang or crash the page, t
 
 What was tried and did nothing: script in names and settings, web addresses and local files named in Word files, styles and
 footnotes that refer to themselves, tables 20,000 deep, pages of impossible sizes, and settings of any kind of nonsense.
+
+## Found and fixed in the third round (28 December 2026)
+
+This time a copy of the site was attacked through its network, its offline copy and its updates, as well as with files. Every
+engine was also given 1,500 files broken at random from each of three new starting points, with no failure.
+
+| What | Effect | Fixed by |
+|---|---|---|
+| A network that answers with a page of its own and calls it a success (a Wi-Fi sign-in, an error page) while the offline copy is being made | The wrong page was kept in place of a script, and Cornerfold was blank on that device from then on, on any network | Each file must match its fingerprint, or the copy isn't installed and the next visit tries again (`vite.config.ts`). Copies that already went wrong are replaced |
+| The same, for the text reader and the iPhone photo decoder, which are kept on first use | They stayed broken on that device | A page is never kept as one of these, nor used if an earlier version kept it |
+| Servers that disagree about which version is out | A page with nothing open reloaded 49 times in 12 seconds | At most one reload unasked in five minutes (`src/lib/updates.ts`) |
+| A new version taking over a page that is open, in Chrome 161 (in beta then) | The page reloaded too early and stayed blank in 14 to 32 updates of 100, until reloaded by hand | It waits until the new version is fully in charge: 500 updates, none blank |
+| Scripts, programs to start, files on other computers and `javascript:` links in a PDF that is added | Copied into the export. They did nothing in Cornerfold, but the next program to open the file might act on them | Taken out of everything that is saved (`src/lib/disarm.ts`) |
+
+What was tried and got nowhere: with code of the attacker's already running in the page, sending data to another server by 18
+routes (requests, sockets, beacons, pictures, scripts, styles, fonts, video, frames, forms, workers and more), where the
+other server saw nothing; showing the site inside another one; starting scripts from text; a browser that refuses all
+storage; 300 files at once, a third of them rubbish; iPhone photos that claim to be 4 billion pixels wide; script, outside pictures
+and outside entities in Excel and PowerPoint files; and a version file that is a web page, a list, 5 MB long, or 200,000
+brackets deep.
 
 ## How each promise is kept, and checked
 
@@ -98,6 +118,9 @@ is opened, and that every track is stopped when the scanner closes, when the tab
   same picture. Clipping to a shape that isn't a box counts as the box around it.
 - A page that stays and whose own content is damaged in the middle, or packed in a rare way the PDF library can't undo.
   What it uses can't be told, so it keeps every drawing on a list it shares with a page that was left out.
+- WebRTC. A page's security policy can't switch it off in every browser. Using it to send something out would first take code
+  of the attacker's running in the page, which is what the rest of the policy is there to stop.
+- Buttons that send a form's answers to an address (`SubmitForm`). They are kept, since a form needs them, and a reader asks first.
 - An independent audit, and formal penetration testing.
 - The browser itself, extensions, and the device. An extension allowed to read pages can read an open file.
 - Cloudflare and GitHub. Someone with control of either account could change the site; the daily check would notice, but

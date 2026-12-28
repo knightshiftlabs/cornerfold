@@ -13,7 +13,7 @@ import {
 import { Unzlib } from 'fflate'
 
 const N = PDFName.of
-const keyOf = (r: PDFRef) => `${r.objectNumber} ${r.generationNumber}`
+const [CONTENTS, ANNOTS] = [N('Contents'), N('Annots')] // looked up for every page of a file, for every part it is split into
 const listOf = (doc: PDFDocument, o: PDFObject | undefined): PDFObject[] => {
   const v = doc.context.lookup(o)
   return v instanceof PDFArray ? v.asArray() : []
@@ -21,8 +21,10 @@ const listOf = (doc: PDFDocument, o: PDFObject | undefined): PDFObject[] => {
 
 /** The numbered parts that belong to one page: itself, its content and its notes and fields. */
 function partsOf(doc: PDFDocument, page: PDFPage): PDFRef[] {
-  const contents = page.node.get(N('Contents'))
-  return [page.ref, contents, ...listOf(doc, contents), ...listOf(doc, page.node.get(N('Annots')))].filter((o): o is PDFRef => o instanceof PDFRef)
+  const contents = page.node.get(CONTENTS)
+  const parts = [page.ref]
+  for (const o of [contents, ...listOf(doc, contents), ...listOf(doc, page.node.get(ANNOTS))]) if (o instanceof PDFRef) parts.push(o)
+  return parts
 }
 
 /** Copies these pages of a file, and nothing of its other pages. Returns them in the order asked for. */
@@ -34,11 +36,11 @@ export async function copyOnly(out: PDFDocument, src: PDFDocument, indices: read
 
   // From here to the end of the copying nothing waits, so no other job can meet the emptied pages.
   const ctx = src.context
-  const kept = new Set([...wanted].flatMap((i) => partsOf(src, pages[i]).map(keyOf)))
+  const kept = new Set([...wanted].flatMap((i) => partsOf(src, pages[i]))) // the PDF writer has one object for each number
   const emptied = new Map<PDFRef, PDFObject>()
   const empty = (ref: PDFRef) => {
     const o = ctx.lookup(ref)
-    if (kept.has(keyOf(ref)) || !o || o === PDFNull) return
+    if (kept.has(ref) || !o || o === PDFNull) return
     emptied.set(ref, o)
     ctx.assign(ref, PDFNull)
   }
@@ -68,7 +70,7 @@ function tidy(doc: PDFDocument, page: PDFPage, done: Set<PDFObject>) {
   const ctx = doc.context
   for (const key of page.node.keys()) if (!PAGE_KEYS.has(key)) page.node.delete(key)
 
-  const annots = listOf(doc, page.node.get(N('Annots')))
+  const annots = listOf(doc, page.node.get(ANNOTS))
   const here: PDFObject[] = []
   const actions = new Map<PDFObject, boolean>()
   for (const ref of annots) {
@@ -84,7 +86,7 @@ function tidy(doc: PDFDocument, page: PDFPage, done: Set<PDFObject>) {
     if (more instanceof PDFDict) for (const k of more.keys()) leadsSomewhere(doc, more, k.decodeText(), actions)
     here.push(ref)
   }
-  if (here.length !== annots.length) page.node.set(N('Annots'), ctx.obj(here))
+  if (here.length !== annots.length) page.node.set(ANNOTS, ctx.obj(here))
 
   trimResources(doc, page, done)
 }
@@ -156,10 +158,15 @@ const SHRINKS = new Set(['FlateDecode', 'Fl', 'LZWDecode', 'LZW', 'RunLengthDeco
 const NAME = /\/([^\s()<>[\]{}/%]*)/g
 
 /** Reads every name written in a content stream into `names`; false when it can't be read. */
-const readNames = (stream: PDFObject | undefined, names: Set<PDFName>) =>
-  readStream(stream, (text) => {
-    for (const m of text.matchAll(NAME)) names.add(N(m[1]))
+function readNames(stream: PDFObject | undefined, names: Set<PDFName>) {
+  // A page says the same few names over and over: each is looked up once.
+  const written = new Set<string>()
+  const read = readStream(stream, (text) => {
+    for (const m of text.matchAll(NAME)) written.add(m[1])
   }, 300)
+  for (const name of written) names.add(N(name))
+  return read
+}
 
 /** A page's content as text, or null when it can't be read or is longer than `most` letters. */
 export function contentText(doc: PDFDocument, contents: PDFObject | undefined, most: number): string | null {
@@ -218,7 +225,7 @@ function readStream(stream: PDFObject | undefined, scan: (text: string) => void,
 }
 const latin1 = (b: Uint8Array) => {
   let s = ''
-  for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192))
+  for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192) as unknown as number[])
   return s
 }
 
@@ -287,9 +294,9 @@ function trimResources(doc: PDFDocument, page: PDFPage, done: Set<PDFObject>) {
     if (mask) inside(mask.get(N('G')))
   }
 
-  const contents = page.node.get(N('Contents'))
+  const contents = page.node.get(CONTENTS)
   trim(page.node, ctx.lookup(contents) instanceof PDFArray ? listOf(doc, contents) : contents ? [contents] : [])
-  for (const ref of listOf(doc, page.node.get(N('Annots')))) {
+  for (const ref of listOf(doc, page.node.get(ANNOTS))) {
     const looks = dictOf(dictOf(ref)?.get(N('AP')))
     for (const [, v] of looks?.entries() ?? []) {
       const look = ctx.lookup(v)

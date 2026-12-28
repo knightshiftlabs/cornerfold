@@ -58,6 +58,8 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `leftOut.test.ts` | Pages left out of an export: 28 ways another page can hold on to one, through five kinds of export, and what the pages that stay must keep |
 | `leftOutParts.test.ts` | What the parts of a page that stays may bring along: stamps, drawn letters, masks, patterns, private data, content cut short |
 | `otherViews.test.ts` | Pages that show part of a picture or drawing a redacted page shows: by their edges, placing, clipping, or within other drawings; 800 random placements compared with a count of points |
+| `disarm.test.ts` | Scripts, programs and dangerous addresses in a PDF are gone from what is saved; ordinary links and form sums stay |
+| `unusedParts.test.ts` | The library parts the build leaves out are still unused, and the small stand-in for JSZip does what it should |
 | `fieldNames.test.ts` | Form fields named like something built into JavaScript |
 | `jpeg.test.ts` | Removing a photo's hidden details (camera, date, GPS, previews, comments, trailing data) without touching the picture: baseline, progressive and CMYK files |
 | `photoPrivacy.test.ts` | The same promise end to end: a photo or PNG added through the real import code and exported by the real engine carries none of it |
@@ -127,6 +129,7 @@ that installs with the other packages.
 | `unlock.spec.ts` | Locked and restricted PDFs, wrong passwords, and that the password is left nowhere in the browser |
 | `tools.spec.ts` | Each tool in the Tools menu through its real panel, with every file it makes checked |
 | `sign.spec.ts` | Fill and sign: every kind of form field, locked answers, text placed by clicking or by keyboard, drawn and typed signatures, ticks and crosses, refused characters, undo, and that a signature is stored nowhere. Placement is checked by drawing the exported page |
+| `bad-network.spec.ts` | A network that answers with a page of its own: nothing wrong is kept offline, and the next visit mends it; every file in the offline copy has a fingerprint |
 | `offline.spec.ts` | After one visit, the app reopens, adds a file and exports with the network switched off |
 | `phone.spec.ts` | Screens from 320 pixels wide: nothing wider than the screen, labels on one line, every tool reachable |
 

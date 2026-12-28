@@ -25,10 +25,14 @@ const text = (o: PDFObject | undefined) => (o instanceof PDFString || o instance
 
 // ---- Reading the source ------------------------------------------------------------------------------------
 
-/** The pages of a document by object, to turn a destination into a page number. */
+/**
+ * The pages of a source document by object, to turn a destination into a page number. Worked out once for each file
+ * (its pages never change), not again for every part it is split into.
+ */
+const indexes = new WeakMap<PDFDocument, Map<string, number>>()
 function pageIndexOf(doc: PDFDocument) {
-  const m = new Map<string, number>()
-  doc.getPages().forEach((p, i) => m.set(keyOf(p.ref), i))
+  let m = indexes.get(doc)
+  if (!m) indexes.set(doc, (m = new Map(doc.getPages().map((p, i) => [keyOf(p.ref), i]))))
   return m
 }
 
