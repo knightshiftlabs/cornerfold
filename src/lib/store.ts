@@ -101,7 +101,8 @@ interface State {
   redo: () => void
   setBusy: (label: string | null) => void
   notify: (text: string, opts?: { tone?: Toast['tone']; action?: Toast['action'] }) => void
-  dismissToast: () => void
+  /** Takes a notice down: the one given, if it is still the one showing. */
+  dismissToast: (id: number) => void
 }
 
 const HISTORY_LIMIT = 100
@@ -271,6 +272,6 @@ export const useStore = create<State>((set, get) => {
       if (opts?.tone === 'error' && cancelRequested()) return // the person stopped it; they do not need to be told it failed
       set({ toast: { id: ++toastSeq, text, tone: opts?.tone ?? 'ok', action: opts?.action } })
     },
-    dismissToast: () => set({ toast: null }),
+    dismissToast: (id) => set((s) => (s.toast?.id === id ? { toast: null } : s)),
   }
 })

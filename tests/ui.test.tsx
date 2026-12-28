@@ -50,6 +50,22 @@ const addFourPages = async () => {
   await tick()
 }
 
+describe('notices', () => {
+  it('a notice whose time is up does not take the next one with it (regression: "Saved 4 pictures" was never seen)', async () => {
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    useStore.getState().notify('First')
+    const timer = () => timers.mock.calls.find(([, ms]) => ms === 3000)
+    await vi.waitFor(() => expect(timer()).toBeDefined(), 5000) // it starts once the notice has been drawn, later on a slow machine
+    const timeUp = timer()![0] as () => void
+    timers.mockRestore()
+    // Work that keeps the page busy ends, and says so, just as the first notice's time is up: before the page is drawn again.
+    useStore.getState().notify('Second')
+    timeUp()
+    expect(useStore.getState().toast?.text).toBe('Second')
+    await vi.waitFor(() => expect(text()).toContain('Second'), 5000)
+  })
+})
+
 describe('home screen', () => {
   it('leads with the privacy promise and shows the version', () => {
     expect(text()).toContain('PDF tools that never see your files.')

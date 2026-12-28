@@ -21,6 +21,13 @@ This file is the source for the public page at /changes.html, which is generated
 - Rarely needed parts of the PDF reader (for browsers with WebAssembly switched off, and for two unusual ways of writing Chinese, Japanese and Korean) are now kept for offline use the first time they are needed, not from the first visit.
 - Updated the packages Cornerfold is built and tested with.
 
+## [1.35.1] - 2026-12-28
+
+### Fixed
+- PDFs open and show their pages again in browsers that are not brand new: Chrome and Edge before 145, Firefox before 144, Safari before 26.2, and others built on them. Since 1.27.0 the part that reads PDFs needed features only the newest browsers have, so pages said Preview unavailable, or the file did not open at all.
+- The first letter of text typed on a page is no longer lost when you start typing straight after clicking.
+- A notice such as Saved 4 pictures no longer vanishes the moment it appears, when the one before it was just running out.
+
 ## [1.35.0] - 2026-12-27
 
 ### Added

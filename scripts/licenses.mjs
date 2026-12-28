@@ -66,6 +66,8 @@ for (const [key, { pkg, dir }] of [...found].sort(([a], [b]) => a.localeCompare(
     for (const sub of ['wasm', 'iccs'])
       for (const f of readdirSync(join(dir, sub)).filter((f) => /^licen[cs]e/i.test(f) && !/QUICKJS/i.test(f)).sort())
         parts.push('', `--- ${sub}/${f} ---`, readFileSync(join(dir, sub, f), 'utf8').trim())
+  // Its build for older browsers carries parts of core-js, which supply what those browsers lack.
+  if (pkg.name === 'pdfjs-dist') parts.push('', '--- core-js (https://github.com/zloirock/core-js), inside the build used here ---', readFileSync(join(root, 'scripts', 'notices', 'core-js-mit.txt'), 'utf8').trim())
   if (pkg.name === '@neslinesli93/qpdf-wasm') parts.push('', readFileSync(join(root, 'scripts', 'notices', 'qpdf-apache-2.0.txt'), 'utf8').trim())
   if (pkg.name === 'libheif-js') parts.push('', 'It holds libheif (https://github.com/strukturag/libheif) and libde265 (https://github.com/strukturag/libde265), both under this license, compiled to WebAssembly and unchanged.')
   if (!files.length) parts.push('', `(No license file shipped with this package. Declared license: ${id}.)`)

@@ -1,7 +1,7 @@
 // Where the app gets its workers, engine data and fonts from. This is the website's version: files served from
 // cornerfold.org itself (see vite.config.ts). The one-file build (npm run build:single) swaps this module for
 // platform.single.ts, which carries all of it inside the page instead, so the page also works opened from disk.
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 
 /** True only in the one-file build. */
 export const SINGLE = false
