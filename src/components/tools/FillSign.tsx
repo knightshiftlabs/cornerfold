@@ -154,16 +154,29 @@ export default function FillSign() {
       x -= (armed.size * pt) / 2 / r.width
       y -= (armed.size * pt) / 2 / r.height
     } else if (armed.kind === 'text') y -= (armed.size * pt * 0.6) / r.height
-    // The box for the text takes the keyboard at once. The rest of this click would take it away again, where it lands
-    // beside the box, so it is told not to.
-    opening.current = armed.kind === 'text' && e.pointerType === 'mouse'
+    if (armed.kind === 'text') opening.current = Infinity
     add({ ...armed, x: clamp01(x), y: clamp01(y) } as NewMark)
     setArmed(null)
   }
-  const opening = useRef(false)
+  // The box for the text takes the keyboard at once, while the click that opened it is still going on. The rest of that
+  // click must not take it away again, or the box, still empty, would close: it does where it lands beside the box, and
+  // in Safari anywhere. Until this time (none while the button is down, and a moment longer for what a tap sends after
+  // it) the box holds on to the keyboard; the next press ends it.
+  const opening = useRef(0)
+  useEffect(() => {
+    const down = () => (opening.current = 0)
+    const up = () => (opening.current &&= Math.min(opening.current, performance.now() + 400))
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+    }
+  }, [])
   const keepFocus = (e: ReactMouseEvent) => {
-    if (opening.current && !(e.target as HTMLElement).closest('textarea')) e.preventDefault()
-    opening.current = false
+    if (performance.now() < opening.current && !(e.target as HTMLElement).closest('textarea')) e.preventDefault()
   }
 
   /** What is being drawn right now: the points the pointer has passed through, as fractions of the page. */
@@ -430,6 +443,7 @@ export default function FillSign() {
                     setProblem(null)
                     return true
                   }}
+                  opening={() => performance.now() < opening.current}
                   onDone={(text) => {
                     setEditing(null)
                     if (!text.trim()) remove(m.id)
@@ -566,6 +580,8 @@ function MarkView(props: {
   onEdit: () => void
   onText: (text: string) => boolean
   onDone: (text: string) => void
+  /** The click that opened this box is still going on: it does not end the typing. */
+  opening: () => boolean
 }) {
   const { mark: m, pt, selected, editing } = props
   const [text, setText] = useState(m.kind === 'text' ? m.text : '')
@@ -600,7 +616,12 @@ function MarkView(props: {
           value={text}
           rows={Math.max(1, text.split('\n').length)}
           onChange={(e) => props.onText(e.currentTarget.value) && setText(e.currentTarget.value)}
-          onBlur={() => props.onDone(text)}
+          onBlur={() => {
+            if (!props.opening()) return props.onDone(text)
+            const back = () => area.current?.focus()
+            queueMicrotask(back)
+            setTimeout(back) // Safari takes it once more after that
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
               e.preventDefault()
