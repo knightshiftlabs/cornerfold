@@ -367,14 +367,6 @@ function endSession() {
   old?.compressor.then((c) => c.dispose(), () => {})
 }
 
-/** The same file, or a copy without what it asks its reader to do (disarm.ts) when it asks for anything. */
-async function disarmed(bytes: Uint8Array) {
-  const doc = await loadPdf(bytes)
-  if (!disarm(doc)) return bytes
-  dropUnreachable(doc)
-  return doc.save()
-}
-
 function compressorFor(pages: JobPage[], recipe: Recipe) {
   const key = JSON.stringify([pages, recipe, [...new Set(pages.flatMap((p) => p.marks ?? []).flatMap((m) => (m.kind === 'image' ? [m.imageId] : [])))]])
   if (session?.key !== key) {
@@ -389,7 +381,7 @@ function compressorFor(pages: JobPage[], recipe: Recipe) {
           !recipe.flatten &&
           !recipe.details && // details are written into a rebuilt copy, as every other export does
           !Object.keys(recipe.fields?.[first.id] ?? {}).length
-        const base = untouched ? await disarmed(first.bytes) : await build(pages, recipe)
+        const base = untouched ? first.bytes : await build(pages, recipe)
         const c = new Compressor(base, browserCodec, budgetsFor((navigator as { deviceMemory?: number }).deviceMemory), recipe.details)
         await c.init()
         return c

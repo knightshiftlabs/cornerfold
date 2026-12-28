@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import JSZip from 'jszip'
 import * as unused from '../src/lib/unusedParts'
-import { Zip } from '../src/lib/zip'
+import * as asJSZip from '../src/lib/zip'
 
 const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(join(dir, f.name)) : /\.js$/.test(f.name) ? [join(dir, f.name)] : []))
 const imports = (dir: string, name: string) => files(dir).filter((f) => new RegExp(`(from |require\\()['"]${name}['"]`).test(readFileSync(f, 'utf8'))).map((f) => f.slice(dir.length + 1)).sort()
@@ -32,7 +32,14 @@ describe('library parts left out of the build', () => {
   })
 })
 
+const { Zip } = asJSZip
 describe('the stand-in for JSZip', () => {
+  it('has all that mammoth calls, where mammoth looks for it', () => {
+    const asked = readFileSync('node_modules/mammoth/lib/zipfile.js', 'utf8').matchAll(/JSZip\.(\w+)/g)
+    expect([...new Set([...asked].map((m) => m[1]))]).toEqual(['loadAsync'])
+    expect(asJSZip.loadAsync).toBeTypeOf('function')
+  })
+
   it('reads and writes parts as JSZip does', async () => {
     const theirs = new JSZip()
     theirs.file('word/document.xml', '<é/>').file('word/media/1.png', new Uint8Array([1, 2, 255])).folder('empty')

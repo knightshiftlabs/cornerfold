@@ -26,4 +26,6 @@ export class Zip {
     return zipSync(Object.fromEntries(this.parts), { level: 0 }).buffer as ArrayBuffer
   }
 }
-export default Zip
+
+/** How mammoth asks for it. In the build it sees this whole file as its JSZip. */
+export const loadAsync = Zip.loadAsync
