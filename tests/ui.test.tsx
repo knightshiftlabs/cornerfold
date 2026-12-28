@@ -54,14 +54,15 @@ describe('notices', () => {
   it('a notice whose time is up does not take the next one with it (regression: "Saved 4 pictures" was never seen)', async () => {
     const timers = vi.spyOn(globalThis, 'setTimeout')
     useStore.getState().notify('First')
-    await tick()
-    const timeUp = timers.mock.calls.find(([, ms]) => ms === 3000)![0] as () => void
+    const timer = () => timers.mock.calls.find(([, ms]) => ms === 3000)
+    await vi.waitFor(() => expect(timer()).toBeDefined(), 5000) // it starts once the notice has been drawn, later on a slow machine
+    const timeUp = timer()![0] as () => void
     timers.mockRestore()
     // Work that keeps the page busy ends, and says so, just as the first notice's time is up: before the page is drawn again.
     useStore.getState().notify('Second')
     timeUp()
-    await tick()
-    expect(text()).toContain('Second')
+    expect(useStore.getState().toast?.text).toBe('Second')
+    await vi.waitFor(() => expect(text()).toContain('Second'), 5000)
   })
 })
 
