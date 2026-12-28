@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 import { OCR_LANGUAGES } from './src/lib/ocrLanguages'
 import { TOOL_PAGES, toolPageHtml } from './src/lib/toolPages'
@@ -102,6 +103,13 @@ const NEVER_A_PAGE = {
   cachedResponseWillBeUsed: async ({ cachedResponse }: { cachedResponse?: Response }) => (cachedResponse && !/html/i.test(cachedResponse.headers.get('content-type') || '') ? cachedResponse : null),
 }
 
+/** Library parts that nothing here uses, or that something already here does as well (see the two files). */
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+export const LIGHTER = {
+  ...Object.fromEntries(['node-html-better-parser', 'culori', 'html-entities', 'xmlbuilder'].map((name) => [name, here('./src/lib/unusedParts.ts')])),
+  jszip: here('./src/lib/zip.ts'),
+}
+
 function startPages(): Plugin {
   return {
     name: 'cornerfold-start-pages',
@@ -178,7 +186,9 @@ export default defineConfig({
         // The locking engine (.wasm) is cached too, so Protect with password works offline like everything else.
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,txt,wasm,bcmap,pfb,ttf,icc}'],
         // The link-preview image is for chat apps and social sites, not for the app itself.
-        globIgnores: ['og.png', 'ocr/**', 'assets/{libheif,heic.worker}-*'],
+        // Nor are pdf.js's stand-ins for browsers with WebAssembly switched off, or the tables for the UTF-8 and UTF-32 ways
+        // of writing Chinese, Japanese and Korean, which PDFs hardly ever use: like the parts below, they are kept once used.
+        globIgnores: ['og.png', 'ocr/**', 'assets/{libheif,heic.worker}-*', 'pdfjs/**/*_nowasm_fallback.js', 'pdfjs/**/*-UTF{8,32}-*.bcmap'],
         // Text recognition's engine and data: kept the first time they are used, then served from that copy, so OCR
         // works offline after one use. A new engine has a new folder; the old one's files age out of the cache.
         runtimeCaching: [
@@ -204,6 +214,12 @@ export default defineConfig({
             handler: 'CacheFirst',
             options: { cacheName: 'heic', plugins: [NEVER_A_PAGE], fetchOptions: { cache: 'no-cache' }, expiration: { maxEntries: 4, purgeOnQuotaError: true } },
           },
+          // The rarely used parts of pdf.js left out above. Everything else of it is in the offline copy, which answers first.
+          {
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/pdfjs/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'pdfjs-rare', plugins: [NEVER_A_PAGE], fetchOptions: { cache: 'no-cache' }, expiration: { maxEntries: 30, purgeOnQuotaError: true } },
+          },
         ],
         // pdf.js worker is ~1 MB; cache it so the app works fully offline.
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
@@ -219,6 +235,7 @@ export default defineConfig({
   // Preact's compatibility layer stands in for React: same API, about 35 KB less to download.
   resolve: {
     alias: {
+      ...LIGHTER,
       react: 'preact/compat',
       'react-dom/client': 'preact/compat/client',
       'react-dom': 'preact/compat',

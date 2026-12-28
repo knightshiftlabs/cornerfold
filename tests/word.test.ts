@@ -1,6 +1,6 @@
 // Word to PDF: what a .docx holds comes out as real, selectable text, laid out on the document's own page size.
 import { describe, expect, it } from 'vitest'
-import JSZip from 'jszip'
+import { Zip } from '../src/lib/zip'
 import { describeNotes, htmlToBlocks, NotWordError, readPictureSizes, readSetup, readWord } from '../src/lib/wordRead'
 import { cleanText, layOut } from '../src/lib/wordLayout'
 import { pageSize, pdfText, sampleDocx, sectionedDocx } from './helpers/word'
@@ -85,7 +85,7 @@ describe('Word to PDF', () => {
   })
 
   it('reads whether the body font has serifs, and the body text size', async () => {
-    const setup = async (font?: string) => readSetup(await JSZip.loadAsync(await sampleDocx({ font })))
+    const setup = async (font?: string) => readSetup(await Zip.loadAsync(await sampleDocx({ font })))
     expect(await setup('Times New Roman')).toMatchObject({ serif: true, base: 11 })
     expect(await setup('Calibri')).toMatchObject({ serif: false })
     expect(await setup('Open Sans')).toMatchObject({ serif: false })
@@ -99,7 +99,7 @@ describe('Word to PDF', () => {
   })
 
   it('reads picture sizes from current and older Word files, skipping drawn shapes', async () => {
-    const zip = new JSZip()
+    const zip = new Zip()
     zip.file(
       'word/document.xml',
       `<w:document xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:v="v"><w:body>
@@ -114,9 +114,9 @@ describe('Word to PDF', () => {
 
   it('refuses a file that is not a Word document', async () => {
     await expect(wordToPdf(new TextEncoder().encode('not a zip'), 'x')).rejects.toBeInstanceOf(NotWordError)
-    const zip = new JSZip()
+    const zip = new Zip()
     zip.file('content.xml', '<x/>')
-    await expect(wordToPdf(await zip.generateAsync({ type: 'uint8array' }), 'x')).rejects.toBeInstanceOf(NotWordError)
+    await expect(wordToPdf(new Uint8Array(await zip.generateAsync()), 'x')).rejects.toBeInstanceOf(NotWordError)
   })
 })
 
