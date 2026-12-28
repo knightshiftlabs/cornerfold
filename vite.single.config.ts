@@ -23,6 +23,8 @@ export default defineConfig({
       { find: 'react/jsx-dev-runtime', replacement: 'preact/jsx-dev-runtime' },
       { find: 'react-dom', replacement: 'preact/compat' },
       { find: /^react$/, replacement: 'preact/compat' },
+      // As in vite.config.ts: the build of pdf.js for browsers that are not brand new.
+      { find: /^pdfjs-dist$/, replacement: 'pdfjs-dist/legacy/build/pdf.mjs' },
       // The one swap: where workers and engine data come from (see src/lib/platform.single.ts).
       { find: /^(\.\.?\/)+(lib\/)?platform$/, replacement: here('src/lib/platform.single.ts') },
     ],
