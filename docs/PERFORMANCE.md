@@ -4,25 +4,36 @@ Measured numbers, not estimates. Each section says how it was measured and on wh
 
 ## Opening the page
 
-[Lighthouse](https://developer.chrome.com/docs/lighthouse) 12.8 on the production build, served locally (the live site
-is the same build, served with stronger compression), 5 December 2026:
+[Lighthouse](https://developer.chrome.com/docs/lighthouse) 12.8 on the production build, served locally with Brotli
+compression (as the live site is, at a lighter setting), Chrome 158, 28 December 2026, two runs each:
 
-| | Phone (Lighthouse's mobile preset, CPU slowed 4×) | Desktop |
-|---|---|---|
-| Performance | 99, 99 and 89 over three runs | 100 |
-| Accessibility | 100 | 100 |
-| Best Practices | 100 | 100 |
-| SEO | 100 | 100 |
-| Largest Contentful Paint | 1.7 s | 0.5 s |
-| Total Blocking Time | 0–10 ms (420 ms in the 89 run) | 0 ms |
-| Cumulative Layout Shift | 0 | 0 |
+| Phone (Lighthouse's mobile preset, CPU slowed 4×) | 1.28.0 | 1.35.0 | After 1.35.0 |
+|---|---|---|---|
+| Performance | 97, 97 | 96, 96 | 96, 96 |
+| Largest Contentful Paint | 2.2–2.3 s | 2.3 s | 2.3 s |
+| Total Blocking Time | 0–10 ms | 90 ms | 70 ms |
 
-The 89 was the first run, where the test browser's own start-up work landed in the measurement; the PDF engine was not
-loaded in any run. Lighthouse scores are not checked in CI, because they vary from run to run.
+Accessibility, Best Practices and SEO are 100 in every run. On a desktop, without compression, Performance is 99. Served
+without compression the phone score is 82 to 84: nearly all of the time is downloading. Lighthouse scores are not checked in
+CI, because they vary from run to run.
 
-**Starting JavaScript:** 59.2 KB compressed (the page's scripts and what they import straight away; pdf.js and the
+**Starting JavaScript:** 77.9 KB compressed (the page's scripts and what they import straight away; pdf.js and the
 tools load when they are first needed). CI fails a change that takes it over **100 KB** (`scripts/check-size.mjs`).
 A size comes out the same on every run, so that check cannot be flaky.
+
+**What is downloaded later:**
+
+| | 1.35.0 | After 1.35.0 |
+|---|---|---|
+| The offline copy, compressed | 4.19 MB in 279 files | 3.18 MB in 249 files |
+| The offline copy, as stored | 9.2 MB | 7.3 MB |
+| Read text in scans, its first script (not compressed) | 580 KB | 24 KB |
+| The engine that writes PDFs (not compressed) | 657 KB | 545 KB |
+| The Word reader (not compressed) | 324 KB | 187 KB |
+
+The text reader had pulled in a whole second copy of the PDF writer for one small function. The rest was parts of
+libraries that nothing here uses (`src/lib/unusedParts.ts`), a zip library where another was already there (`src/lib/zip.ts`),
+and rarely needed files in the offline copy.
 
 ## Working with files
 
@@ -30,40 +41,45 @@ A size comes out the same on every run, so that check cannot be flaky.
 files: text pages like a report (40 lines each), full-page photos like a phone scan (2400×3400 JPEG each, plus one
 smaller page), and ten files added at once.
 
-Measured on a 2-core Intel Xeon at 2.1 GHz with 8 GB of memory, Linux, Chrome 153, 5 December 2026:
+Measured on a 2-core Intel Xeon at 2.1 GHz with 8 GB of memory, Linux, Chrome 158, 28 December 2026, after 1.35.0. The
+range is over three runs, taken in turns with 1.35.0; the compress column has one run for the last version of that code:
 
 | Files | Size | Pages | Open | Export | Split | Compress | Most memory |
 |---|---|---|---|---|---|---|---|
-| 5 pages of text | 0.01 MB | 5 | 0.5 s | 0.1 s | 0.1 s | 0.1 s | 532 MB |
-| 100 pages of text | 0.2 MB | 100 | 0.9 s | 0.2 s | 0.2 s | 0.2 s | 647 MB |
-| 500 pages of text | 1 MB | 500 | 1.4 s | 0.7 s | 0.5 s | 0.6 s | 886 MB |
-| 20 full-page photos | 14 MB | 21 | 0.9 s | 0.7 s | 0.4 s | 2.5 s | 1,445 MB |
-| 60 full-page photos | 43 MB | 61 | 1.3 s | 1.2 s | 1.0 s | 6.3 s | 1,731 MB |
-| 10 files of 20 pages | 0.4 MB | 200 | 0.9 s | 0.4 s | 0.3 s | 0.5 s | 725 MB |
+| 5 pages of text | 0.01 MB | 5 | 0.8 s | 0.1–0.2 s | 0.1 s | 0.1 s | 477–503 MB |
+| 100 pages of text | 0.2 MB | 100 | 1.0 s | 0.4–0.5 s | 0.3–0.4 s | 0.2 s | 605–630 MB |
+| 500 pages of text | 1 MB | 500 | 1.8–3.5 s | 0.6–0.9 s | 1.0–1.1 s | 0.8 s | 895–907 MB |
+| 20 full-page photos | 14 MB | 21 | 0.8–1.3 s | 0.6–0.9 s | 0.3–0.5 s | 2.5 s | 1,134–1,152 MB |
+| 60 full-page photos | 43 MB | 61 | 1.8–1.9 s | 1.2–1.3 s | 0.5 s | 6.2 s | 1,398–1,454 MB |
+| 10 files of 20 pages | 0.4 MB | 200 | 1.1–1.6 s | 0.5–0.7 s | 0.4–0.5 s | 0.6 s | 688–711 MB |
+
+Everything but splitting is within the spread between runs of 1.35.0 measured beside it. **Splitting 500 pages** took 0.6–0.7 s
+in 1.28.0, 1.3–1.5 s in 1.35.0 and 1.0–1.1 s now. What is left of the difference is the care, since 1.32.1, that no part
+keeps anything of the pages it doesn't have.
 
 What each column means:
 
 - **Open:** from choosing the files to every page being in the list and the first thumbnail drawn. Other thumbnails
-  are drawn as they scroll into view.
+  are drawn as they scroll into view. It is timed on a first visit, while the offline copy is still being downloaded; with
+  that done, 500 pages take 0.8 s.
 - **Export:** clicking Export until the merged PDF has downloaded.
 - **Split:** clicking "Split into separate PDFs" until the ZIP has downloaded.
 - **Compress:** opening Compress until the Balanced level shows its real size. The window compresses the file for
   real to show it, so downloading afterwards is immediate.
 - **Most memory:** the highest total memory of every Chrome process during the run (the browser itself, the page, its
-  workers and the graphics process), read from the operating system. Chrome with an empty page takes about
-  500 MB of that. Photos cost the most, because each one is held as pixels while it is drawn or compressed.
-
-Two runs on the same machine agreed to within about 0.3 s per step.
+  workers and the graphics process), read from the operating system. Chrome with an empty page takes about 300 MB of
+  that. What several processes share is counted once. Until 28 December 2026 it was counted once for each of them, so the
+  memory figures further down this page are several hundred MB too high; compare them only with one another.
 
 **On something slower.** The same run with the page's processor slowed 4 times and 4 GB of memory reported, as a cheap
-phone might (`DEVICE_MEMORY=4 CPU_SLOWDOWN=4 npm run bench`), 24 December 2026. The slowing covers the page, not its
+phone might (`DEVICE_MEMORY=4 CPU_SLOWDOWN=4 npm run bench`), 28 December 2026. The slowing covers the page, not its
 workers, so this is a hint and not a phone:
 
 | Files | Open | Export | Split | Compress | Most memory |
 |---|---|---|---|---|---|
-| 500 pages of text | 6.1 s | 2.4 s | 2.0 s | 2.4 s | 1,195 MB |
-| 20 full-page photos | 2.6 s | 0.9 s | 0.6 s | 4.5 s | 1,531 MB |
-| 60 full-page photos | 5.4 s | 1.8 s | 0.8 s | 12.3 s | 1,740 MB |
+| 500 pages of text | 6.3 s | 1.4 s | 2.2 s | 2.7 s | 806 MB |
+| 20 full-page photos | 2.4 s | 0.7 s | 0.5 s | 4.0 s | 1,153 MB |
+| 60 full-page photos | 4.6 s | 1.6 s | 0.8 s | 9.8 s | 1,358 MB |
 
 **Not measured yet:** fitting a file under a size limit (it compresses several times to find the right level, and is
 the slowest job: over a minute for two photo pages on a slow machine), phones, Firefox and Safari.

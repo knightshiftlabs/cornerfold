@@ -2,7 +2,8 @@
 // is not at 0,0 too, and they are invisible, searchable text that leaves the page looking as it did.
 import { describe, expect, it } from 'vitest'
 import { PDFDocument, degrees } from '@cantoo/pdf-lib'
-import { addTextLayer, codesFor, placeWords, type SeenWord } from '../src/lib/ocrLayer'
+import { addTextLayer, codesFor } from '../src/lib/ocrLayer'
+import { placeWords, type SeenWord } from '../src/lib/placeWords'
 
 const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
 const open = (bytes: Uint8Array) => pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, verbosity: 0 }).promise

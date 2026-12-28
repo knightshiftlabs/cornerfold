@@ -4,7 +4,7 @@ import type { DocDetails } from './details'
 import { arrayMove } from '@dnd-kit/sortable'
 import { DEFAULT_PAPER, type Paper } from './paper'
 import type { FieldValue, Mark, MarkImage } from './marks'
-import type { PlacedWord } from './ocrLayer'
+import type { PlacedWord } from './placeWords'
 
 /** One page on the desk. `rotation` is cumulative degrees so animations never spin backwards. */
 export interface Page {

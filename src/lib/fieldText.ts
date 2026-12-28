@@ -6,7 +6,8 @@ import {
   type PDFDocument, type PDFTextField,
 } from '@cantoo/pdf-lib'
 import { devicePicture, measure, searchFont, wordSpots, type Look } from './scriptText'
-import { wordOperators, type PlacedWord } from './ocrLayer'
+import { wordOperators } from './ocrLayer'
+import type { PlacedWord } from './placeWords'
 
 /** The size the form asks for (0 means "fit"), from its default appearance string such as "/Helv 10 Tf 0 g". */
 function askedSize(field: PDFTextField) {

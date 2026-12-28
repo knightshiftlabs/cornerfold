@@ -3,6 +3,7 @@
 // app's code and styles into single pieces with every worker and asset inlined; scripts/build-single.mjs then puts
 // them, and the engine data, into the page. The website's own build is vite.config.ts and is not touched.
 import { defineConfig } from 'vite'
+import { LIGHTER } from './vite.config'
 import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath } from 'node:url'
 
@@ -16,6 +17,7 @@ export default defineConfig({
   base: './',
   resolve: {
     alias: [
+      ...Object.entries(LIGHTER).map(([find, replacement]) => ({ find, replacement })),
       { find: 'react-dom/client', replacement: 'preact/compat/client' },
       { find: 'react/jsx-runtime', replacement: 'preact/jsx-runtime' },
       { find: 'react/jsx-dev-runtime', replacement: 'preact/jsx-dev-runtime' },

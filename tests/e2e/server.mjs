@@ -84,12 +84,17 @@ export function headersFor(rules, path) {
  * Starts a server for a built copy of the site. `hidden` holds paths that answer 404 as if they had been
  * removed, which is what happens to old hashed files when a new version is deployed.
  */
-export function startServer({ root = 'dist', port = 0, headersFile = 'public/_headers', redirectsFile = 'public/_redirects', hidden = new Set() } = {}) {
+export function startServer({ root = 'dist', port = 0, headersFile = 'public/_headers', redirectsFile = 'public/_redirects', hidden = new Set(), hijack = null } = {}) {
   const base = resolve(root)
   const rules = parseHeaders(readFileSync(headersFile, 'utf8'))
   const rewrites = parseRewrites(existsSync(redirectsFile) ? readFileSync(redirectsFile, 'utf8') : '')
   const server = createServer(async (req, res) => {
     const requested = decodeURIComponent(new URL(req.url, 'http://local').pathname)
+    // A network that answers with a page of its own (a Wi-Fi sign-in) and says all is well.
+    if (hijack?.(requested, req.headers)) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+      return res.end('<!doctype html><title>Sign in to the Wi-Fi</title>')
+    }
     const headers = headersFor(rules, requested)
     // Safari's engine (WebKit) obeys "upgrade-insecure-requests" even for 127.0.0.1, so on this plain-http test server
     // the app never loads. Only when the Firefox and Safari run is asked for is that one directive left out; the live

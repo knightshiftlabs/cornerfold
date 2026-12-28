@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto'
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 import { OCR_LANGUAGES } from './src/lib/ocrLanguages'
 import { TOOL_PAGES, toolPageHtml } from './src/lib/toolPages'
@@ -82,6 +84,32 @@ const VERSION = process.env.npm_package_version ?? 'dev'
 // their own parts by address, in code that isn't Cornerfold's to change. A browser applies both policies.
 const SCRIPT_RULE = "require-trusted-types-for 'script'; trusted-types default"
 
+// What the offline copy may keep. A network can answer with a page of its own (a Wi-Fi sign-in, an error page) and still
+// say all is well; kept as a script, that would break Cornerfold on that device for good. So every file kept from the
+// start must match its fingerprint, or the copy isn't installed and the next visit tries again; and it is asked for past
+// the browser's own cache, which may hold the same bad answer. Of the files kept when first used, none is ever a page.
+const fingerprinted = (entries: { url: string; revision: string | null; size: number; integrity?: string }[]) => ({
+  manifest: entries.map((e) => {
+    const from = join('dist', e.url)
+    if (!existsSync(from)) return e // the web app's manifest, which the plugin writes itself
+    const bytes = readFileSync(from)
+    return { ...e, revision: createHash('sha256').update(bytes).digest('hex').slice(0, 10), integrity: `sha256-${createHash('sha256').update(bytes).digest('base64')}` }
+  }),
+  warnings: [],
+})
+const NEVER_A_PAGE = {
+  // These run in the service worker, on their own: nothing outside them can be used in them.
+  cacheWillUpdate: async ({ response }: { response: Response }) => (response.status === 200 && !/html/i.test(response.headers.get('content-type') || '') ? response : null),
+  cachedResponseWillBeUsed: async ({ cachedResponse }: { cachedResponse?: Response }) => (cachedResponse && !/html/i.test(cachedResponse.headers.get('content-type') || '') ? cachedResponse : null),
+}
+
+/** Library parts that nothing here uses, or that something already here does as well (see the two files). */
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+export const LIGHTER = {
+  ...Object.fromEntries(['node-html-better-parser', 'culori', 'html-entities', 'xmlbuilder'].map((name) => [name, here('./src/lib/unusedParts.ts')])),
+  jszip: here('./src/lib/zip.ts'),
+}
+
 function startPages(): Plugin {
   return {
     name: 'cornerfold-start-pages',
@@ -112,6 +140,8 @@ export default defineConfig({
     ocrFiles(),
     startPages(),
     VitePWA({
+      // The icons are in the list of files below, with their fingerprints; listed twice, the whole list would be refused.
+      includeManifestIcons: false,
       // A new version waits until the page says it may take over (src/lib/updates.ts), so open files are never lost to a reload.
       registerType: 'prompt',
       // Registered by the app's own code, not by an injected script.
@@ -152,10 +182,14 @@ export default defineConfig({
       },
       workbox: {
         clientsClaim: true,
+        manifestTransforms: [fingerprinted],
         // The locking engine (.wasm) is cached too, so Protect with password works offline like everything else.
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,txt,wasm,bcmap,pfb,ttf,icc}'],
-        // The link-preview image is for chat apps and social sites, not for the app itself.
-        globIgnores: ['og.png', 'ocr/**', 'assets/{libheif,heic.worker}-*'],
+        // The link-preview image is for chat apps and social sites, and the big icons are for the device when Cornerfold is
+        // installed on it, not for the app itself.
+        // Nor are pdf.js's stand-ins for browsers with WebAssembly switched off, or the tables for the UTF-8 and UTF-32 ways
+        // of writing Chinese, Japanese and Korean, which PDFs hardly ever use: like the parts below, they are kept once used.
+        globIgnores: ['og.png', 'icon-512.png', 'icon-maskable-512.png', 'ocr/**', 'assets/{libheif,heic.worker}-*', 'pdfjs/**/*_nowasm_fallback.js', 'pdfjs/**/*-UTF{8,32}-*.bcmap'],
         // Text recognition's engine and data: kept the first time they are used, then served from that copy, so OCR
         // works offline after one use. A new engine has a new folder; the old one's files age out of the cache.
         runtimeCaching: [
@@ -173,13 +207,19 @@ export default defineConfig({
           {
             urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/ocr/'),
             handler: 'CacheFirst',
-            options: { cacheName: 'ocr', expiration: { maxEntries: 60, purgeOnQuotaError: true } },
+            options: { cacheName: 'ocr', plugins: [NEVER_A_PAGE], fetchOptions: { cache: 'no-cache' }, expiration: { maxEntries: 60, purgeOnQuotaError: true } },
           },
           // The decoder for iPhone photos, in the same way: Safari never needs it, and nor do most people.
           {
             urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/assets\/(libheif|heic\.worker)-/.test(url.pathname),
             handler: 'CacheFirst',
-            options: { cacheName: 'heic', expiration: { maxEntries: 4, purgeOnQuotaError: true } },
+            options: { cacheName: 'heic', plugins: [NEVER_A_PAGE], fetchOptions: { cache: 'no-cache' }, expiration: { maxEntries: 4, purgeOnQuotaError: true } },
+          },
+          // The rarely used parts of pdf.js left out above. Everything else of it is in the offline copy, which answers first.
+          {
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/pdfjs/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'pdfjs-rare', plugins: [NEVER_A_PAGE], fetchOptions: { cache: 'no-cache' }, expiration: { maxEntries: 30, purgeOnQuotaError: true } },
           },
         ],
         // pdf.js worker is ~1 MB; cache it so the app works fully offline.
@@ -196,6 +236,7 @@ export default defineConfig({
   // Preact's compatibility layer stands in for React: same API, about 35 KB less to download.
   resolve: {
     alias: {
+      ...LIGHTER,
       react: 'preact/compat',
       'react-dom/client': 'preact/compat/client',
       'react-dom': 'preact/compat',

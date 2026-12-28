@@ -55,10 +55,17 @@ export async function checkLatest(get: typeof fetch = getter ?? fetch) {
   }
 }
 
+/**
+ * While a release spreads, one server can answer with the new build and the next with the old one. A page that reloaded
+ * for each answer would never stop, so it does so by itself only this often; in between, the bar offers it.
+ */
+export const RELOAD_GAP_MS = 5 * 60_000
 const once = (build: string) => {
   try {
-    if (sessionStorage.getItem('cornerfold.reloadedFor') === build) return false
-    sessionStorage.setItem('cornerfold.reloadedFor', build)
+    const [last, when] = (sessionStorage.getItem('cornerfold.reloadedFor') ?? '').split(' ')
+    const since = Date.now() - Number(when)
+    if (last === build || (since >= 0 && since < RELOAD_GAP_MS)) return false
+    sessionStorage.setItem('cornerfold.reloadedFor', `${build} ${Date.now()}`)
     return true
   } catch {
     return false

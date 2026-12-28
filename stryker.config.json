@@ -11,6 +11,7 @@
     "src/lib/marks.ts",
     "src/lib/redactGeometry.ts",
     "src/lib/leftOut.ts",
+    "src/lib/disarm.ts",
     "src/lib/otherViews.ts",
     "src/lib/actualText.ts",
     "src/lib/said.ts",

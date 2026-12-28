@@ -6,7 +6,7 @@ import { PDFJS_DATA, pdfjsWorker } from './platform'
 import type { Source } from './store'
 import { pixelBoxes, type Box } from './redactGeometry'
 import { wordsClear, type Piece } from './findText'
-import type { PlacedWord } from './ocrLayer'
+import type { PlacedWord } from './placeWords'
 import { plain } from './bytes'
 import { restartable } from './restartable'
 

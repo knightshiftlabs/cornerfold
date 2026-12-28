@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { CHECK_EVERY_MS, canReloadUnasked, checkLatest, startUpdates, useUpdate } from '../src/lib/updates'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CHECK_EVERY_MS, RELOAD_GAP_MS, canReloadUnasked, checkLatest, startUpdates, useUpdate } from '../src/lib/updates'
 import { useStore, type Page, type Source } from '../src/lib/store'
 import type { RegisterOptions } from './stubs/pwaRegister'
 
@@ -195,5 +195,54 @@ describe('knowing that the live site is newer', () => {
     await vi.waitFor(() => expect(useUpdate.getState().ready).toBe(true))
     expect(useUpdate.getState().latest).toBe('1.30.0')
     expect(f.reload).not.toHaveBeenCalled()
+  })
+})
+
+describe('servers that disagree about which build is out', () => {
+  const setup = () => {
+    const kept = new Map<string, string>()
+    const reload = vi.fn()
+    vi.stubGlobal('sessionStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) })
+    vi.stubGlobal('location', { reload })
+    Object.defineProperty(globalThis, 'document', { value: { addEventListener: vi.fn(), visibilityState: 'visible', querySelector: () => ({ getAttribute: () => 'mine' }) }, configurable: true })
+    const says = (body: unknown) => checkLatest((async () => new Response(typeof body === 'string' ? body : JSON.stringify(body))) as never)
+    return { reload, says }
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  it('reloads by itself once, not for each answer, and offers it in the bar meanwhile', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { reload, says } = setup()
+    for (let i = 0; i < 20; i++) await says({ build: `b${i % 2}`, version: '9.9.9' })
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(useUpdate.getState().behind).toBe(true)
+    // A build that really comes out later is taken as before; the same one never twice.
+    vi.setSystemTime(Date.now() + RELOAD_GAP_MS)
+    await says({ build: 'b0', version: '9.9.9' })
+    expect(reload).toHaveBeenCalledTimes(1)
+    await says({ build: 'later', version: '9.9.10' })
+    expect(reload).toHaveBeenCalledTimes(2)
+  })
+
+  it('reloads after the clock was set back, and not at all where nothing can be remembered', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { reload, says } = setup()
+    await says({ build: 'one' })
+    vi.setSystemTime(Date.now() - 86_400_000)
+    await says({ build: 'two' })
+    expect(reload).toHaveBeenCalledTimes(2)
+    vi.stubGlobal('sessionStorage', undefined)
+    await says({ build: 'three' })
+    expect(reload).toHaveBeenCalledTimes(2)
+  })
+
+  it('makes nothing of an answer that is not what the site sends', async () => {
+    const { reload, says } = setup()
+    for (const body of ['<html>Sign in</html>', '[1,2]', 'null', '7', '""', '['.repeat(100_000), { build: 7 }, { build: { x: 1 } }, {}]) await says(body)
+    expect(reload).not.toHaveBeenCalled()
+    expect(useUpdate.getState().behind).toBe(false)
   })
 })

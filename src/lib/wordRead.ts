@@ -7,7 +7,7 @@ export { isOldOffice } from './package'
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 import { LABEL_MARK, readLists, readStyleNumbering, writeLabels } from './wordNumbering'
 import { boundedZip, ZipTooLargeError } from './safeZip'
-import JSZip from 'jszip'
+import { Zip } from './zip'
 import mammoth from 'mammoth'
 
 // ---- What a document is made of, once read -----------------------------------------------------------------
@@ -246,7 +246,7 @@ const EMU_PER_POINT = 12700
  * (wp:extent for current files, a VML style for old ones), apart from the picture's own pixel size. Charts and
  * drawn shapes, which mammoth leaves out, are not counted.
  */
-export async function readPictureSizes(zip: JSZip): Promise<([number, number] | null)[]> {
+export async function readPictureSizes(zip: Zip): Promise<([number, number] | null)[]> {
   const text = await zip.file('word/document.xml')?.async('string')
   if (!text) return []
   const doc = new DOMParser({ errorHandler: () => {} }).parseFromString(text, 'text/xml') as unknown as Document
@@ -448,7 +448,7 @@ export function readEdge(doc: Document): Edge {
 }
 
 /** Reads each section's page, from its w:sectPr, with the headers and footers it uses. */
-async function readSections(zip: JSZip, doc: Document): Promise<Section[]> {
+async function readSections(zip: Zip, doc: Document): Promise<Section[]> {
   const rels = await zip.file('word/_rels/document.xml.rels')?.async('string')
   const targets = new Map<string, string>()
   if (rels) for (const r of Array.from(xml(rels).getElementsByTagName('Relationship'))) targets.set(r.getAttribute('Id') ?? '', r.getAttribute('Target') ?? '')
@@ -515,7 +515,7 @@ async function readSections(zip: JSZip, doc: Document): Promise<Section[]> {
 }
 
 /** Reads the pages, margins, headers and footers, body text size and whether the body font has serifs. */
-export async function readSetup(zip: JSZip): Promise<Setup> {
+export async function readSetup(zip: Zip): Promise<Setup> {
   const setup: Setup = { size: A4, margins: { top: 72, right: 72, bottom: 72, left: 72 }, base: 11, serif: false, sections: [], evenAndOdd: false }
   const parse = async (path: string) => {
     const text = await zip.file(path)?.async('string')
@@ -557,7 +557,7 @@ const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
  * paragraph after each paragraph that ends a section, so the layout knows where the page size, margins, columns,
  * headers and footers change. Returned unchanged (and not rewritten) when there is nothing to add.
  */
-async function prepare(zip: JSZip, bytes: ArrayBuffer): Promise<ArrayBuffer> {
+async function prepare(zip: Zip, bytes: ArrayBuffer): Promise<ArrayBuffer> {
   const text = await zip.file('word/document.xml')!.async('string')
   const doc = xml(text)
   // What was moved after each paragraph, so a section's end goes after its text boxes too.
@@ -588,7 +588,7 @@ async function prepare(zip: JSZip, bytes: ArrayBuffer): Promise<ArrayBuffer> {
   })
   if (!changed) return bytes
   zip.file('word/document.xml', new XMLSerializer().serializeToString(doc as never))
-  return zip.generateAsync({ type: 'arraybuffer' })
+  return zip.generateAsync()
 }
 
 /** What was left out or changed, to tell the person. */
@@ -604,10 +604,10 @@ export class NotWordError extends Error {}
 
 /** What a .docx file holds, ready to lay out. */
 export async function readWord(bytes: Uint8Array): Promise<{ blocks: Block[]; setup: Setup }> {
-  let zip: JSZip
+  let zip: Zip
   try {
     bytes = boundedZip(bytes)
-    zip = await JSZip.loadAsync(bytes)
+    zip = await Zip.loadAsync(bytes)
   } catch (e) {
     if (e instanceof ZipTooLargeError) throw e
     throw new NotWordError()

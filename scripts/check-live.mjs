@@ -82,7 +82,9 @@ async function check() {
   const rules = parseHeaders(readFileSync(headersFile, 'utf8'))
   const asset = built.find((f) => /assets\/.*\.js$/.test(f))
   for (const path of ['/', '/privacy', '/og.png', asset && addressOf(asset)].filter(Boolean)) {
-    const live = (await get(path)).headers
+    // Asked for as a new address, so the answer isn't a copy Cloudflare kept from before the last change of headers
+    // (a picture is kept for hours). Every file's contents were compared at its own address above.
+    const live = (await get(`${path}?check=${started}`)).headers
     const wrong = Object.entries(headersFor(rules, path)).filter(([name, value]) => live[name] !== value).map(([name]) => `${name}: expected "${headersFor(rules, path)[name]}", got "${live[name] ?? 'nothing'}"`)
     for (const name of removedFor(rules, path)) if (name in live) wrong.push(`${name} should not be sent, got "${live[name]}"`)
     ok(`headers on ${path} are the ones in public/_headers`, wrong.length === 0, wrong.join('; '))
