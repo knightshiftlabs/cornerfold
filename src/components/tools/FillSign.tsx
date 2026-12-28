@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { Check, ChevronLeft, ChevronRight, Copy, Highlighter, LoaderCircle, Minus, PenLine, Plus, CalendarDays, EyeOff, Search, Signature, Square, Trash2, Type, X } from '../icons'
 import { HIGHLIGHT, PEN_RED, PEN_WIDTH, areaBetween, clamp01, cssColor, penStroke, type Mark, type MarkImage } from '../../lib/marks'
 import { placeImage } from '../../lib/paper'
@@ -154,8 +154,29 @@ export default function FillSign() {
       x -= (armed.size * pt) / 2 / r.width
       y -= (armed.size * pt) / 2 / r.height
     } else if (armed.kind === 'text') y -= (armed.size * pt * 0.6) / r.height
+    if (armed.kind === 'text') opening.current = Infinity
     add({ ...armed, x: clamp01(x), y: clamp01(y) } as NewMark)
     setArmed(null)
+  }
+  // The box for the text takes the keyboard at once, while the click that opened it is still going on. The rest of that
+  // click must not take it away again, or the box, still empty, would close: it does where it lands beside the box, and
+  // in Safari anywhere. Until this time (none while the button is down, and a moment longer for what a tap sends after
+  // it) the box holds on to the keyboard; the next press ends it.
+  const opening = useRef(0)
+  useEffect(() => {
+    const down = () => (opening.current = 0)
+    const up = () => (opening.current &&= Math.min(opening.current, performance.now() + 400))
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+    }
+  }, [])
+  const keepFocus = (e: ReactMouseEvent) => {
+    if (performance.now() < opening.current && !(e.target as HTMLElement).closest('textarea')) e.preventDefault()
   }
 
   /** What is being drawn right now: the points the pointer has passed through, as fractions of the page. */
@@ -395,7 +416,7 @@ export default function FillSign() {
               Drawing the page…
             </div>
           ) : (
-            <div ref={stage} className={`relative bg-white shadow-[0_12px_40px_-12px_rgb(16_24_40/0.45)] ${armed ? 'cursor-crosshair touch-none' : ''}`} style={{ width: box[0], height: box[1] }} onPointerDown={place} onPointerMove={sketch ? moveSketch : moveDrag} onPointerUp={sketch ? endSketch : endDrag} onPointerCancel={sketch ? () => setSketch(null) : endDrag}>
+            <div ref={stage} className={`relative bg-white shadow-[0_12px_40px_-12px_rgb(16_24_40/0.45)] ${armed ? 'cursor-crosshair touch-none' : ''}`} style={{ width: box[0], height: box[1] }} onPointerDown={place} onMouseDown={keepFocus} onPointerMove={sketch ? moveSketch : moveDrag} onPointerUp={sketch ? endSketch : endDrag} onPointerCancel={sketch ? () => setSketch(null) : endDrag}>
               {view.photo ? (
                 <img src={view.url} alt={`Page ${at + 1}`} draggable={false} className="absolute" style={{ left: `${view.photo.x * 100}%`, top: `${view.photo.y * 100}%`, width: `${view.photo.w * 100}%`, height: `${view.photo.h * 100}%` }} />
               ) : (
@@ -422,6 +443,7 @@ export default function FillSign() {
                     setProblem(null)
                     return true
                   }}
+                  opening={() => performance.now() < opening.current}
                   onDone={(text) => {
                     setEditing(null)
                     if (!text.trim()) remove(m.id)
@@ -558,11 +580,15 @@ function MarkView(props: {
   onEdit: () => void
   onText: (text: string) => boolean
   onDone: (text: string) => void
+  /** The click that opened this box is still going on: it does not end the typing. */
+  opening: () => boolean
 }) {
   const { mark: m, pt, selected, editing } = props
   const [text, setText] = useState(m.kind === 'text' ? m.text : '')
   const area = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => {
+  // Before the page is next drawn, not after: whatever is typed straight after the click belongs in the box. (An ordinary
+  // effect waits for the drawing, and the first letter typed could be lost.)
+  useLayoutEffect(() => {
     if (editing) area.current?.focus()
   }, [editing])
   const url = useMemo(() => (props.image ? URL.createObjectURL(new Blob([plain(props.image.png)], { type: 'image/png' })) : ''), [props.image])
@@ -590,7 +616,12 @@ function MarkView(props: {
           value={text}
           rows={Math.max(1, text.split('\n').length)}
           onChange={(e) => props.onText(e.currentTarget.value) && setText(e.currentTarget.value)}
-          onBlur={() => props.onDone(text)}
+          onBlur={() => {
+            if (!props.opening()) return props.onDone(text)
+            const back = () => area.current?.focus()
+            queueMicrotask(back)
+            setTimeout(back) // Safari takes it once more after that
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
               e.preventDefault()

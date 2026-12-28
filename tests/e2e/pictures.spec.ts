@@ -22,8 +22,7 @@ test('every stored picture comes out once, at its own size, as PNG, keeping its 
   await expect(page.getByRole('button', { name: 'Clear selection' })).toHaveCount(0)
   await app.tool(/Pictures in the pages/)
   await expect(app.dialog()).toContainText('all 5 pages')
-  // The notice is up for a few seconds only, so it is watched for from the moment the button is pressed: in slower
-  // browsers (Firefox in CI) it could come and go while the download was still being collected.
+  // The notice is up for a few seconds only, so it is watched for from the moment the button is pressed.
   test.setTimeout(180_000)
   const pressed = Date.now()
   const [out] = await Promise.all([
