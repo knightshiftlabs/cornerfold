@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Plugin } from 'vite'
 import { OCR_LANGUAGES } from './src/lib/ocrLanguages'
 import { TOOL_PAGES, toolPageHtml } from './src/lib/toolPages'
@@ -82,6 +83,25 @@ const VERSION = process.env.npm_package_version ?? 'dev'
 // their own parts by address, in code that isn't Cornerfold's to change. A browser applies both policies.
 const SCRIPT_RULE = "require-trusted-types-for 'script'; trusted-types default"
 
+// What the offline copy may keep. A network can answer with a page of its own (a Wi-Fi sign-in, an error page) and still
+// say all is well; kept as a script, that would break Cornerfold on that device for good. So every file kept from the
+// start must match its fingerprint, or the copy isn't installed and the next visit tries again; and it is asked for past
+// the browser's own cache, which may hold the same bad answer. Of the files kept when first used, none is ever a page.
+const fingerprinted = (entries: { url: string; revision: string | null; size: number; integrity?: string }[]) => ({
+  manifest: entries.map((e) => {
+    const from = join('dist', e.url)
+    if (!existsSync(from)) return e // the web app's manifest, which the plugin writes itself
+    const bytes = readFileSync(from)
+    return { ...e, revision: createHash('sha256').update(bytes).digest('hex').slice(0, 10), integrity: `sha256-${createHash('sha256').update(bytes).digest('base64')}` }
+  }),
+  warnings: [],
+})
+const NEVER_A_PAGE = {
+  // These run in the service worker, on their own: nothing outside them can be used in them.
+  cacheWillUpdate: async ({ response }: { response: Response }) => (response.status === 200 && !/html/i.test(response.headers.get('content-type') || '') ? response : null),
+  cachedResponseWillBeUsed: async ({ cachedResponse }: { cachedResponse?: Response }) => (cachedResponse && !/html/i.test(cachedResponse.headers.get('content-type') || '') ? cachedResponse : null),
+}
+
 function startPages(): Plugin {
   return {
     name: 'cornerfold-start-pages',
@@ -112,6 +132,8 @@ export default defineConfig({
     ocrFiles(),
     startPages(),
     VitePWA({
+      // The icons are in the list of files below, with their fingerprints; listed twice, the whole list would be refused.
+      includeManifestIcons: false,
       // A new version waits until the page says it may take over (src/lib/updates.ts), so open files are never lost to a reload.
       registerType: 'prompt',
       // Registered by the app's own code, not by an injected script.
@@ -152,6 +174,7 @@ export default defineConfig({
       },
       workbox: {
         clientsClaim: true,
+        manifestTransforms: [fingerprinted],
         // The locking engine (.wasm) is cached too, so Protect with password works offline like everything else.
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,txt,wasm,bcmap,pfb,ttf,icc}'],
         // The link-preview image is for chat apps and social sites, not for the app itself.
@@ -173,13 +196,13 @@ export default defineConfig({
           {
             urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/ocr/'),
             handler: 'CacheFirst',
-            options: { cacheName: 'ocr', expiration: { maxEntries: 60, purgeOnQuotaError: true } },
+            options: { cacheName: 'ocr', plugins: [NEVER_A_PAGE], fetchOptions: { cache: 'no-cache' }, expiration: { maxEntries: 60, purgeOnQuotaError: true } },
           },
           // The decoder for iPhone photos, in the same way: Safari never needs it, and nor do most people.
           {
             urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/assets\/(libheif|heic\.worker)-/.test(url.pathname),
             handler: 'CacheFirst',
-            options: { cacheName: 'heic', expiration: { maxEntries: 4, purgeOnQuotaError: true } },
+            options: { cacheName: 'heic', plugins: [NEVER_A_PAGE], fetchOptions: { cache: 'no-cache' }, expiration: { maxEntries: 4, purgeOnQuotaError: true } },
           },
         ],
         // pdf.js worker is ~1 MB; cache it so the app works fully offline.
