@@ -8,6 +8,19 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Security
+- Files made with Cornerfold no longer pass on what a PDF asks its reader to do: run a script, start a program, open a file on another computer, or follow a link that isn't a web, mail or phone address. Until now, such requests in a PDF you added were copied into the export. Ordinary links stay, and so do the small scripts that form fields use to add up or check what is typed.
+
+### Fixed
+- A network that answers with a page of its own, such as a Wi-Fi sign-in, could be saved as part of Cornerfold's offline copy, leaving it blank on that device until the site's data was cleared. Every file in the offline copy is now checked against its fingerprint first. A copy that already went wrong is replaced by itself once the new version loads. The same goes for the parts kept after first use, for reading text and for iPhone photos.
+- While a new version was spreading across the site's servers, a page with nothing open could reload again and again. It now reloads by itself at most once in five minutes, and otherwise shows the bar.
+- Splitting a long PDF into single pages had become twice as slow since 1.32.1. Most of that is won back, with the same care that nothing of a removed page is left behind.
+
+### Changed
+- Lighter. The copy kept for offline use is a fifth smaller, Read text in scans downloads about 460 KB less code before it starts, and adding a Word file about 140 KB less. Nothing was taken away: these were second copies, and parts of libraries that nothing here used.
+- Rarely needed parts of the PDF reader (for browsers with WebAssembly switched off, and for two unusual ways of writing Chinese, Japanese and Korean) are now kept for offline use the first time they are needed, not from the first visit.
+- Updated the packages Cornerfold is built and tested with.
+
 ## [1.35.0] - 2026-12-27
 
 ### Added

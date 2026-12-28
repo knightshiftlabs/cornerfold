@@ -185,10 +185,11 @@ export default defineConfig({
         manifestTransforms: [fingerprinted],
         // The locking engine (.wasm) is cached too, so Protect with password works offline like everything else.
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,txt,wasm,bcmap,pfb,ttf,icc}'],
-        // The link-preview image is for chat apps and social sites, not for the app itself.
+        // The link-preview image is for chat apps and social sites, and the big icons are for the device when Cornerfold is
+        // installed on it, not for the app itself.
         // Nor are pdf.js's stand-ins for browsers with WebAssembly switched off, or the tables for the UTF-8 and UTF-32 ways
         // of writing Chinese, Japanese and Korean, which PDFs hardly ever use: like the parts below, they are kept once used.
-        globIgnores: ['og.png', 'ocr/**', 'assets/{libheif,heic.worker}-*', 'pdfjs/**/*_nowasm_fallback.js', 'pdfjs/**/*-UTF{8,32}-*.bcmap'],
+        globIgnores: ['og.png', 'icon-512.png', 'icon-maskable-512.png', 'ocr/**', 'assets/{libheif,heic.worker}-*', 'pdfjs/**/*_nowasm_fallback.js', 'pdfjs/**/*-UTF{8,32}-*.bcmap'],
         // Text recognition's engine and data: kept the first time they are used, then served from that copy, so OCR
         // works offline after one use. A new engine has a new folder; the old one's files age out of the cache.
         runtimeCaching: [

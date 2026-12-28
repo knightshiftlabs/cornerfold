@@ -16,7 +16,11 @@ type Row = { case: string; mb: number; pages: number; open: number; export: numb
 // tests/bench/setup.ts clears the file at the start of each run.
 const RESULTS = join(BENCH_FILES, '..', 'rows.jsonl')
 
-/** The memory of every Chrome process (Linux), in MB. Chrome reports its process ids; the kernel reports their size. */
+/**
+ * The memory of every Chrome process (Linux), in MB. Chrome reports its process ids; the kernel reports their size, with
+ * what several of them share divided between them (PSS). Added up as RSS, shared parts count once for each process, so
+ * one more process looked like 100 MB more.
+ */
 async function chromeMemory(browser: Browser) {
   if (platform() !== 'linux') return null
   const cdp = await browser.newBrowserCDPSession()
@@ -25,7 +29,7 @@ async function chromeMemory(browser: Browser) {
   let kb = 0
   for (const { id } of processInfo) {
     try {
-      kb += Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${id}/status`, 'utf8'))?.[1] ?? 0)
+      kb += Number(/^Pss:\s+(\d+)/m.exec(readFileSync(`/proc/${id}/smaps_rollup`, 'utf8'))?.[1] ?? 0)
     } catch {
       // the process has ended
     }

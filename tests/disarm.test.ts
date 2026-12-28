@@ -73,6 +73,37 @@ describe('disarm', () => {
     expect(disarm(doc)).toBe(0)
   })
 
+  it('unhooks the scripts a document runs as it opens, and keeps the other names', async () => {
+    const doc = await PDFDocument.create()
+    doc.addPage()
+    doc.catalog.set(N('Names'), doc.context.obj({ JavaScript: { Names: [T('x'), script('BAD-direct')] }, Dests: { Names: [T('here'), 1] } } as never))
+    expect(disarm(doc)).toBe(1)
+    const names = doc.catalog.lookup(N('Names'), PDFDict)
+    expect(names.has(N('JavaScript'))).toBe(false)
+    expect(names.has(N('Dests'))).toBe(true)
+  })
+
+  it('finds them however the file is written: notes held in the page itself, and every way to name a file elsewhere', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage()
+    const elsewhere = ['F', 'UF', 'DOS', 'Unix', 'Mac'].map((k) => ({ Subtype: 'Link', A: { S: 'GoToR', F: { [k]: T(`\\\\evil\\BAD-${k}`) } } }))
+    const web = ['http', 'https', 'ftp', 'ftps', 'tel', 'sms', 'geo'].map((k) => ({ Subtype: 'Link', A: { S: 'URI', URI: T(`${k}:GOOD-${k}`) } }))
+    const inside = { S: 'GoToR', F: T('folder//GOOD-inside.pdf') }
+    page.node.set(N('Annots'), doc.context.obj([...elsewhere, ...web, { Subtype: 'Link', A: inside }, { Subtype: 'Link', A: script('BAD-held') }] as never))
+    expect(disarm(doc)).toBe(6)
+    expect(holds(doc)).toEqual(['GOOD-ftp', 'GOOD-ftps', 'GOOD-geo', 'GOOD-http', 'GOOD-https', 'GOOD-inside', 'GOOD-sms', 'GOOD-tel'])
+  })
+
+  it('lets a field keep its sums, whether it says it is a field or only looks like one, but not a program', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage()
+    const widget = { Subtype: 'Widget', AA: { C: script('GOOD-widget'), F: { S: 'Launch', F: T('BAD-from-a-field.exe') } } }
+    const field = { FT: 'Tx', AA: { K: script('GOOD-field') } }
+    page.node.set(N('Annots'), doc.context.obj([widget, field] as never))
+    expect(disarm(doc)).toBe(1)
+    expect(holds(doc)).toEqual(['GOOD-field', 'GOOD-widget'])
+  })
+
   it('finds nothing in an ordinary file, and leaves it alone', async () => {
     const doc = await PDFDocument.create()
     doc.addPage()
