@@ -14,6 +14,7 @@ This file is the source for the public page at /changes.html, which is generated
 ### Fixed
 - The one-file copies open PDFs in older browsers too. The fix in 1.35.1 had worked for the website only.
 - A network that answers with a page of its own, such as a Wi-Fi sign-in, could be saved as part of Cornerfold's offline copy, leaving it blank on that device until the site's data was cleared. Every file in the offline copy is now checked against its fingerprint first. A copy that already went wrong is replaced by itself once the new version loads. The same goes for the parts kept after first use, for reading text and for iPhone photos.
+- When a new version took over a page that was open, the page could reload too early and stay blank until reloaded by hand. This showed up in Chrome 161, which is still in beta.
 - While a new version was spreading across the site's servers, a page with nothing open could reload again and again. It now reloads by itself at most once in five minutes, and otherwise shows the bar.
 - Splitting a long PDF into single pages had become twice as slow since 1.32.1. About half of that is won back, with the same care that nothing of a removed page is left behind.
 

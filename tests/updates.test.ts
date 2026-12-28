@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CHECK_EVERY_MS, RELOAD_GAP_MS, canReloadUnasked, checkLatest, startUpdates, useUpdate } from '../src/lib/updates'
+import { CHECK_EVERY_MS, RELOAD_GAP_MS, RELOAD_WAIT_MS, canReloadUnasked, checkLatest, startUpdates, useUpdate } from '../src/lib/updates'
 import { useStore, type Page, type Source } from '../src/lib/store'
 import type { RegisterOptions } from './stubs/pwaRegister'
 
 const src = (id: string): Source => ({ id, name: id, kind: 'pdf', bytes: new Uint8Array(1), pageCount: 1 })
 const page = (id: string): Page => ({ id, sourceId: 'a', index: 0, rotation: 0 })
+
+/** Long enough for a reload that is on its way to happen. */
+const waited = () => new Promise((done) => setTimeout(done, RELOAD_WAIT_MS + 50))
 
 /** A stand-in for the browser's service worker registration that records what the app asks of it. */
 function fake() {
@@ -146,6 +149,7 @@ describe('knowing that the live site is newer', () => {
     await checkLatest(s.get as never)
     expect(s.get).toHaveBeenCalledWith('/version.json', { cache: 'no-store' })
     expect(useUpdate.getState()).toMatchObject({ behind: true, latest: '1.30.0' })
+    await waited()
     expect(s.reload).not.toHaveBeenCalled() // files are open: the person decides
   })
 
@@ -153,6 +157,35 @@ describe('knowing that the live site is newer', () => {
     const s = site('aaaa', { version: '1.30.0', build: 'bbbb' })
     await checkLatest(s.get as never)
     await checkLatest(s.get as never)
+    await waited()
+    expect(s.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks instead when a file is added just before the reload, and then reloads when told', async () => {
+    const s = site('aaaa', { version: '1.30.0', build: 'bbbb' })
+    await checkLatest(s.get as never)
+    useStore.getState().addPages([src('a')], [page('p1')])
+    await waited()
+    expect(s.reload).not.toHaveBeenCalled()
+    expect(useUpdate.getState().ready).toBe(true)
+    useUpdate.getState().apply()
+    await waited()
+    expect(s.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits until the new version is fully in charge: a page reloaded sooner can stay blank in Chrome 161', async () => {
+    const s = site('aaaa', { version: '1.30.0', build: 'bbbb' })
+    const heard: (() => void)[] = []
+    const worker = { state: 'activating', addEventListener: (_: string, f: () => void) => heard.push(f) }
+    ;(navigator.serviceWorker as unknown as { controller: unknown }).controller = worker
+    await checkLatest(s.get as never)
+    await waited()
+    expect(s.reload).not.toHaveBeenCalled()
+    worker.state = 'activated'
+    heard.forEach((f) => f())
+    await Promise.resolve()
+    expect(s.reload).not.toHaveBeenCalled()
+    await waited()
     expect(s.reload).toHaveBeenCalledTimes(1)
   })
 
@@ -217,13 +250,16 @@ describe('servers that disagree about which build is out', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     const { reload, says } = setup()
     for (let i = 0; i < 20; i++) await says({ build: `b${i % 2}`, version: '9.9.9' })
+    await waited()
     expect(reload).toHaveBeenCalledTimes(1)
     expect(useUpdate.getState().behind).toBe(true)
     // A build that really comes out later is taken as before; the same one never twice.
     vi.setSystemTime(Date.now() + RELOAD_GAP_MS)
     await says({ build: 'b0', version: '9.9.9' })
+    await waited()
     expect(reload).toHaveBeenCalledTimes(1)
     await says({ build: 'later', version: '9.9.10' })
+    await waited()
     expect(reload).toHaveBeenCalledTimes(2)
   })
 
@@ -233,15 +269,18 @@ describe('servers that disagree about which build is out', () => {
     await says({ build: 'one' })
     vi.setSystemTime(Date.now() - 86_400_000)
     await says({ build: 'two' })
+    await waited()
     expect(reload).toHaveBeenCalledTimes(2)
     vi.stubGlobal('sessionStorage', undefined)
     await says({ build: 'three' })
+    await waited()
     expect(reload).toHaveBeenCalledTimes(2)
   })
 
   it('makes nothing of an answer that is not what the site sends', async () => {
     const { reload, says } = setup()
     for (const body of ['<html>Sign in</html>', '[1,2]', 'null', '7', '""', '['.repeat(100_000), { build: 7 }, { build: { x: 1 } }, {}]) await says(body)
+    await waited()
     expect(reload).not.toHaveBeenCalled()
     expect(useUpdate.getState().behind).toBe(false)
   })
