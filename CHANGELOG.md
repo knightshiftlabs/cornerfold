@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.36.0] - 2026-12-29
+
 ### Security
 - Files made with Cornerfold no longer pass on what a PDF asks its reader to do: run a script, start a program, open a file on another computer, or follow a link that isn't a web, mail or phone address. Until now, such requests in a PDF you added were copied into the export. Ordinary links stay, and so do the small scripts that form fields use to add up or check what is typed.
 

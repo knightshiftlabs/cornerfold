@@ -7,7 +7,7 @@ Measured numbers, not estimates. Each section says how it was measured and on wh
 [Lighthouse](https://developer.chrome.com/docs/lighthouse) 12.8 on the production build, served locally with Brotli
 compression (as the live site is, at a lighter setting), Chrome 158, 28 December 2026, two runs each:
 
-| Phone (Lighthouse's mobile preset, CPU slowed 4×) | 1.28.0 | 1.35.0 | After 1.35.0 |
+| Phone (Lighthouse's mobile preset, CPU slowed 4×) | 1.28.0 | 1.35.0 | 1.36.0 |
 |---|---|---|---|
 | Performance | 97, 97 | 96, 96 | 96, 96 |
 | Largest Contentful Paint | 2.2–2.3 s | 2.3 s | 2.3 s |
@@ -23,10 +23,10 @@ A size comes out the same on every run, so that check cannot be flaky.
 
 **What is downloaded later:**
 
-| | 1.35.0 | After 1.35.0 |
+| | 1.35.0 | 1.36.0 |
 |---|---|---|
-| The offline copy, compressed | 4.19 MB in 279 files | 3.18 MB in 249 files |
-| The offline copy, as stored | 9.2 MB | 7.3 MB |
+| The offline copy, compressed | 4.19 MB in 279 files | 3.21 MB in 249 files |
+| The offline copy, as stored | 9.2 MB | 7.4 MB |
 | Read text in scans, its first script (not compressed) | 580 KB | 24 KB |
 | The engine that writes PDFs (not compressed) | 657 KB | 545 KB |
 | The Word reader (not compressed) | 324 KB | 187 KB |
@@ -41,7 +41,7 @@ and rarely needed files in the offline copy.
 files: text pages like a report (40 lines each), full-page photos like a phone scan (2400×3400 JPEG each, plus one
 smaller page), and ten files added at once.
 
-Measured on a 2-core Intel Xeon at 2.1 GHz with 8 GB of memory, Linux, Chrome 158, 28 December 2026, after 1.35.0. The
+Measured on a 2-core Intel Xeon at 2.1 GHz with 8 GB of memory, Linux, Chrome 158, 28 December 2026, on what became 1.36.0. The
 range is over three runs, taken in turns with 1.35.0; the compress column has one run for the last version of that code:
 
 | Files | Size | Pages | Open | Export | Split | Compress | Most memory |

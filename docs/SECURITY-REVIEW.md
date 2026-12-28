@@ -56,6 +56,7 @@ engine was also given 1,500 files broken at random from each of three new starti
 | A network that answers with a page of its own and calls it a success (a Wi-Fi sign-in, an error page) while the offline copy is being made | The wrong page was kept in place of a script, and Cornerfold was blank on that device from then on, on any network | Each file must match its fingerprint, or the copy isn't installed and the next visit tries again (`vite.config.ts`). Copies that already went wrong are replaced |
 | The same, for the text reader and the iPhone photo decoder, which are kept on first use | They stayed broken on that device | A page is never kept as one of these, nor used if an earlier version kept it |
 | Servers that disagree about which version is out | A page with nothing open reloaded 49 times in 12 seconds | At most one reload unasked in five minutes (`src/lib/updates.ts`) |
+| A new version taking over a page that is open, in Chrome 161 (in beta then) | The page reloaded too early and stayed blank in 14 to 32 updates of 100, until reloaded by hand | It waits until the new version is fully in charge: 500 updates, none blank |
 | Scripts, programs to start, files on other computers and `javascript:` links in a PDF that is added | Copied into the export. They did nothing in Cornerfold, but the next program to open the file might act on them | Taken out of everything that is saved (`src/lib/disarm.ts`) |
 
 What was tried and got nowhere: with code of the attacker's already running in the page, sending data to another server by 18
