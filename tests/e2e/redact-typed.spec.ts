@@ -35,6 +35,27 @@ test('text typed on a page and then covered is gone from the export, and text be
   expect(await inkAt(out, [[0.3, 0.9]], 1)).toEqual([true])
 })
 
+test('the box for new text has the keyboard at once, so the first letter typed is never lost (regression)', async ({ app }) => {
+  const { page } = app
+  await app.open()
+  await app.add('report.pdf')
+  await app.thumbnails(4)
+  await app.tool(/Fill and sign/)
+  await expect(editor(page).getByRole('img', { name: 'Page 1' })).toBeVisible({ timeout: 20_000 })
+  await editor(page).getByRole('button', { name: 'Text', exact: true }).click()
+  const at = await stage(page).evaluate(async (el) => {
+    const r = el.getBoundingClientRect()
+    let drawn = false
+    requestAnimationFrame(() => (drawn = true))
+    const where = { clientX: r.left + r.width * 0.6, clientY: r.top + r.height * 0.9, bubbles: true, cancelable: true }
+    el.dispatchEvent(new PointerEvent('pointerdown', { ...where, pointerType: 'mouse', pointerId: 1 }))
+    for (let i = 0; i < 10; i++) await Promise.resolve()
+    const beside = el.dispatchEvent(new MouseEvent('mousedown', where)) // the rest of the click, landing beside the box
+    return { focused: document.activeElement?.getAttribute('aria-label'), drawn, beside }
+  })
+  expect(at).toEqual({ focused: 'Text to add', drawn: false, beside: false })
+})
+
 test('answers in a form on a redacted page are kept, except the ones covered', async ({ app }) => {
   const { page } = app
   await app.open()

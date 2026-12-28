@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { Check, ChevronLeft, ChevronRight, Copy, Highlighter, LoaderCircle, Minus, PenLine, Plus, CalendarDays, EyeOff, Search, Signature, Square, Trash2, Type, X } from '../icons'
 import { HIGHLIGHT, PEN_RED, PEN_WIDTH, areaBetween, clamp01, cssColor, penStroke, type Mark, type MarkImage } from '../../lib/marks'
 import { placeImage } from '../../lib/paper'
@@ -154,8 +154,16 @@ export default function FillSign() {
       x -= (armed.size * pt) / 2 / r.width
       y -= (armed.size * pt) / 2 / r.height
     } else if (armed.kind === 'text') y -= (armed.size * pt * 0.6) / r.height
+    // The box for the text takes the keyboard at once. The rest of this click would take it away again, where it lands
+    // beside the box, so it is told not to.
+    opening.current = armed.kind === 'text' && e.pointerType === 'mouse'
     add({ ...armed, x: clamp01(x), y: clamp01(y) } as NewMark)
     setArmed(null)
+  }
+  const opening = useRef(false)
+  const keepFocus = (e: ReactMouseEvent) => {
+    if (opening.current && !(e.target as HTMLElement).closest('textarea')) e.preventDefault()
+    opening.current = false
   }
 
   /** What is being drawn right now: the points the pointer has passed through, as fractions of the page. */
@@ -395,7 +403,7 @@ export default function FillSign() {
               Drawing the page…
             </div>
           ) : (
-            <div ref={stage} className={`relative bg-white shadow-[0_12px_40px_-12px_rgb(16_24_40/0.45)] ${armed ? 'cursor-crosshair touch-none' : ''}`} style={{ width: box[0], height: box[1] }} onPointerDown={place} onPointerMove={sketch ? moveSketch : moveDrag} onPointerUp={sketch ? endSketch : endDrag} onPointerCancel={sketch ? () => setSketch(null) : endDrag}>
+            <div ref={stage} className={`relative bg-white shadow-[0_12px_40px_-12px_rgb(16_24_40/0.45)] ${armed ? 'cursor-crosshair touch-none' : ''}`} style={{ width: box[0], height: box[1] }} onPointerDown={place} onMouseDown={keepFocus} onPointerMove={sketch ? moveSketch : moveDrag} onPointerUp={sketch ? endSketch : endDrag} onPointerCancel={sketch ? () => setSketch(null) : endDrag}>
               {view.photo ? (
                 <img src={view.url} alt={`Page ${at + 1}`} draggable={false} className="absolute" style={{ left: `${view.photo.x * 100}%`, top: `${view.photo.y * 100}%`, width: `${view.photo.w * 100}%`, height: `${view.photo.h * 100}%` }} />
               ) : (
@@ -562,7 +570,9 @@ function MarkView(props: {
   const { mark: m, pt, selected, editing } = props
   const [text, setText] = useState(m.kind === 'text' ? m.text : '')
   const area = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => {
+  // Before the page is next drawn, not after: whatever is typed straight after the click belongs in the box. (An ordinary
+  // effect waits for the drawing, and the first letter typed could be lost.)
+  useLayoutEffect(() => {
     if (editing) area.current?.focus()
   }, [editing])
   const url = useMemo(() => (props.image ? URL.createObjectURL(new Blob([plain(props.image.png)], { type: 'image/png' })) : ''), [props.image])

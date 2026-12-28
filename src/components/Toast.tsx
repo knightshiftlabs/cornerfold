@@ -7,7 +7,8 @@ export function Toast() {
 
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(dismiss, toast.action ? 6000 : toast.tone === 'error' ? 5000 : 3000)
+    // Only this notice: another may take its place in the moment before this timer is cleared.
+    const t = setTimeout(() => dismiss(toast.id), toast.action ? 6000 : toast.tone === 'error' ? 5000 : 3000)
     return () => clearTimeout(t)
   }, [toast, dismiss])
 
@@ -26,7 +27,7 @@ export function Toast() {
               className="shrink-0 rounded-full bg-ink px-3.5 py-1 font-semibold text-on-ink active:scale-95"
               onClick={() => {
                 toast.action!.run()
-                dismiss()
+                dismiss(toast.id)
               }}
             >
               {toast.action.label}

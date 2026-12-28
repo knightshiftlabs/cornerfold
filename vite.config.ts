@@ -195,13 +195,17 @@ export default defineConfig({
   ],
   // Preact's compatibility layer stands in for React: same API, about 35 KB less to download.
   resolve: {
-    alias: {
-      react: 'preact/compat',
-      'react-dom/client': 'preact/compat/client',
-      'react-dom': 'preact/compat',
-      'react/jsx-runtime': 'preact/jsx-runtime',
-      'react/jsx-dev-runtime': 'preact/jsx-dev-runtime',
-    },
+    alias: [
+      { find: 'react/jsx-runtime', replacement: 'preact/jsx-runtime' },
+      { find: 'react/jsx-dev-runtime', replacement: 'preact/jsx-dev-runtime' },
+      { find: 'react-dom/client', replacement: 'preact/compat/client' },
+      { find: 'react-dom', replacement: 'preact/compat' },
+      { find: 'react', replacement: 'preact/compat' },
+      // pdf.js's build for browsers that are not brand new. Its ordinary build needs what Firefox got in 2025 and Chrome
+      // and Safari later still, so in any older browser no page could be shown (1.27.0 to 1.35.0). The worker is the same
+      // build, in platform.ts and platform.single.ts; tests/oldBrowsers.test.ts keeps all of it so.
+      { find: /^pdfjs-dist$/, replacement: 'pdfjs-dist/legacy/build/pdf.mjs' },
+    ],
   },
   worker: { format: 'es' },
   build: {

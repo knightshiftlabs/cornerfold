@@ -2,7 +2,7 @@
 // blobs made from code in the page, pdf.js's character maps and fonts and Tesseract's engine and language data are
 // read from <script type="application/octet-stream"> elements the build put there (see scripts/build-single.mjs),
 // and nothing is fetched, so the file works opened straight from disk, offline, with no server.
-import pdfWorkerSource from 'pdfjs-dist/build/pdf.worker.min.mjs?raw'
+import pdfWorkerSource from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?raw'
 import EngineWorker from './worker.ts?worker&inline'
 import ProtectWorker from './protect.worker.ts?worker&inline'
 import HeicWorker from './heic.worker.ts?worker&inline'
