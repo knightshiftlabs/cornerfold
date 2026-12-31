@@ -1,7 +1,7 @@
 # Security review
 
 What was looked at, what was found, and what is not covered. Written on 24 December 2026, for the release after 1.31.0,
-and added to on 25 December 2026, when a copy of the app was attacked again before 1.32.1, and on 28 December 2026, after 1.35.0.
+and added to on 25 December 2026, when a copy of the app was attacked again before 1.32.1, on 28 December 2026, after 1.35.0, and on 31 December 2026, for the tools added after 1.37.0.
 
 **Who did it.** The same AI that writes Cornerfold (Claude), working with KnightShift Labs. It is a self-review, not an
 independent audit: it can find mistakes, but it shares its author's blind spots. No outside person has audited
@@ -98,6 +98,21 @@ Cornerfold doesn't use are switched off for the site. The camera was too, until 
 now allowed to cornerfold.org's own pages and no frame inside them, and the browser asks the person. The code asks for it
 in one place (`src/lib/camera.ts`), never with sound, and browser tests check that it is asked for only once the scanner
 is opened, and that every track is stopped when the scanner closes, when the tab is hidden, and once pages are added.
+
+## New tools (31 December 2026)
+
+What was tried against the tools added after 1.37.0, away from the live site:
+
+- **Edit text.** 209 random edits to lines of 30 PDFs from different programs: no other line moved or changed, and every page
+  said what it should afterwards. The old words are searched for in every part of the file. When the steps on a page aren't
+  exactly the ones that were read, nothing is changed. What a redaction box covers is not offered for editing.
+- **Save for archiving and PDF to PowerPoint** start from a finished export, so what was redacted is gone before they begin.
+  The test that looks for redacted words on every way out covers both.
+- **Locked Office files.** 240 damaged and altered ones gave up soon and without an error. The rounds of hashing a file may ask for are
+  limited. The password goes to the export worker and is not kept.
+- **Saved web pages.** The site's policy refuses HTML made from text, and that was not loosened: pages are read by a parser of
+  their own (parse5), which can't run or load anything. Pages with scripts, trackers, frames and redirects in them made no
+  request in any browser test. Size, depth and number of parts are limited.
 
 ## Looked at and left as it is
 

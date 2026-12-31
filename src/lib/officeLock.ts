@@ -113,61 +113,65 @@ const K512 = (() => {
 
 let k512: ReturnType<typeof K512> | undefined
 const w64 = new Int32Array(160)
+/** Room for one block, used over and over. */
+const small64 = new DataView(new ArrayBuffer(128))
+const add = (h: Int32Array, i: number, high: number, low: number) => {
+  const sum = (h[i + 1] >>> 0) + (low >>> 0)
+  h[i + 1] = sum
+  h[i] = h[i] + high + (sum > 0xffffffff ? 1 : 0)
+}
 /** SHA-512 and SHA-384, on halves of 32 bits. */
 function sha512(b: Uint8Array, short = false): Uint8Array {
   const { k, h512, h384 } = (k512 ??= K512())
-  const h = Int32Array.from(short ? h384 : h512)
+  const h = new Int32Array(short ? h384 : h512)
   const blocks = (b.length + 17 + 127) >> 7
-  const padded = new Uint8Array(blocks << 7)
+  const v = blocks === 1 ? small64 : new DataView(new ArrayBuffer(blocks << 7))
+  const padded = new Uint8Array(v.buffer)
+  if (blocks === 1) padded.fill(0)
   padded.set(b)
   padded[b.length] = 0x80
-  const v = new DataView(padded.buffer)
   v.setUint32(padded.length - 8, Math.floor(b.length / 0x20000000))
   v.setUint32(padded.length - 4, b.length << 3)
   const w = w64
   for (let p = 0; p < padded.length; p += 128) {
     for (let i = 0; i < 32; i++) w[i] = v.getInt32(p + i * 4)
     for (let i = 32; i < 160; i += 2) {
-      const [xh, xl, yh, yl] = [w[i - 30], w[i - 29], w[i - 4], w[i - 3]]
+      const xh = w[i - 30], xl = w[i - 29], yh = w[i - 4], yl = w[i - 3] // prettier-ignore
       const s0h = ((xh >>> 1) | (xl << 31)) ^ ((xh >>> 8) | (xl << 24)) ^ (xh >>> 7)
       const s0l = ((xl >>> 1) | (xh << 31)) ^ ((xl >>> 8) | (xh << 24)) ^ ((xl >>> 7) | (xh << 25))
       const s1h = ((yh >>> 19) | (yl << 13)) ^ ((yl >>> 29) | (yh << 3)) ^ (yh >>> 6)
       const s1l = ((yl >>> 19) | (yh << 13)) ^ ((yh >>> 29) | (yl << 3)) ^ ((yl >>> 6) | (yh << 26))
       const low = (w[i - 31] >>> 0) + (s0l >>> 0) + (w[i - 13] >>> 0) + (s1l >>> 0)
       w[i + 1] = low
-      w[i] = w[i - 32] + s0h + w[i - 14] + s1h + Math.floor(low / 0x100000000)
+      w[i] = w[i - 32] + s0h + w[i - 14] + s1h + ((low / 0x100000000) | 0)
     }
-    let [ah, al, bh, bl, ch, cl, dh, dl, eh, el, fh, fl, gh, gl, hh, hl] = h
+    // Written out one by one: this runs a hundred thousand times for each password.
+    let ah = h[0], al = h[1], bh = h[2], bl = h[3], ch = h[4], cl = h[5], dh = h[6], dl = h[7], eh = h[8], el = h[9], fh = h[10], fl = h[11], gh = h[12], gl = h[13], hh = h[14], hl = h[15] // prettier-ignore
     for (let i = 0; i < 160; i += 2) {
       const e1h = ((eh >>> 14) | (el << 18)) ^ ((eh >>> 18) | (el << 14)) ^ ((el >>> 9) | (eh << 23))
       const e1l = ((el >>> 14) | (eh << 18)) ^ ((el >>> 18) | (eh << 14)) ^ ((eh >>> 9) | (el << 23))
       const t1 = (hl >>> 0) + (e1l >>> 0) + (((el & fl) ^ (~el & gl)) >>> 0) + (k[i + 1] >>> 0) + (w[i + 1] >>> 0)
-      const t1h = (hh + e1h + ((eh & fh) ^ (~eh & gh)) + k[i] + w[i] + Math.floor(t1 / 0x100000000)) | 0
+      const t1h = (hh + e1h + ((eh & fh) ^ (~eh & gh)) + k[i] + w[i] + ((t1 / 0x100000000) | 0)) | 0
       const a0h = ((ah >>> 28) | (al << 4)) ^ ((al >>> 2) | (ah << 30)) ^ ((al >>> 7) | (ah << 25))
       const a0l = ((al >>> 28) | (ah << 4)) ^ ((ah >>> 2) | (al << 30)) ^ ((ah >>> 7) | (al << 25))
       const t2 = (a0l >>> 0) + (((al & bl) ^ (al & cl) ^ (bl & cl)) >>> 0)
-      const t2h = (a0h + ((ah & bh) ^ (ah & ch) ^ (bh & ch)) + Math.floor(t2 / 0x100000000)) | 0
+      const t2h = (a0h + ((ah & bh) ^ (ah & ch) ^ (bh & ch)) + ((t2 / 0x100000000) | 0)) | 0
       hh = gh; hl = gl; gh = fh; gl = fl; fh = eh; fl = el // prettier-ignore
-      const e = (dl >>> 0) + (t1 % 0x100000000)
+      const e = (dl >>> 0) + (t1 >>> 0)
       el = e | 0
-      eh = (dh + t1h + Math.floor(e / 0x100000000)) | 0
+      eh = (dh + t1h + ((e / 0x100000000) | 0)) | 0
       dh = ch; dl = cl; ch = bh; cl = bl; bh = ah; bl = al // prettier-ignore
-      const a = (t1 % 0x100000000) + (t2 % 0x100000000)
+      const a = (t1 >>> 0) + (t2 >>> 0)
       al = a | 0
-      ah = (t1h + t2h + Math.floor(a / 0x100000000)) | 0
+      ah = (t1h + t2h + ((a / 0x100000000) | 0)) | 0
     }
-    const now = [ah, al, bh, bl, ch, cl, dh, dl, eh, el, fh, fl, gh, gl, hh, hl]
-    for (let i = 0; i < 16; i += 2) {
-      const low = (h[i + 1] >>> 0) + (now[i + 1] >>> 0)
-      h[i + 1] = low
-      h[i] = h[i] + now[i] + Math.floor(low / 0x100000000)
-    }
+    add(h, 0, ah, al); add(h, 2, bh, bl); add(h, 4, ch, cl); add(h, 6, dh, dl); add(h, 8, eh, el); add(h, 10, fh, fl); add(h, 12, gh, gl); add(h, 14, hh, hl) // prettier-ignore
   }
   return words(h, short ? 48 : 64)
 }
 const words = (h: Int32Array, length: number) => {
   const out = new DataView(new ArrayBuffer(h.length * 4))
-  h.forEach((x, i) => out.setInt32(i * 4, x))
+  for (let i = 0; i < h.length; i++) out.setInt32(i * 4, h[i])
   return new Uint8Array(out.buffer, 0, length)
 }
 /** The bytes made up to whole blocks of 64, their length at the end. */

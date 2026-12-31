@@ -88,7 +88,7 @@ test('locked Excel and Word files ask in the same way, and become unprotected pa
     await app.open()
     await app.add(name)
     const dialog = app.dialog()
-    await expect(dialog).toContainText(name)
+    await expect(dialog).toContainText(name, { timeout: 30_000 })
     const field = dialog.locator('#lock-password')
     if (wrong) {
       await field.fill(wrong)

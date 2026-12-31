@@ -8,6 +8,17 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Added
+- Edit text. Click a line on a page and change what it says: a date, an amount, a name. New letters are written in the page's own font, and the old words are taken out of the file, not covered up. When the font in the file lacks a letter, Cornerfold says which one and uses a standard font like it for that word; when a line can't be changed safely, it says so and leaves it alone. Scans, slanted text, and scripts whose letters join, such as Hindi and Arabic, can't be edited yet.
+- Make a form. Put text boxes, tick boxes, choices, lists and signature spots on any PDF, and it becomes a form that can be filled in with any PDF reader. "Find the blanks" looks for the lines, boxes and tick squares of a form that was made to be printed, places a field on each and names it.
+- PDF to PowerPoint. A slide for each page, with its text, tables and pictures where they stand on the page, as parts you can move and edit.
+- Save for archiving (PDF/A). Makes a PDF/A-2b, the kind courts and archives ask for, with its fonts and colours inside it. A page that can't meet the standard as it is goes in as a picture that can still be searched, and you are told which and why.
+- Word, Excel and PowerPoint files locked with a password can be opened. Cornerfold asks for the password, as it does for a PDF, and uses it on your device only.
+- Saved web pages (.html and .mhtml) become PDFs to read: the writing, tables and pictures, without the menus. Nothing in the page is run, and nothing it points to on the web is fetched.
+
+### Fixed
+- An answer picked from a form's list can be in any script. One in Hindi or Chinese, say, used to stop the export.
+
 ## [1.37.0] - 2026-12-31
 
 ### Added
