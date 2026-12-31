@@ -82,3 +82,24 @@ test('a restricted PDF asks first, then makes an editable copy with no restricti
   expect(await isEncrypted(out.bytes)).toBe(false)
   expect((await load(out.bytes)).getPageCount()).toBe(2)
 })
+
+test('locked Excel and Word files ask in the same way, and become unprotected pages', async ({ app }) => {
+  for (const [name, wrong, right, words] of [['locked-2010.xlsx', 'nope', 'पास word1', 'Asha Interiors'], ['locked-2007.docx', '', PASSWORD, 'Quarterly report 2025']]) {
+    await app.open()
+    await app.add(name)
+    const dialog = app.dialog()
+    await expect(dialog).toContainText(name, { timeout: 30_000 })
+    const field = dialog.locator('#lock-password')
+    if (wrong) {
+      await field.fill(wrong)
+      await field.press('Enter')
+      await expect(dialog.getByRole('alert')).toBeVisible({ timeout: 30_000 })
+    }
+    await field.fill(right)
+    await field.press('Enter')
+    await app.thumbnails(1)
+    const { bytes } = await app.exportPdf()
+    expect(await isEncrypted(bytes)).toBe(false)
+    expect((await seenText(bytes)).flatMap((p) => p.items.map((i) => i.str)).join(' ')).toContain(words)
+  }
+})

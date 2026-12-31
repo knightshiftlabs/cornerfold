@@ -24,7 +24,9 @@ describe('the app’s own code', () => {
         // The one real request: the lite one-file copy downloading a language (or detection's data) it does not carry, from the address written
         // into the file at build time. It fetches reading-text data only (never anything of the person's), its policy allows
         // that one folder of cornerfold.org and nothing else, and the data is used only if its fingerprint matches.
-        .flatMap((line, i) => (file.endsWith('platform.single.ts') && (/^\s*async fetch\(/.test(line) || /^\s*const res = await fetch\(`\$\{r\.base\}\$\{file\}`\)/.test(line)) ? [] : /\bfetch\(|XMLHttpRequest|sendBeacon|new WebSocket|EventSource/.test(line.replace(/\/\/.*$/, '')) ? [`${file}:${i + 1}: ${line.trim()}`] : [])),
+        // And one read of a file of the site's own: a standard font, to put into a PDF/A. It sends nothing, and can only name
+        // the folder pdf.js reads the same fonts from.
+        .flatMap((line, i) => (file.endsWith('platform.ts') && line.trim() === 'const r = await fetch(`${PDFJS_DATA.standardFontDataUrl}${name}`)' ? [] : file.endsWith('platform.single.ts') && (/^\s*async fetch\(/.test(line) || /^\s*const res = await fetch\(`\$\{r\.base\}\$\{file\}`\)/.test(line)) ? [] : /\bfetch\(|XMLHttpRequest|sendBeacon|new WebSocket|EventSource/.test(line.replace(/\/\/.*$/, '')) ? [`${file}:${i + 1}: ${line.trim()}`] : [])),
     )
     expect(found).toEqual([])
   })

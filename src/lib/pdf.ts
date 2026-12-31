@@ -576,7 +576,7 @@ export interface FormField {
   name: string
   /** What the field is for, in words: the form's own description of it, or its name tidied up. */
   label: string
-  kind: 'text' | 'checkbox' | 'radio' | 'choice'
+  kind: 'text' | 'checkbox' | 'radio' | 'choice' | 'sign'
   x: number
   y: number
   w: number
@@ -605,6 +605,7 @@ export async function pageFields(source: Source, index: number): Promise<FormFie
     const tidy = String(a.fieldName).split('.').pop()!.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim()
     const label = String(a.alternativeText || tidy || a.fieldName)
     const box = { name: a.fieldName as string, label, x: Math.min(x1, x2) / vp.width, y: Math.min(y1, y2) / vp.height, w: Math.abs(x2 - x1) / vp.width, h: Math.abs(y2 - y1) / vp.height, readOnly: !!a.readOnly }
+    if (a.fieldType === 'Sig') return a.readOnly || a.fieldValue ? [] : [{ ...box, kind: 'sign', value: '' }]
     if (a.fieldType === 'Tx') return [{ ...box, kind: 'text', value: String(a.fieldValue ?? ''), multiline: !!a.multiLine }]
     if (a.fieldType === 'Btn' && a.checkBox) return [{ ...box, kind: 'checkbox', value: !!a.fieldValue && a.fieldValue !== 'Off' }]
     if (a.fieldType === 'Btn' && a.radioButton) return [{ ...box, kind: 'radio', value: String(a.fieldValue ?? ''), option: String(a.buttonValue ?? '') }]

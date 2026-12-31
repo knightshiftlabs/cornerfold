@@ -9,6 +9,7 @@ import { unlockPdf } from './unlock'
 import { DEFAULT_PAPER, placeImage, type Paper } from './paper'
 import { applyStamps, type Stamps } from './stamp'
 import { drawMarks, markContext } from './markDraw'
+import { addFields, type FieldPlace } from './formMake'
 import type { FieldValue, Mark, MarkImage } from './marks'
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFObjectCopier, PDFRef, PDFString, degrees, type PDFImage, type PDFPage, PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList } from '@cantoo/pdf-lib'
 import { zipSync } from 'fflate'
@@ -29,6 +30,7 @@ import { unsupportedCharacters } from './stampText'
 import { addTextLayer, writeWords } from './ocrLayer'
 import type { PlacedWord } from './placeWords'
 import { searchFont } from './scriptText'
+import { changeText, type TextChange } from './textEdit'
 import type { Block, Setup } from './wordRead'
 import type { OfficeKind } from './officeToPdf'
 
@@ -124,7 +126,9 @@ async function fillForm(doc: PDFDocument, answers: Record<string, FieldValue>) {
       // Some PDFs name each radio option; others store options by position, and pdf.js then reports "0", "1".
       const options = field.getOptions()
       const chosen = options.includes(value) ? value : /^\d+$/.test(value) ? options[Number(value)] : undefined
-      if (chosen !== undefined) field.select(chosen)
+      if (chosen === undefined) continue
+      field.select(chosen)
+      if (!(field instanceof PDFRadioGroup) && unsupportedCharacters(chosen).length) await setDeviceText(doc, field, chosen)
     }
   }
   // Redraw what each field shows now. The library otherwise does this only when a document is saved, and this
@@ -172,6 +176,7 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
   // Answers locked into the page, and pages turned into pictures by a redaction, have no tags to match, so those files get none.
   const taggable = !recipe.flatten && !pages.some((p) => p.sourceId.startsWith('redacted-')) && allTagged(pages.map((p) => (docsUsed.has(p.sourceId) ? { doc: docsUsed.get(p.sourceId)!, index: p.index } : undefined)))
   const drawn: Drawn[] = []
+  const fields: FieldPlace[] = []
   for (const [i, p] of pages.entries()) {
     tell(0.5 + (i / pages.length) * 0.3)
     const s = sources.get(p.sourceId)!
@@ -193,13 +198,14 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
       placed.push({ page })
     }
     // Marks go on before Cornerfold's own turn, so they turn with the page's content.
-    if (p.marks?.length) {
+    const marks = p.marks?.filter((m) => m.kind !== 'field' || (fields.push({ page, mark: m, turned: normalize(page.getRotation().angle) }), false))
+    if (marks?.length) {
       if (taggable) {
-        for (const m of p.marks) {
+        for (const m of marks) {
           const d = await drawTagged(page, m, async () => drawMarks(page, [m], await ctx()))
           if (d) drawn.push(d)
         }
-      } else await drawMarks(page, p.marks, await ctx())
+      } else await drawMarks(page, marks, await ctx())
     }
     if (normalize(p.rotation)) page.setRotation(degrees(normalize(page.getRotation().angle + p.rotation)))
   }
@@ -209,7 +215,10 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
   await rebuildForm(out, [...wanted.keys()])
   pruneFields(out)
   if (recipe.flatten) out.getForm().flatten()
-  carryTags(out, taggable ? placed : [], drawn)
+  // Fields made here come last: locking the answers above is not meant for the blanks someone else will fill in, and
+  // none of the fields the pages brought is renamed to make room for them.
+  const made = fields.length ? await addFields(out, fields) : []
+  carryTags(out, taggable ? placed : [], drawn, made)
   disarm(out)
   // Nothing from a page that isn't in this file stays in it, even where nothing points to it any more.
   dropUnreachable(out)
@@ -416,6 +425,40 @@ self.onmessage = async (e: MessageEvent) => {
     try {
       const layered = await addTextLayer(bytes, layers, (b) => loadPdf(b))
       ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, layered }, [layered.buffer])
+    } catch (err) {
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+    return
+  }
+  if (e.data.op === 'unlock-office') {
+    const { id, bytes, password } = e.data as { id: number; bytes: Uint8Array; password: string }
+    try {
+      const { unlockOffice } = await import('./officeLock')
+      const opened = await unlockOffice(bytes, password)
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, opened }, opened.status === 'ok' ? [opened.bytes.buffer] : [])
+    } catch (err) {
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+    return
+  }
+  if (e.data.op === 'archive') {
+    const { id, bytes, fonts } = e.data as { id: number; bytes: Uint8Array; fonts: Parameters<typeof import('./archive').toArchive>[1] }
+    try {
+      const { toArchive } = await import('./archive')
+      const archived = await toArchive(await loadPdf(bytes), fonts, crypto.randomUUID().replace(/-/g, ''))
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, archived }, archived.status === 'ok' ? [archived.bytes.buffer] : [])
+    } catch (err) {
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+    return
+  }
+  if (e.data.op === 'edit-text') {
+    const { id, bytes, change } = e.data as { id: number; bytes: Uint8Array; change: TextChange }
+    try {
+      const doc = await loadPdf(bytes)
+      const done = await changeText(doc, 0, change)
+      const edited = done.status === 'ok' ? { ...done, bytes: await doc.save() } : done
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, edited }, edited.status === 'ok' ? [edited.bytes.buffer] : [])
     } catch (err) {
       ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
     }

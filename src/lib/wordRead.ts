@@ -3,7 +3,6 @@
 // export engine then lays the blocks out on pages (wordLayout.ts), with the PDF library it already has. Loaded only
 // when a Word file is added, so the start of the app does not carry it.
 
-export { isOldOffice } from './package'
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 import { LABEL_MARK, readLists, readStyleNumbering, writeLabels } from './wordNumbering'
 import { boundedZip, ZipTooLargeError } from './safeZip'

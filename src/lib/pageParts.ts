@@ -1,5 +1,6 @@
 // Reads one page of a PDF into plain parts: words with their look, lines, boxes and pictures (see pageModel.ts for what
 // is made of them). Works on a pdf.js page, in a browser or not.
+import { fontsOf } from './pageFonts'
 import type { PDFPageProxy } from 'pdfjs-dist'
 import type { Mark } from './actualText'
 import { isJoined } from './joined'
@@ -81,13 +82,7 @@ export async function readParts(page: PDFPageProxy, OPS: Record<string, number>,
   }
   const rotation = (page.rotate + turnOf(items, page.getViewport({ scale: 1 }).transform)) % 360
   const vp = page.getViewport({ scale: 1, rotation })
-  const font = (id: string) => {
-    try {
-      return page.commonObjs.has(id) ? (page.commonObjs.get(id) as { name?: string; bold?: boolean; black?: boolean; italic?: boolean; fontMatrix?: number[]; vertical?: boolean } | null) : null
-    } catch {
-      return null
-    }
-  }
+  const font = (await fontsOf(page, steps, OPS)) as (id: string) => { name?: string; bold?: boolean; black?: boolean; italic?: boolean; fontMatrix?: number[]; vertical?: boolean } | null
   const walked = walkPage(steps, OPS, vp.transform, (id) => font(id)?.fontMatrix?.[0] ?? 0.001)
   const roles = new Map<string, string>()
   const tree = (await page.getStructTree().catch(() => null)) as Tag | null

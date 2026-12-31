@@ -86,6 +86,39 @@ test('Page numbers, Header and footer, Watermark and Resize', async ({ app }) =>
   await expectNoTraceOfPageOne(resized.bytes, [1], 'resized')
 })
 
+test('Save for archiving, and Save as PowerPoint', async ({ app }) => {
+  await app.tool(/Save for archiving/)
+  await app.dialog().getByRole('button', { name: 'Make the PDF/A' }).click()
+  const save = app.dialog().getByRole('button', { name: 'Save the PDF/A' })
+  await expect(save).toBeVisible({ timeout: 60_000 })
+  await expectNoTraceOfPageOne((await app.download(() => save.click())).bytes, [1], 'archived')
+  await app.dialog().getByRole('button', { name: 'Close', exact: true }).last().click()
+
+  await app.tool(/^Save as PowerPoint/)
+  await app.dialog().getByRole('button', { name: 'Make the presentation' }).click()
+  const slides = app.dialog().getByRole('button', { name: 'Save as .pptx' })
+  await expect(slides).toBeVisible({ timeout: 60_000 })
+  const parts = unzip((await app.download(() => slides.click())).bytes)
+  const all = Object.values(parts).map((b) => Buffer.from(b).toString('utf8')).join('\n')
+  expect(all).toContain('Page 3, line')
+  expect(all).not.toContain('Page 1, line')
+})
+
+test('Edit text on a page with a box: what is under it is not offered, and the box still holds afterwards', async ({ app, page }) => {
+  await app.tool(/^Edit text/)
+  const editor = page.getByRole('dialog', { name: 'Edit text' })
+  const lines = editor.locator('[data-line]')
+  await expect(lines.first()).toBeVisible({ timeout: 20_000 })
+  const last = lines.last()
+  await last.click()
+  await editor.getByRole('textbox').fill('A line changed under the box')
+  await editor.getByRole('textbox').press('Enter')
+  await expect(editor.getByRole('button', { name: 'A line changed under the box' })).toBeVisible({ timeout: 30_000 })
+  await editor.getByRole('button', { name: 'Done' }).click()
+  const out = (await app.exportPdf()).bytes
+  await expectNoTraceOfPageOne(out, [1], 'edited', 'Page 1, line 1')
+})
+
 test('Save as images: page 1 is saved with the box burned in', async ({ app }) => {
   await app.tool(/^Save as images/)
   const zip = unzip((await app.download(() => app.dialog().getByRole('button', { name: 'Save 4 images' }).click())).bytes)

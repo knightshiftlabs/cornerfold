@@ -24,7 +24,8 @@ vi.mock('../src/lib/engine', async () => {
   const { unlockPdf } = await import('../src/lib/unlock') // the real unlocking and layout, without the worker around them
   const { layOut } = await import('../src/lib/wordLayout')
   const { officeToPdf } = await import('../src/lib/officeToPdf')
-  return { getWorker: () => {}, runJob: vi.fn(), unlockInWorker: unlockPdf, layoutInWorker: layOut, officeInWorker: officeToPdf }
+  const { unlockOffice } = await import('../src/lib/officeLock')
+  return { getWorker: () => {}, runJob: vi.fn(), unlockInWorker: unlockPdf, layoutInWorker: layOut, officeInWorker: officeToPdf, unlockOfficeInWorker: unlockOffice }
 })
 // The person's answers, scripted per test. A file's questions go through questionsFor, which here passes
 // each one to the same scripted askPassword and askRestricted.
@@ -154,18 +155,18 @@ describe('files that must be refused, each with its own explanation', () => {
   it('files that aren’t PDFs or images at all', async () => {
     await ingestFiles([file(new TextEncoder().encode('hello'), 'notes.txt', 'text/plain')])
     expect(pageCount()).toBe(0)
-    expect(toast()).toBe('notes.txt isn’t a PDF, an image or a Word, Excel or PowerPoint file.')
+    expect(toast()).toBe('notes.txt isn’t a PDF, an image, a Word, Excel or PowerPoint file or a saved web page.')
     await ingestFiles([file(await textPdf(1), 'ok.pdf'), file(new Uint8Array(3), 'a.pages', 'application/octet-stream')])
     expect(pageCount()).toBe(1)
-    expect(toast()).toBe('a.pages isn’t a PDF, an image or a Word, Excel or PowerPoint file.')
+    expect(toast()).toBe('a.pages isn’t a PDF, an image, a Word, Excel or PowerPoint file or a saved web page.')
   })
 
   it('names the files it couldn’t use, so a person who dropped a folder knows which (regression)', async () => {
     const junk = (name: string) => file(new Uint8Array(3), name, 'application/octet-stream')
     await ingestFiles([junk('a.pages'), junk('b.odt')])
-    expect(toast()).toBe('a.pages and b.odt aren’t PDFs, images or Word, Excel or PowerPoint files.')
+    expect(toast()).toBe('a.pages and b.odt aren’t PDFs, images, Word, Excel or PowerPoint files or saved web pages.')
     await ingestFiles([junk('a.pages'), junk('b.odt'), junk('c.zip'), junk('d.mp4')])
-    expect(toast()).toBe('a.pages and 3 more files aren’t PDFs, images or Word, Excel or PowerPoint files.')
+    expect(toast()).toBe('a.pages and 3 more files aren’t PDFs, images, Word, Excel or PowerPoint files or saved web pages.')
   })
 
   it('turns a Word file into pages, with nothing to report when everything came across', async () => {
@@ -187,8 +188,8 @@ describe('files that must be refused, each with its own explanation', () => {
     for (const [bytes, name, said] of [
       [container(), 'accounts.xls', 'accounts.xls is in Excel’s older .xls format, which Cornerfold can’t read. Open it in Excel and save it as .xlsx, then add it again.'],
       [container(), 'talk.ppt', 'talk.ppt is in PowerPoint’s older .ppt format'],
-      [container('EncryptedPackage'), 'pay.xlsx', 'pay.xlsx is locked with a password'],
-      [container('EncryptedPackage'), 'pay.docx', 'pay.docx is locked with a password'],
+      [container('EncryptedPackage'), 'pay.xlsx', 'pay.xlsx is protected in a way Cornerfold can’t open'],
+      [container('EncryptedPackage'), 'pay.docx', 'pay.docx is protected in a way Cornerfold can’t open'],
       [new Uint8Array([1, 2, 3]), 'bad.pptx', 'Couldn’t read bad.pptx as a PowerPoint presentation'],
       [xlsx(['<sheetData/>']), 'empty.xlsx', 'empty.xlsx has nothing in it to print'],
       [xlsx([rowsOf([[1]])]), 'wrong.pptx', 'Couldn’t read wrong.pptx as a PowerPoint presentation'],
@@ -244,6 +245,17 @@ describe('protected PDFs are opened with the person’s password', () => {
     expect(ask).toHaveBeenNthCalledWith(1, 'statement.pdf', false)
     expect(ask).toHaveBeenNthCalledWith(2, 'statement.pdf', true)
     expect(pageCount()).toBe(2)
+  })
+
+  it('opens a locked Word or Excel file the same way', async () => {
+    const office = (name: string) => file(new Uint8Array(readFileSync(`tests/fixtures/office/${name}`)), name, '')
+    ask.mockResolvedValueOnce('nope').mockResolvedValueOnce('पास word1').mockResolvedValueOnce(PASSWORD).mockResolvedValueOnce(null)
+    await ingestFiles([office('locked-2010.xlsx')])
+    await ingestFiles([office('locked-2007.docx')])
+    expect(ask.mock.calls).toEqual([['locked-2010.xlsx', false], ['locked-2010.xlsx', true], ['locked-2007.docx', false]])
+    expect(pageCount()).toBe(2)
+    await ingestFiles([office('locked-2007.docx')])
+    expect(toast()).toBe('locked-2007.docx was skipped because it’s still locked.')
   })
 
   it('keeps asking, however many wrong tries it takes', async () => {
