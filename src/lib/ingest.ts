@@ -8,7 +8,7 @@ import type { Office } from './officeNotes'
 import { EngineError, openPdf, releaseSource } from './pdf'
 import { contains } from './bytes'
 import { stage } from './motion'
-import { getWorker, layoutInWorker, officeInWorker, unlockInWorker } from './engine'
+import { getWorker, layoutInWorker, officeInWorker, unlockInWorker, unlockOfficeInWorker } from './engine'
 import { askRestricted, questionsFor } from './passwords'
 import { stripJpegMetadata } from './jpeg'
 import { NoDecoderError, decodePicture } from './heic'
@@ -254,12 +254,13 @@ async function convertOffice(f: File, kind: Office): Promise<{ bytes: Uint8Array
   const { whyNot, describeOffice } = await part(import('./officeNotes'))
   const no = (why: Parameters<typeof whyNot>[2]) => new OfficeError(whyNot(f.name, kind, why))
   if (!officeKind(f)) throw no('old')
-  const bytes = new Uint8Array(await f.arrayBuffer())
+  let bytes = new Uint8Array(await f.arrayBuffer())
+  const old = (await part(import('./package'))).isOldOffice(bytes)
+  if (old && !old.locked) throw no('old')
+  if (old) bytes = await unlockOfficeFile(f.name, bytes, () => no('locked'))
   if (kind === 'word') {
     // The file is read here; the engine lays it out with the PDF library it already has.
-    const { readWord, describeNotes, isOldOffice } = await part(import('./wordRead'))
-    const old = isOldOffice(bytes)
-    if (old) throw no(old.locked ? 'locked' : 'old')
+    const { readWord, describeNotes } = await part(import('./wordRead'))
     const read = await readWord(bytes).catch((e: unknown) => {
       throw no(e instanceof ZipTooLargeError ? 'bomb' : 'bad')
     })
@@ -274,6 +275,31 @@ async function convertOffice(f: File, kind: Office): Promise<{ bytes: Uint8Array
     throw no(e.message === TOO_LONG ? 'long' : e.message.startsWith(OFFICE_TROUBLE) ? (e.message.slice(OFFICE_TROUBLE.length) as OfficeTrouble) : 'bad')
   })
   return { bytes: made.bytes, note: describeOffice(f.name, kind, made.notes) }
+}
+
+/** Excel locks workbooks marked "read-only recommended" with this one, and opens them without a word. */
+const EXCELS_OWN = 'VelvetSweatshop'
+
+/** The same for an Office file. */
+async function unlockOfficeFile(name: string, bytes: Uint8Array, cannot: () => Error): Promise<Uint8Array<ArrayBuffer>> {
+  const attempt = async (password: string) => {
+    const tried = await unlockOfficeInWorker(bytes, password).catch((e: unknown) => {
+      throw e instanceof Error && /import|module script/i.test(e.message) ? new EngineError() : e
+    })
+    if (tried.status === 'unsupported') throw cannot()
+    return tried.status === 'ok' ? (tried.bytes as Uint8Array<ArrayBuffer>) : null
+  }
+  // Tried first, which also tells whether a password would help at all.
+  const open = await attempt(EXCELS_OWN)
+  if (open) return open
+  return questionsFor(name, async (ask) => {
+    for (let wrong = false; ; wrong = true) {
+      const password = await ask.password(wrong)
+      if (password === null) throw new UnlockDeclined()
+      const opened = await attempt(password)
+      if (opened) return opened
+    }
+  })
 }
 
 /**

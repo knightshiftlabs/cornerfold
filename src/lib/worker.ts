@@ -428,6 +428,17 @@ self.onmessage = async (e: MessageEvent) => {
     }
     return
   }
+  if (e.data.op === 'unlock-office') {
+    const { id, bytes, password } = e.data as { id: number; bytes: Uint8Array; password: string }
+    try {
+      const { unlockOffice } = await import('./officeLock')
+      const opened = await unlockOffice(bytes, password)
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, opened }, opened.status === 'ok' ? [opened.bytes.buffer] : [])
+    } catch (err) {
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+    return
+  }
   if (e.data.op === 'edit-text') {
     const { id, bytes, change } = e.data as { id: number; bytes: Uint8Array; change: TextChange }
     try {
