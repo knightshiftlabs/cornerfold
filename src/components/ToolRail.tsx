@@ -32,7 +32,7 @@ export function ToolRail() {
       </div>
       <button
         type="button"
-        onClick={() => useCommand.getState().show()}
+        onClick={(e) => useCommand.getState().show(e.currentTarget)}
         aria-label="Find a tool"
         title={`Find a tool (${MOD} K)`}
         className={`mt-1 flex items-center rounded-[min(var(--r-ctl),12px)] py-2 text-muted outline-none hover:bg-ink hover:text-on-ink focus-visible:bg-ink focus-visible:text-on-ink ${open ? 'mx-2 gap-2 px-2.5' : 'mx-auto justify-center px-0'}`}

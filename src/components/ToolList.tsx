@@ -1,9 +1,10 @@
 // Every tool on the start page, as an index: each one a link to its own page. Choosing one shows that tool's page and
 // opens the file picker straight away (or the camera, for the scanner), and once a file is in, the tool opens with it.
-import type { ComponentType, MouseEvent } from 'react'
+import { useRef, useState, type ComponentType, type MouseEvent } from 'react'
 import { pickFiles } from '../lib/actions'
 import { site } from '../lib/platform'
 import { chooseRoute, GROUPS, ROUTES, type Group, type Route } from '../lib/routes'
+import { filterGroups } from '../lib/toolSearch'
 import {
   Camera,
   Crop,
@@ -24,6 +25,7 @@ import {
   ScanClean,
   ScanSearch,
   ScanText,
+  Search,
   Shrink,
   Signature,
   SquareSplitHorizontal,
@@ -40,6 +42,7 @@ import {
   Sheets,
   Slides,
   Type,
+  X,
 } from './icons'
 
 export const ROUTE_ICONS: Record<string, ComponentType<{ className?: string }>> = {
@@ -98,26 +101,91 @@ function choose(e: MouseEvent, route: Route) {
   // A new tab or window (Ctrl-click, middle click) opens the page itself.
   if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
   e.preventDefault()
+  start(route)
+}
+
+function start(route: Route) {
   chooseRoute(route)
   window.scrollTo({ top: 0 })
   begin(route)
 }
 
+const ALL = GROUPS.map((name) => ({ name, items: ROUTES.filter((r) => r.group === name).map((route) => ({ label: route.name, hint: route.blurb, keywords: route.path.slice(1), route })) }))
+
+/** A round button that opens into a search box over the list below it. */
+function Finder({ query, setQuery, first }: { query: string; setQuery: (q: string) => void; first: Route | undefined }) {
+  const [open, setOpen] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const opener = useRef<HTMLButtonElement>(null)
+  const show = () => {
+    setOpen(true)
+    input.current?.focus() // straight away, inside the tap: a phone brings its keyboard up for nothing less
+  }
+  const hide = (refocus = true) => {
+    setOpen(false)
+    setQuery('')
+    if (refocus) opener.current?.focus()
+  }
+  return (
+    <form
+      role="search"
+      className={`finder ${open ? 'is-open' : ''}`}
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (query.trim() && first) start(first)
+      }}
+      onKeyDown={(e) => e.key === 'Escape' && open && (e.preventDefault(), hide())}
+      onBlur={(e) => open && !query && !e.currentTarget.contains(e.relatedTarget as Node) && hide(false)}
+    >
+      <button ref={opener} type="button" onClick={() => (open ? input.current?.focus() : show())} aria-label="Search the tools" aria-expanded={open} className="finder-open">
+        <Search />
+      </button>
+      <input
+        ref={input}
+        type="text"
+        value={query}
+        onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+        tabIndex={open ? 0 : -1}
+        aria-hidden={!open}
+        aria-label="Search the tools"
+        placeholder="Find a tool"
+        autoComplete="off"
+        spellCheck={false}
+        enterKeyHint="go"
+      />
+      <button type="button" onClick={() => hide()} aria-label="Close the search" tabIndex={open ? 0 : -1} aria-hidden={!open} className="finder-close">
+        <X />
+      </button>
+    </form>
+  )
+}
+
 export function ToolList({ current }: { current: Route | null }) {
+  const [query, setQuery] = useState('')
+  const groups = filterGroups(ALL, query)
+  const found = groups.reduce((n, g) => n + g.items.length, 0)
   return (
     <section id="tools" aria-labelledby="tools-heading" className="mx-auto w-full max-w-6xl scroll-mt-24 pb-14 pt-4 sm:pt-8">
-      <h2 id="tools-heading" className="display text-2xl sm:text-3xl">
-        {current ? 'Every tool' : `All ${ROUTES.length} tools`}
-      </h2>
+      <div className="relative flex min-h-11 items-center">
+        <h2 id="tools-heading" className="display text-2xl sm:text-3xl">
+          {current ? 'Every tool' : `All ${ROUTES.length} tools`}
+        </h2>
+        <Finder query={query} setQuery={setQuery} first={groups[0]?.items[0]?.route} />
+      </div>
       <p className="mt-2 max-w-[56ch] text-muted">Pick one and choose your files. Each works on your device, like everything else here.</p>
-      <div className="mt-6 gap-x-10 sm:columns-2 lg:columns-3">
-        {GROUPS.map((group) => (
+      <p className="sr-only" aria-live="polite">
+        {query.trim() && `${found} ${found === 1 ? 'tool' : 'tools'} found`}
+      </p>
+      {!found && <p className="mt-6 text-muted">No tool matches “{query}”.</p>}
+      {/* While searching, the results stand in one column, so the first is always at the top left. */}
+      <div className={`mt-6 gap-x-10 ${query.trim() ? 'max-w-md' : 'sm:columns-2 lg:columns-3'}`}>
+        {groups.map(({ name: group, items }) => (
           <div key={group} role="group" aria-labelledby={`g-${group}`} className="mb-6 break-inside-avoid">
             <h3 id={`g-${group}`} className="border-b border-line pb-1.5 text-sm font-semibold text-muted">
               {group}
             </h3>
             <ul className="mt-1">
-              {ROUTES.filter((r) => r.group === group).map((route) => {
+              {items.map(({ route }) => {
                 const Icon = ROUTE_ICONS[route.path]
                 const here = current?.path === route.path
                 return (

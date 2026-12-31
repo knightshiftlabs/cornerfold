@@ -51,6 +51,8 @@ interface State {
   past: Page[][]
   future: Page[][]
   busy: string | null
+  /** The Export button's own state: how far the file has come (0 to 1), or 'saved' for a moment once it is there. */
+  exporting: number | 'saved' | null
   toast: Toast | null
   compressOpen: boolean
   setCompressOpen: (open: boolean) => void
@@ -161,6 +163,7 @@ export const useStore = create<State>((set, get) => {
     past: [],
     future: [],
     busy: null,
+    exporting: null,
     toast: null,
     compressOpen: false,
     setCompressOpen: (compressOpen) => set({ compressOpen }),

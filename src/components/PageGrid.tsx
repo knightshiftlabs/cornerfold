@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type Mo
 import {
   DndContext,
   DragOverlay,
+  useDndMonitor,
   KeyboardSensor,
   MouseSensor,
   TouchSensor,
@@ -16,7 +17,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { Check, RotateCcw, RotateCw, Trash2, Maximize2 } from './icons'
 import { useStore, type Page } from '../lib/store'
 import { getThumb, peekThumb } from '../lib/pdf'
-import { entering } from '../lib/motion'
+import { entering, useLean } from '../lib/motion'
 import { deletePages } from '../lib/actions'
 import { motionScale, usePrefs } from '../lib/prefs'
 import { tick } from '../lib/sound'
@@ -94,7 +95,7 @@ export function PageGrid() {
           </ol>
         </SortableContext>
         <DragOverlay dropAnimation={{ duration: Math.round(200 * motionScale()), easing: 'cubic-bezier(.2,.8,.2,1)' }}>
-          {activeIndex >= 0 ? <CardFace page={pages[activeIndex]} number={activeIndex + 1} lifted /> : null}
+          {activeIndex >= 0 ? <Lifted page={pages[activeIndex]} number={activeIndex + 1} /> : null}
         </DragOverlay>
       </DndContext>
     </div>
@@ -169,6 +170,18 @@ function CardAction({ label, onClick, children }: { label: string; onClick: (e: 
   )
 }
 
+/** The page in your hand: it leans the way it is moving, more the faster it goes, and hangs straight when you stop. */
+function Lifted({ page, number }: { page: Page; number: number }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const lean = useLean(ref)
+  useDndMonitor({ onDragMove: ({ delta }) => lean(delta.x) })
+  return (
+    <div ref={ref}>
+      <CardFace page={page} number={number} lifted />
+    </div>
+  )
+}
+
 function CardFace({ page, number, selected, lifted }: { page: Page; number: number; selected?: boolean; lifted?: boolean }) {
   const source = useStore((s) => s.sources[page.sourceId])
   return (
@@ -197,6 +210,8 @@ function Thumb({ page }: { page: Page }) {
   const source = useStore((s) => s.sources[page.sourceId])
   const [url, setUrl] = useState<string | null>(() => peekThumb(page.sourceId, page.index))
   const [failed, setFailed] = useState(false)
+  // A picture that was waited for takes over from its blank sheet softly. One that was there already just shows.
+  const [arriving, setArriving] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -206,9 +221,10 @@ function Thumb({ page }: { page: Page }) {
       ([entry]) => {
         if (!entry.isIntersecting) return
         io.disconnect()
+        ref.current?.classList.add('is-loading') // the light passes only over sheets being drawn, not all of a long file
         getThumb(source, page.index).then(
-          (u) => alive && setUrl(u),
-          () => alive && setFailed(true),
+          (u) => alive && (setArriving(true), setUrl(u)),
+          () => alive && (ref.current?.classList.remove('is-loading'), setFailed(true)),
         )
       },
       { rootMargin: '600px' },
@@ -221,9 +237,18 @@ function Thumb({ page }: { page: Page }) {
   }, [url, source, page.index])
 
   const turn = { transform: `rotate(${page.rotation}deg)` }
-  if (url) return <img src={url} alt="" draggable={false} className="sheet" style={turn} />
+  // A photo's shape is known before it is drawn, so its blank sheet has it. A PDF's isn't: most are A4 or near it.
+  const { width: w, height: h } = source
+  const blank = w && h ? { ...turn, width: `${Math.min(1, w / h) * 100}%`, height: `${Math.min(1, h / w) * 100}%` } : turn
+  if (url)
+    return (
+      <>
+        {arriving && <div className="sheet is-blank is-leaving" style={blank} aria-hidden="true" onAnimationEnd={() => setArriving(false)} />}
+        <img src={url} alt="" draggable={false} className={arriving ? 'sheet is-arriving' : 'sheet'} style={turn} />
+      </>
+    )
   return (
-    <div ref={ref} className="sheet is-blank grid place-items-center text-xs text-[var(--on-paper-muted)]" style={turn}>
+    <div ref={ref} className="sheet is-blank grid place-items-center text-xs text-[var(--on-paper-muted)]" style={blank}>
       {failed ? 'Preview unavailable' : null}
     </div>
   )
