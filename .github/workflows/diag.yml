@@ -1,0 +1,17 @@
+name: diag
+on: { push: { branches: [diag-newer-browsers] } }
+permissions: { contents: read }
+jobs:
+  cam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { cam: ['none', 'ask-zero', 'dom', 'dom-ask-zero', 'read'] } }
+    env: { CAM: '${{ matrix.cam }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm install --ignore-scripts
+      - run: npx playwright --version && npx playwright install --with-deps webkit
+      - run: npm run build
+      - run: npx playwright test --project=webkit --reporter=line --retries=0 --repeat-each=4 scan.spec || true
