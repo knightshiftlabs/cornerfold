@@ -8,7 +8,7 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
-## [1.37.0] - TBD
+## [1.37.0] - 2026-12-31
 
 ### Added
 - Search on the start page. The round button beside the list of tools opens into a box: type a few letters and the list narrows, and Enter picks the first tool. Until now, phones had no way to search before a file was open.
