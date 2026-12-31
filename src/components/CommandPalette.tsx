@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { exportPdf, pickFiles } from '../lib/actions'
 import { useCommand } from '../lib/command'
+import { growFrom } from '../lib/motion'
 import { usePrefs } from '../lib/prefs'
 import { chooseRoute, GROUPS, ROUTES } from '../lib/routes'
 import { useStore } from '../lib/store'
@@ -61,6 +62,7 @@ export function CommandPalette() {
   const groups = filterGroups(all, query)
   const flat = groups.flatMap((g) => g.items)
   const [active, setActive] = useState(0)
+  const box = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLUListElement>(null)
 
@@ -70,6 +72,7 @@ export function CommandPalette() {
       setQuery('')
       setActive(0)
       input.current?.focus()
+      growFrom(box.current, useCommand.getState().from)
     }
   }, [open])
 
@@ -109,7 +112,7 @@ export function CommandPalette() {
   let index = -1
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-start justify-center bg-scrim p-3 pt-[12vh] backdrop-blur-[6px]" onMouseDown={(e) => e.target === e.currentTarget && hide()}>
-      <div role="dialog" aria-modal="true" aria-label="Find a tool" className="pop-in solid flex max-h-[76vh] w-full max-w-xl flex-col rounded-[var(--r-panel)]">
+      <div ref={box} role="dialog" aria-modal="true" aria-label="Find a tool" className="pop-near solid flex max-h-[76vh] w-full max-w-xl flex-col rounded-[var(--r-panel)]">
         <div className="well m-2 flex items-center gap-2.5 rounded-[min(var(--r-ctl),14px)] px-3">
           <Search className="size-[18px] text-muted" aria-hidden="true" />
           <input

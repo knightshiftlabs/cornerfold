@@ -131,6 +131,19 @@ describe('stopping a job: Cancel, and a job that never finishes', () => {
       expect(cancel.TOO_SLOW).toMatch(/fewer pages or a smaller file/)
     })
 
+    it('says how far a watched job has come, and still waits for its answer', async () => {
+      const heard: number[] = []
+      const job = engine.runJob('merge', [page], 'out', undefined, (part) => heard.push(part))
+      const w = worker()
+      const { id, watched } = w.sent[0] as unknown as { id: number; watched?: boolean }
+      expect(watched).toBe(true)
+      w.onmessage!({ data: { id, part: 0.25 } } as MessageEvent)
+      w.onmessage!({ data: { id, part: 0.5 } } as MessageEvent)
+      expect(heard).toEqual([0.25, 0.5])
+      answer(w.sent[0])
+      await expect(job).resolves.toBeDefined()
+    })
+
     it('a job that finishes in time is never cut off afterwards', async () => {
       const job = engine.runJob('merge', [page], 'out')
       const w = worker()

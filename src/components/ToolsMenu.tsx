@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Search, Wrench } from './icons'
+import { leave } from '../lib/motion'
 import { filterGroups } from '../lib/toolSearch'
 import { Button } from './ui'
 import { tileStyle } from './ToolList'
@@ -16,9 +17,10 @@ export function ToolsMenu() {
   const panel = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
   // Where the button is, so the dropdown can sit under it on tablets.
-  const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null)
+  const [anchor, setAnchor] = useState<{ top: number; right: number; from: string } | null>(null)
 
   const close = (refocus = true) => {
+    if (open) leave(panel.current, window.matchMedia('(min-width: 640px)').matches ? anchor?.from : undefined)
     setOpen(false)
     if (refocus) root.current?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
   }
@@ -27,7 +29,7 @@ export function ToolsMenu() {
     if (!open) return
     const place = () => {
       const r = root.current?.getBoundingClientRect()
-      if (r) setAnchor({ top: r.bottom + 8, right: window.innerWidth - r.right })
+      if (r) setAnchor({ top: r.bottom + 8, right: window.innerWidth - r.right, from: `calc(100% - ${r.width / 2}px) -8px` })
     }
     place()
     window.addEventListener('resize', place)
@@ -70,8 +72,9 @@ export function ToolsMenu() {
     <div ref={root} className="relative lg:hidden">
       <Button
         onClick={() => {
+          if (open) return close()
           setQuery('')
-          setOpen(!open)
+          setOpen(true)
         }} className="max-sm:px-2.5" aria-label="Tools" aria-haspopup="menu" aria-expanded={open}>
         <Wrench />
         <span className="hidden sm:inline">Tools</span>
@@ -84,7 +87,7 @@ export function ToolsMenu() {
             <div className="fixed inset-0 z-50 bg-scrim sm:hidden" aria-hidden="true" />
             <div
               ref={panel}
-              style={anchor && window.matchMedia('(min-width: 640px)').matches ? { top: anchor.top, right: anchor.right } : undefined}
+              style={anchor && window.matchMedia('(min-width: 640px)').matches ? { top: anchor.top, right: anchor.right, transformOrigin: anchor.from } : undefined}
               className="pop-in fixed inset-x-2 bottom-2 z-50 flex max-h-[80dvh] flex-col solid rounded-[var(--r-panel)] sm:inset-x-auto sm:bottom-auto sm:max-h-[calc(100dvh-6rem)] sm:w-80"
             >
               <label className="well m-2 flex items-center gap-2 rounded-[min(var(--r-ctl),14px)] px-2.5 focus-within:border-ink">

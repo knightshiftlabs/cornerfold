@@ -1,8 +1,9 @@
-import { ArrowDownToLine, LoaderCircle, Plus, Redo2, RotateCw, Scissors, Shrink, SlidersHorizontal, Trash2, Undo2, X } from './icons'
+import { ArrowDownToLine, Check, LoaderCircle, Plus, Redo2, RotateCw, Scissors, Shrink, SlidersHorizontal, Trash2, Undo2, X } from './icons'
 import { site } from '../lib/platform'
 import { usePrefs } from '../lib/prefs'
 import { useStore } from '../lib/store'
 import { deleteSelected, exportPdf, pickFiles, rotateTargets, splitPages } from '../lib/actions'
+import type { CSSProperties } from 'react'
 import { Button, IconButton, Wordmark } from './ui'
 import { PrivacyBadge } from './PrivacyBadge'
 import { ToolsMenu } from './ToolsMenu'
@@ -91,12 +92,7 @@ export function TopBar() {
               <Scissors />
               Split
             </Button>
-            <Button variant="primary" onClick={exportPdf} disabled={!!busy} className="ml-1">
-              <ArrowDownToLine />
-              Export
-              {selected ? <span className="max-xl:hidden"> {selected}</span> : null}
-              <span className="hidden lg:inline">{selected ? '' : ' PDF'}</span>
-            </Button>
+            <ExportButton selected={selected} busy={!!busy} />
           </>
         ) : (
           <nav className="flex items-center gap-1 text-sm font-medium text-muted">
@@ -117,5 +113,34 @@ export function TopBar() {
         )}
       </div>
     </header>
+  )
+}
+
+/** Fills from the left as the file is made, then says it is saved. Its name stays Export for screen readers: the notice tells them the rest. */
+function ExportButton({ selected, busy }: { selected: number; busy: boolean }) {
+  const exporting = useStore((s) => s.exporting)
+  const going = typeof exporting === 'number'
+  return (
+    <Button
+      variant="primary"
+      onClick={exportPdf}
+      disabled={busy}
+      data-step={going ? 'going' : (exporting ?? undefined)}
+      className="export ml-1 data-[step]:opacity-100"
+      style={{ '--part': going ? exporting : 1 } as CSSProperties}
+    >
+      <span className="export-name">
+        <ArrowDownToLine />
+        Export
+        {selected ? <span className="max-xl:hidden"> {selected}</span> : null}
+        <span className="hidden lg:inline">{selected ? '' : ' PDF'}</span>
+      </span>
+      {exporting === 'saved' && (
+        <span className="export-saved" aria-hidden="true">
+          <Check strokeWidth={3} />
+          Saved
+        </span>
+      )}
+    </Button>
   )
 }

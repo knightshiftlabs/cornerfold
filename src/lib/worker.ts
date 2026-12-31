@@ -85,6 +85,9 @@ function loadSource(id: string) {
   return doc
 }
 
+/** How far the job has come, from 0 to 1, told to the page as it goes. Set for each job; between jobs it goes nowhere. */
+let tell: (part: number) => void = () => {}
+
 async function build(pages: JobPage[], recipe: Recipe = PLAIN) {
   return (await assemble(pages, recipe)).save()
 }
@@ -143,6 +146,8 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
   }
   const copies = new Map<string, PDFPage[]>()
   const docsUsed = new Map<string, PDFDocument>()
+  // Copying is the first half of the way, drawing on the pages brings it to four fifths, and the rest is writing the file.
+  let brought = 0
   for (const [sid, indices] of wanted) {
     const src = await sourceFor(sid, recipe)
     docsUsed.set(sid, src)
@@ -153,6 +158,7 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
       if (!copies.has(k)) copies.set(k, [])
       copies.get(k)!.push(copied[i])
     })
+    tell(((brought += indices.length) / pages.length) * 0.5)
   }
 
   const images = new Map<string, PDFImage>()
@@ -166,7 +172,8 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
   // Answers locked into the page, and pages turned into pictures by a redaction, have no tags to match, so those files get none.
   const taggable = !recipe.flatten && !pages.some((p) => p.sourceId.startsWith('redacted-')) && allTagged(pages.map((p) => (docsUsed.has(p.sourceId) ? { doc: docsUsed.get(p.sourceId)!, index: p.index } : undefined)))
   const drawn: Drawn[] = []
-  for (const p of pages) {
+  for (const [i, p] of pages.entries()) {
+    tell(0.5 + (i / pages.length) * 0.3)
     const s = sources.get(p.sourceId)!
     let page: PDFPage
     if (s.kind === 'pdf') {
@@ -452,12 +459,14 @@ self.onmessage = async (e: MessageEvent) => {
     }
     return
   }
-  const { id, op, name, pages, sources: incoming, options } = e.data as {
+  const { id, op, name, pages, sources: incoming, options, watched } = e.data as {
     id: number
     op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp' | 'views' | 'marks'
     name: string
     pages: JobPage[]
     sources: WorkerSource[]
+    /** Someone is watching how far it has come (the Export button). */
+    watched?: boolean
     options?: { preset?: keyof typeof PRESETS; target?: number; groups?: number[][]; hidden?: number[]; maxBytes?: number; paper?: Paper; stamps?: Stamps; fields?: Recipe['fields']; flatten?: boolean; images?: MarkImage[]; details?: DocDetails }
   }
   const recipe: Recipe = { paper: options?.paper ?? DEFAULT_PAPER, fields: options?.fields, flatten: options?.flatten, details: options?.details }
@@ -465,6 +474,13 @@ self.onmessage = async (e: MessageEvent) => {
   markImages.clear()
   for (const img of options?.images ?? []) markImages.set(img.id, img)
   for (const s of incoming) sources.set(s.id, s)
+  let told = 0
+  const report = (part: number) => {
+    if (part < told + 0.02) return // fifty steps are plenty, however many pages there are
+    told = part
+    ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, part })
+  }
+  tell = watched ? report : () => {}
   try {
     let files: { name: string; bytes: Uint8Array }[]
     let stats: { original: number; size: number; met: boolean } | undefined
@@ -520,5 +536,7 @@ self.onmessage = async (e: MessageEvent) => {
     ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, files, stats, info, views, marks }, files.map((f) => f.bytes.buffer))
   } catch (err) {
     ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
+  } finally {
+    tell = () => {}
   }
 }

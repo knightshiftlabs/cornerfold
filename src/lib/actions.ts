@@ -54,12 +54,16 @@ export async function exportPdf() {
   const base = baseName(list)
   const name = base === 'merged' ? 'merged.pdf' : `${base}-edited.pdf`
   st.setBusy('Exporting')
+  useStore.setState({ exporting: 0 })
   try {
-    const [file] = (await runJob('merge', list, name)).files
+    const [file] = (await runJob('merge', list, name, undefined, (exporting) => useStore.setState({ exporting }))).files
     download(file.bytes, file.name, 'application/pdf')
     st.notify(`Exported ${file.name}`)
+    useStore.setState({ exporting: 'saved' })
+    setTimeout(() => useStore.getState().exporting === 'saved' && useStore.setState({ exporting: null }), 1800)
   } catch (e) {
     st.notify(`Export failed: ${message(e)}`, { tone: 'error' })
+    useStore.setState({ exporting: null })
   } finally {
     st.setBusy(null)
   }

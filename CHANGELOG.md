@@ -8,6 +8,20 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.37.0] - 2026-12-31
+
+### Added
+- Search on the start page. The round button beside the list of tools opens into a box: type a few letters and the list narrows, and Enter picks the first tool. Until now, phones had no way to search before a file was open.
+- The Export button fills as the file is made, then says Saved.
+
+### Changed
+- Pages arrive more gently. While a page is being drawn, light passes over its blank sheet, and the picture takes its place without a jump.
+- A page you drag leans the way it is moving, more the faster it goes, and hangs straight when you hold it still.
+- Menus grow out of the button that opened them and go back into it: Tools, the privacy badge, and Find a tool.
+- In Appearance and the scanner, the highlight glides from one choice to the next, and switches give a little under the finger.
+- With a mouse, the main button on the start page leans slightly towards the pointer.
+- All of this follows the Motion setting in Appearance, and a device set to reduce motion sees none of the movement.
+
 ## [1.36.0] - 2026-12-29
 
 ### Security

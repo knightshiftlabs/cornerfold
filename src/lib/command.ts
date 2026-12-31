@@ -4,16 +4,22 @@ import { create } from 'zustand'
 
 interface CommandState {
   open: boolean
-  show: () => void
+  /** The middle of the button that opened it, or null when a key did. */
+  from: { x: number; y: number } | null
+  show: (from?: Element) => void
   hide: () => void
   toggle: () => void
 }
 
 export const useCommand = create<CommandState>((set, get) => ({
   open: false,
-  show: () => set({ open: true }),
+  from: null,
+  show: (from) => {
+    const r = from?.getBoundingClientRect()
+    set({ open: true, from: r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null })
+  },
   hide: () => set({ open: false }),
-  toggle: () => set({ open: !get().open }),
+  toggle: () => set({ open: !get().open, from: null }),
 }))
 
 /** True if the event is Ctrl-K or ⌘-K, the shortcut that opens the palette. */

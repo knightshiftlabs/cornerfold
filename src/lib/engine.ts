@@ -14,7 +14,7 @@ type OutFile = { name: string; bytes: Uint8Array }
 export type JobResult = { office?: { bytes: Uint8Array; notes: OfficeNotes }; word?: { bytes: Uint8Array; notes: Notes }; layered?: Uint8Array; rebuilt?: Rebuilt | null; views?: number[]; marks?: Mark[] | null; files: OutFile[]; stats?: { original: number; size: number; met: boolean }; unlock?: UnlockResult; info?: { parts: number; oversize: number } }
 import type { Stamps } from './stampText'
 export type JobOptions = { preset?: 'light' | 'balanced' | 'smallest'; target?: number; groups?: number[][]; hidden?: number[]; maxBytes?: number; stamps?: Stamps; /** Turn form fields into page content. */ flatten?: boolean }
-type Waiter = { resolve: (r: JobResult) => void; reject: (e: Error) => void; timer?: ReturnType<typeof setTimeout> }
+type Waiter = { resolve: (r: JobResult) => void; reject: (e: Error) => void; /** How far it has come, from 0 to 1. */ onPart?: (part: number) => void; timer?: ReturnType<typeof setTimeout> }
 
 let worker: Worker | null = null
 let seq = 0
@@ -52,9 +52,10 @@ export function getWorker() {
   if (worker) return worker
   worker = engineWorker()
   worker.onmessage = (e) => {
-    const { id, ok, files, stats, info, views, marks, unlock, office, word, layered, rebuilt, error } = e.data
+    const { id, part, ok, files, stats, info, views, marks, unlock, office, word, layered, rebuilt, error } = e.data
     const w = waiting.get(id)
     if (!w) return
+    if (part !== undefined) return w.onPart?.(part)
     clearTimeout(w.timer)
     waiting.delete(id)
     if (ok) w.resolve({ files, stats, info, views, marks, unlock, office, word, layered, rebuilt })
@@ -80,24 +81,24 @@ function recipeFor(pages: Page[]) {
   return { paper: st.paper, ...(Object.keys(fields).length ? { fields } : {}), ...(st.lockAnswers ? { flatten: true } : {}), ...(images.length ? { images } : {}), ...(st.details ? { details: st.details } : {}) }
 }
 
-export async function runJob(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp', pages: Page[], name: string, options?: JobOptions): Promise<JobResult> {
+export async function runJob(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp', pages: Page[], name: string, options?: JobOptions, onPart?: Waiter['onPart']): Promise<JobResult> {
   throwIfCancelled()
   // Redacted pages are turned into pictures first, here, so that no export can skip it (see lib/redact.ts).
   if (pages.some((p) => p.marks?.some((m) => m.kind === 'redact'))) {
     const flat = await (await import('./redact')).withRedactions(pages)
     throwIfCancelled()
-    return sendOrRepair(op, flat.pages, name, () => ({ ...useStore.getState().sources, ...flat.sources }), options)
+    return sendOrRepair(op, flat.pages, name, () => ({ ...useStore.getState().sources, ...flat.sources }), options, onPart)
   }
-  return sendOrRepair(op, pages, name, () => useStore.getState().sources, options)
+  return sendOrRepair(op, pages, name, () => useStore.getState().sources, options, onPart)
 }
 
 /**
  * A damaged file can be shown (the reader is forgiving) and still fail on export (the writer is not). When that happens
  * its files are rebuilt (rebuild.ts), kept in place of the damaged ones, and the job is tried once more.
  */
-async function sendOrRepair(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp' | 'views' | 'marks', pages: Page[], name: string, sources: () => Record<string, Source>, options?: JobOptions): Promise<JobResult> {
+async function sendOrRepair(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp' | 'views' | 'marks', pages: Page[], name: string, sources: () => Record<string, Source>, options?: JobOptions, onPart?: Waiter['onPart']): Promise<JobResult> {
   try {
-    return await send(op, pages, name, sources(), options)
+    return await send(op, pages, name, sources(), options, onPart)
   } catch (e) {
     if (!(e instanceof Error) || !DAMAGED.test(e.message)) throw e
     const mended: Record<string, Source> = {}
@@ -111,7 +112,7 @@ async function sendOrRepair(op: 'merge' | 'split' | 'compress' | 'blank' | 'stam
     if (!Object.keys(mended).length) throw e
     forgetSources(Object.keys(mended))
     const all = { ...sources(), ...mended }
-    const result = await send(op, pages, name, all, options).catch(() => {
+    const result = await send(op, pages, name, all, options, onPart).catch(() => {
       forgetSources(Object.keys(mended))
       throw e
     })
@@ -129,7 +130,7 @@ export const otherViewsOf = async (pages: Page[], hidden: number[]) => (await se
 /** What a page of a file says its writing says (actualText.ts); null when it says nothing, or it can't be told. */
 export const marksOf = (source: Source, index: number): Promise<Mark[] | null> => send('marks', [{ id: '', sourceId: source.id, index, rotation: 0 }], '', { [source.id]: source }).then((r) => r.marks ?? null, () => null)
 
-function send(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp' | 'views' | 'marks', pages: Page[], name: string, sources: Record<string, Source>, options?: JobOptions): Promise<JobResult> {
+function send(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp' | 'views' | 'marks', pages: Page[], name: string, sources: Record<string, Source>, options?: JobOptions, onPart?: Waiter['onPart']): Promise<JobResult> {
   const w = getWorker()
   const id = ++seq
   const fresh = [...new Set(pages.map((p) => p.sourceId))].filter((sid) => !sent.has(sid))
@@ -139,11 +140,11 @@ function send(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp' | 'views' |
     return { id: s.id, kind: s.kind, pageCount: s.pageCount, name: s.name, mime: s.mime, width: s.width, height: s.height, ...(s.pointSize ? { pointSize: s.pointSize } : {}), ...(s.words ? { words: s.words } : {}), bytes: s.bytes.slice() }
   })
   return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve, reject })
+    waiting.set(id, { resolve, reject, onPart })
     arm(id, [...new Set(pages.map((p) => p.sourceId))].reduce((n, sid) => n + (sources[sid]?.bytes.length ?? 0), 0)) // all the files in the job, not only the ones newly sent
     try {
       w.postMessage(
-        { id, op, name, options: { ...options, ...recipeFor(pages) }, pages: pages.map(({ sourceId, index, rotation, marks }) => ({ sourceId, index, rotation, ...(marks?.length ? { marks } : {}) })), sources: payload },
+        { id, op, name, ...(onPart ? { watched: true } : {}), options: { ...options, ...recipeFor(pages) }, pages: pages.map(({ sourceId, index, rotation, marks }) => ({ sourceId, index, rotation, ...(marks?.length ? { marks } : {}) })), sources: payload },
         payload.map((s) => s.bytes.buffer),
       )
     } catch (e) {

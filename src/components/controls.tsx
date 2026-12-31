@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 
 /** A row inside a settings card: a label with an optional line of explanation, and the control on the right. */
 export function Row({ label, hint, children, id }: { label: string; hint?: string; children: ReactNode; id?: string }) {
@@ -40,8 +40,31 @@ function useRadioKeys(count: number, index: number, choose: (i: number) => void)
 export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (v: T) => void }) {
   const index = options.findIndex((o) => o.value === value)
   const { root, onKeyDown } = useRadioKeys(options.length, index, (i) => onChange(options[i].value))
+  const pill = useRef<HTMLSpanElement>(null)
+
+  // The pill lies under the chosen word and glides to the next one. Its first place, and any change of size, is taken at once.
+  useLayoutEffect(() => {
+    const el = root.current!
+    const place = () => {
+      const b = el.querySelector<HTMLElement>('[aria-checked="true"]')
+      if (!b || !pill.current) return
+      pill.current.style.width = `${b.offsetWidth}px`
+      pill.current.style.transform = `translateX(${b.offsetLeft}px)`
+    }
+    place()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => {
+      pill.current!.style.transition = 'none'
+      place()
+      requestAnimationFrame(() => pill.current && (pill.current.style.transition = ''))
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [index, root])
+
   return (
     <div ref={root} role="radiogroup" aria-label={label} className="seg" onKeyDown={onKeyDown}>
+      <span ref={pill} className="seg-pill" aria-hidden="true" />
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={o.value === value} tabIndex={o.value === value ? 0 : -1} onClick={() => onChange(o.value)}>
           {o.label}

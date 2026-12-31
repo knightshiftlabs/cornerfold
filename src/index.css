@@ -93,20 +93,52 @@ html[data-contrast="high"] .glass { background: var(--glass-bg); backdrop-filter
   .btn-primary:hover { background: color-mix(in srgb, var(--ink) 86%, #fff); }
 }
 .btn-primary:active { background: var(--ink-press); }
+.magnet { transition: translate calc(220ms * var(--m)) var(--ease-out); }
+
+/* Export fills as the file is made, then says so. The shade is the button's own ink over its colour, so its words stay readable. */
+.export { position: relative; overflow: hidden; }
+.export::before { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--on-ink) 22%, transparent); transform: scaleX(0); transform-origin: 0 50%; opacity: 0; }
+.export[data-step="going"]::before { opacity: 1; transform: scaleX(var(--part)); transition: transform calc(300ms * var(--m)) var(--ease-out), opacity calc(120ms * var(--m)) 200ms; }
+.export-name { position: relative; display: inline-flex; align-items: center; gap: 0.5rem; transition: opacity calc(160ms * var(--m)); }
+.export[data-step="saved"] .export-name { opacity: 0; }
+.export-saved { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 0.4rem; animation: near calc(220ms * var(--m)) var(--ease-out) both; }
+.export-saved path { stroke-dasharray: 26; animation: draw-tick calc(320ms * var(--m)) var(--ease-out) both; }
+@keyframes draw-tick { from { stroke-dashoffset: 26; } to { stroke-dashoffset: 0; } }
+
+/* Find a tool, on the start page: the round button opens leftwards into the box, over the heading where there is no room. */
+.finder { position: absolute; right: 0; top: 0; width: min(20rem, 100%); height: 44px; border-radius: 22px; background: var(--desk-2); clip-path: inset(0 0 0 calc(100% - 44px) round 22px); transition: clip-path calc(320ms * var(--m)) var(--ease-out); }
+.finder.is-open { clip-path: inset(0 round 22px); }
+@media (max-width: 639px) { .finder { width: 100%; } }
+.finder button { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 22px; }
+.finder button:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
+.finder svg { width: 19px; height: 19px; }
+.finder-open { transition: right calc(320ms * var(--m)) var(--ease-out); }
+.finder.is-open .finder-open { right: calc(100% - 44px); }
+.finder .finder-close { opacity: 0; pointer-events: none; transition: opacity calc(160ms * var(--m)); }
+.finder input { position: absolute; inset: 0 44px; width: calc(100% - 88px); background: transparent; font-size: 1rem; outline: 0; opacity: 0; transition: opacity calc(200ms * var(--m)); }
+.finder input::placeholder { color: var(--muted); }
+.finder.is-open :is(input, .finder-close) { opacity: 1; pointer-events: auto; }
+.finder.is-open { box-shadow: inset 0 0 0 1px var(--line); }
+.finder:focus-within.is-open:has(input:focus-visible) { box-shadow: inset 0 0 0 2px var(--ink); }
+
 .safe-pill { color: var(--safe); background: color-mix(in srgb, var(--safe) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--safe) 22%, transparent); }
 @media (hover: hover) and (pointer: fine) { .safe-pill:hover { background: color-mix(in srgb, var(--safe) 20%, transparent); } }
 .btn-on { background: color-mix(in srgb, var(--ink) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 55%, transparent); }
 
 /* Switch, slider and segmented control: physical, with a knob you can see. */
 .switch { position: relative; width: 46px; height: 28px; flex: none; border-radius: 99px; background: color-mix(in srgb, var(--text) 18%, transparent); box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.35); transition: background-color calc(160ms * var(--m)); }
-.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 99px; background: linear-gradient(#fff, #e9ebf2); box-shadow: 0 2px 5px rgb(0 0 0 / 0.4), 0 0 0 0.5px rgb(0 0 0 / 0.12); transition: transform calc(200ms * var(--m)) var(--ease-out); }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 99px; background: linear-gradient(#fff, #e9ebf2); box-shadow: 0 2px 5px rgb(0 0 0 / 0.4), 0 0 0 0.5px rgb(0 0 0 / 0.12); transition: transform calc(260ms * var(--m)) var(--ease-out), width calc(180ms * var(--m)) var(--ease-out); }
+/* The knob gives under the finger, towards where it will go. */
+.switch:active::after { width: 29px; }
+.switch[aria-checked="true"]:active::after { transform: translateX(13px); }
 .switch[aria-checked="true"] { background: var(--ink); }
 .switch[aria-checked="true"]::after { transform: translateX(18px); background: #fff; }
 
-.seg { display: inline-flex; padding: 2px; border-radius: calc(var(--r-ctl) + 1px); background: color-mix(in srgb, var(--text) 8%, transparent); box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.25), 0 0 0 1px var(--line); }
-.seg > button { padding: 5px 12px; border-radius: var(--r-ctl); font-size: 0.8125rem; font-weight: 500; color: color-mix(in srgb, var(--text) 86%, var(--desk)); white-space: nowrap; transition: background-color calc(140ms * var(--m)), color calc(140ms * var(--m)); }
-.seg > button[aria-checked="true"] { background: var(--desk); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / 0.3), inset 0 1px 0 var(--edge); }
-html:is([data-theme="dark"], [data-theme="midnight"]) .seg > button[aria-checked="true"] { background: #34415a; }
+.seg { position: relative; display: inline-flex; padding: 2px; border-radius: calc(var(--r-ctl) + 1px); background: color-mix(in srgb, var(--text) 8%, transparent); box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.25), 0 0 0 1px var(--line); }
+.seg-pill { position: absolute; top: 2px; bottom: 2px; left: 0; border-radius: var(--r-ctl); background: var(--desk); box-shadow: 0 1px 3px rgb(0 0 0 / 0.3), inset 0 1px 0 var(--edge); transition: transform calc(320ms * var(--m)) var(--ease-out), width calc(320ms * var(--m)) var(--ease-out); }
+html:is([data-theme="dark"], [data-theme="midnight"]) .seg-pill { background: #34415a; }
+.seg > button { position: relative; padding: 5px 12px; border-radius: var(--r-ctl); font-size: 0.8125rem; font-weight: 500; color: color-mix(in srgb, var(--text) 86%, var(--desk)); white-space: nowrap; transition: background-color calc(140ms * var(--m)), color calc(140ms * var(--m)); }
+.seg > button[aria-checked="true"] { color: var(--text); }
 
 input[type="range"].range { appearance: none; -webkit-appearance: none; width: 100%; height: 22px; background: transparent; cursor: pointer; --p: 50%; }
 .range::-webkit-slider-runnable-track { height: 4px; border-radius: 9px; background: linear-gradient(90deg, var(--ink) var(--p), color-mix(in srgb, var(--text) 18%, transparent) var(--p)); box-shadow: inset 0 1px 1px rgb(0 0 0 / 0.3); }
@@ -123,7 +155,7 @@ input[type="range"].range { appearance: none; -webkit-appearance: none; width: 1
 
 /* ---- Pages ---- */
 .card { position: relative; border-radius: var(--r-card); padding: var(--card-pad) var(--card-pad) calc(var(--card-pad) - 2px); transition: background-color calc(140ms * var(--m)) ease, box-shadow calc(140ms * var(--m)) ease; }
-.card.is-lifted { transform: rotate(-2.5deg) scale(1.04); cursor: grabbing; }
+.card.is-lifted { transform: scale(1.04); cursor: grabbing; }
 
 /* Selection. Fold, the signature: the tile's corner turns over in the accent (the logo's fold) and the page glows.
    With a real pointer a resting tile shows a small curl at that corner on hover: a hint that it can be picked up. */
@@ -170,6 +202,14 @@ html:not([data-sel="check"]) .sel-badge { display: none; }
   transition: transform calc(300ms * var(--m)) var(--ease-out), box-shadow calc(220ms * var(--m)) ease;
 }
 .sheet.is-blank { width: 70.7%; height: 100%; }
+/* A page being drawn: light passes over its blank sheet, and its picture takes over from it without a jump. */
+.sheet.is-loading { overflow: hidden; }
+.sheet.is-loading::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgb(16 24 38 / 0.07) 50%, transparent 70%); animation: pass 1.4s linear infinite; }
+@keyframes pass { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+html[data-motion="off"] .sheet.is-loading::after { animation: none; }
+.sheet.is-arriving { animation: arrive calc(320ms * var(--m)) ease both; }
+.sheet.is-leaving { animation: arrive calc(320ms * var(--m)) ease reverse both; }
+@keyframes arrive { from { opacity: 0; } to { opacity: 1; } }
 .is-lifted .sheet { box-shadow: var(--lifted-shadow); }
 
 /* The one orchestrated moment: sheets land on the desk and settle flat. */
@@ -183,9 +223,13 @@ html:not([data-sel="check"]) .sel-badge { display: none; }
 .toast-in { animation: toast calc(220ms * var(--m)) var(--ease-out) both; }
 .toast-in-up { animation: sheet-up calc(260ms * var(--m)) cubic-bezier(0.2, 0.9, 0.3, 1.05) both; }
 .pop-in { animation: sheet-up calc(260ms * var(--m)) cubic-bezier(0.2, 0.9, 0.3, 1.05) both; }
-@media (min-width: 640px) { .pop-in { transform-origin: top right; animation-name: pop; animation-duration: calc(170ms * var(--m)); } }
+@media (min-width: 640px) { .pop-in { animation-name: pop; } }
+/* A menu grows out of its button, whose place is its transform-origin, and goes back into it (leave, in lib/motion.ts). */
+.grow-in { animation: pop calc(260ms * var(--m)) var(--ease-out) both; }
+.pop-near { animation: near calc(170ms * var(--m)) var(--ease-out) both; }
+@keyframes near { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
 @keyframes sheet-up { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
-@keyframes pop { from { opacity: 0; transform: scale(0.96) translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { opacity: 0; transform: scale(0.6); } 40% { opacity: 1; } to { opacity: 1; transform: none; } }
 @keyframes toast { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
 /* The scanner: a short blink when a picture is taken, and its choice of what to scan, on black whatever the theme. */
@@ -193,14 +237,17 @@ html:not([data-sel="check"]) .sel-badge { display: none; }
 @keyframes scan-flash { from { opacity: 0.7; } to { opacity: 0; } }
 .scan-seg .seg { background: rgb(255 255 255 / 0.14); box-shadow: none; }
 .scan-seg .seg > button { color: rgb(255 255 255 / 0.9); }
-html .scan-seg .seg > button[aria-checked="true"] { background: #fff; color: #101826; }
+html .scan-seg .seg > button[aria-checked="true"] { color: #101826; }
+html .scan-seg .seg-pill { background: #fff; }
 .spin { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet-enter, .toast-in, .toast-in-up, .pop-in { animation-duration: 1ms; animation-delay: 0ms; }
+  .sheet.is-loading::after { animation: none; }
+  .sheet-enter, .toast-in, .toast-in-up, .pop-in, .grow-in, .pop-near { animation-duration: 1ms; animation-delay: 0ms; }
   .sheet, .card, .card::after, .card::before { transition: none; }
   .card.is-lifted { transform: none; }
+  .seg-pill, .switch::after, .finder, .finder * { transition: none; }
 }
 
 /* ---- Empty-state paper stack ---- */
