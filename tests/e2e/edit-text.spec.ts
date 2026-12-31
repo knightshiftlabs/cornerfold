@@ -1,0 +1,73 @@
+// Edit text, end to end: lines of a page changed in its own font, undone, and gone from the exported file.
+import { test, expect } from './fixtures'
+import { load, seenText } from './pdf'
+import type { Page } from '@playwright/test'
+
+const editor = (page: Page) => page.getByRole('dialog', { name: 'Edit text' })
+const line = (page: Page, name: string) => editor(page).getByRole('button', { name, exact: true })
+const say = (page: Page) => editor(page).getByRole('textbox', { name: 'What this line says' })
+const told = (page: Page) => editor(page).getByRole('status').last()
+
+test('a line is changed in the page’s own font, taken back, and changed for good', async ({ page, app }) => {
+  await app.open()
+  await app.add('editable.pdf')
+  await app.tool(/Edit text/)
+  await expect(editor(page)).toBeVisible()
+  await expect(told(page)).toContainText('Click a line')
+  await line(page, 'Due on 14 March 2026').click()
+  await expect(say(page)).toHaveValue('Due on 14 March 2026')
+  await say(page).fill('Due on 21 March 2026')
+  await say(page).press('Enter')
+  await expect(told(page)).toHaveText('Changed, in the page’s own font.')
+  await expect(line(page, 'Due on 21 March 2026')).toBeVisible()
+  await editor(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(line(page, 'Due on 14 March 2026')).toBeVisible()
+  await line(page, 'Due on 14 March 2026').click()
+  await say(page).fill('Due on 30 April 2026')
+  await editor(page).getByRole('button', { name: 'Change it' }).click()
+  await expect(line(page, 'Due on 30 April 2026')).toBeVisible()
+
+  // Longer than there is room for, and taken out altogether.
+  await line(page, 'Please pay the full amount').click()
+  await say(page).fill('Please pay the full amount, with the late fee added')
+  await say(page).press('Enter')
+  await expect(told(page)).toContainText('runs into what’s beside it')
+  await line(page, 'Rs 4,500').click()
+  await say(page).fill('')
+  await editor(page).getByRole('button', { name: 'Remove the line' }).click()
+  await expect(line(page, 'Rs 4,500')).toHaveCount(0)
+  await editor(page).getByRole('button', { name: 'Done' }).click()
+  const { bytes } = await app.exportPdf()
+  const words = (await seenText(bytes))[0].items.map((i) => i.str).join(' ')
+  expect(words).toContain('Due on 30 April 2026')
+  for (const gone of ['14 March', '4,500']) expect(words).not.toContain(gone)
+  expect((await load(bytes)).getPageCount()).toBe(1)
+})
+
+test('it says when the font lacks a letter, when nothing can be done, and why', async ({ page, app }) => {
+  await app.open()
+  await app.add('editable.pdf')
+  await app.tool(/Edit text/)
+  await line(page, 'Invoice for Asha').click()
+  await say(page).fill('Invoice for Ravi')
+  await say(page).press('Enter')
+  await expect(told(page)).toContainText('doesn’t have “R”, so “Ravi” is in a standard font like it')
+  await line(page, 'Rs 4,500').click()
+  await say(page).fill('₹4,500')
+  await say(page).press('Enter')
+  await expect(told(page)).toContainText('has “₹”. Nothing was changed.')
+  await expect(say(page)).toHaveValue('₹4,500')
+  await page.keyboard.press('Escape')
+  await line(page, 'Draft').click()
+  await expect(told(page)).toContainText('runs at an angle')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(editor(page)).toHaveCount(0)
+})
+
+test('a scan is told apart from a page of text', async ({ page, app }) => {
+  await app.open()
+  await app.add('scan.pdf')
+  await app.tool(/Edit text/)
+  await expect(told(page)).toContainText('This page is a picture')
+})

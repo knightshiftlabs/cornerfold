@@ -9,9 +9,10 @@ import type { PlacedWord } from './placeWords'
 import type { Rebuilt } from './rebuild'
 import type { OfficeNotes } from './sheetPage'
 import type { Mark } from './actualText'
+import type { TextChange, TextOutcome } from './textEdit'
 
 type OutFile = { name: string; bytes: Uint8Array }
-export type JobResult = { office?: { bytes: Uint8Array; notes: OfficeNotes }; word?: { bytes: Uint8Array; notes: Notes }; layered?: Uint8Array; rebuilt?: Rebuilt | null; views?: number[]; marks?: Mark[] | null; files: OutFile[]; stats?: { original: number; size: number; met: boolean }; unlock?: UnlockResult; info?: { parts: number; oversize: number } }
+export type JobResult = { office?: { bytes: Uint8Array; notes: OfficeNotes }; word?: { bytes: Uint8Array; notes: Notes }; layered?: Uint8Array; rebuilt?: Rebuilt | null; edited?: TextOutcome; views?: number[]; marks?: Mark[] | null; files: OutFile[]; stats?: { original: number; size: number; met: boolean }; unlock?: UnlockResult; info?: { parts: number; oversize: number } }
 import type { Stamps } from './stampText'
 export type JobOptions = { preset?: 'light' | 'balanced' | 'smallest'; target?: number; groups?: number[][]; hidden?: number[]; maxBytes?: number; stamps?: Stamps; /** Turn form fields into page content. */ flatten?: boolean }
 type Waiter = { resolve: (r: JobResult) => void; reject: (e: Error) => void; /** How far it has come, from 0 to 1. */ onPart?: (part: number) => void; timer?: ReturnType<typeof setTimeout> }
@@ -52,13 +53,13 @@ export function getWorker() {
   if (worker) return worker
   worker = engineWorker()
   worker.onmessage = (e) => {
-    const { id, part, ok, files, stats, info, views, marks, unlock, office, word, layered, rebuilt, error } = e.data
+    const { id, part, ok, files, stats, info, views, marks, unlock, office, word, layered, rebuilt, edited, error } = e.data
     const w = waiting.get(id)
     if (!w) return
     if (part !== undefined) return w.onPart?.(part)
     clearTimeout(w.timer)
     waiting.delete(id)
-    if (ok) w.resolve({ files, stats, info, views, marks, unlock, office, word, layered, rebuilt })
+    if (ok) w.resolve({ files, stats, info, views, marks, unlock, office, word, layered, rebuilt, edited })
     else w.reject(new Error(error))
   }
   // A crash, or a message the engine could not read, ends every job that is waiting, and the next job starts a fresh engine.
@@ -240,6 +241,18 @@ export function textLayerInWorker(bytes: Uint8Array, layers: PlacedWord[][]): Pr
       waiting.delete(id)
       reject(e instanceof Error ? e : new Error(String(e)))
     }
+  })
+}
+
+/** Changes what one line of a one-page file says (textEdit.ts). */
+export function changeTextInWorker(bytes: Uint8Array, change: TextChange): Promise<TextOutcome> {
+  const w = getWorker()
+  const id = ++seq
+  const copy = bytes.slice()
+  return new Promise((resolve, reject) => {
+    waiting.set(id, { resolve: (r) => resolve(r.edited!), reject })
+    arm(id, copy.length)
+    w.postMessage({ id, op: 'edit-text', bytes: copy, change }, [copy.buffer])
   })
 }
 

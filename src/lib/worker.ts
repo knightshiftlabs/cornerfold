@@ -30,6 +30,7 @@ import { unsupportedCharacters } from './stampText'
 import { addTextLayer, writeWords } from './ocrLayer'
 import type { PlacedWord } from './placeWords'
 import { searchFont } from './scriptText'
+import { changeText, type TextChange } from './textEdit'
 import type { Block, Setup } from './wordRead'
 import type { OfficeKind } from './officeToPdf'
 
@@ -422,6 +423,18 @@ self.onmessage = async (e: MessageEvent) => {
     try {
       const layered = await addTextLayer(bytes, layers, (b) => loadPdf(b))
       ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, layered }, [layered.buffer])
+    } catch (err) {
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+    return
+  }
+  if (e.data.op === 'edit-text') {
+    const { id, bytes, change } = e.data as { id: number; bytes: Uint8Array; change: TextChange }
+    try {
+      const doc = await loadPdf(bytes)
+      const done = await changeText(doc, 0, change)
+      const edited = done.status === 'ok' ? { ...done, bytes: await doc.save() } : done
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, edited }, edited.status === 'ok' ? [edited.bytes.buffer] : [])
     } catch (err) {
       ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
     }

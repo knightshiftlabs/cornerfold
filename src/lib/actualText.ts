@@ -33,7 +33,7 @@ const decode = (s: PDFString | PDFHexString) => {
 }
 
 /** The pieces of a content stream one after another; dictionaries as a whole, with only what they say. */
-export function* tokens(s: string): Generator<Token> {
+export function* tokens(s: string): Generator<Token & { from: number; to: number }> {
   let i = 0
   const skip = () => {
     for (; i < s.length; i++) {
@@ -87,7 +87,13 @@ export function* tokens(s: string): Generator<Token> {
     }
     return { kind: 'word', text }
   }
-  for (let t = one(); t; t = one()) yield t
+  for (;;) {
+    skip()
+    const from = i
+    const t = one()
+    if (!t) return
+    yield { ...t, from, to: Math.min(i, s.length) }
+  }
 }
 
 /** Numbers a sign can have in its font that are a tab, a new line or a space where they stand for letters. */

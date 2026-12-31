@@ -34,6 +34,7 @@ import {
   Redact,
   Ruler,
   Flatten,
+  EditText,
   FormFields,
   Sheets,
   ScanClean,
@@ -85,6 +86,7 @@ export function useToolGroups(): ToolGroup[] {
       color: GROUP_COLOR['Edit and sign'],
       items: [
         { icon: Signature, label: 'Fill and sign…', hint: 'Forms, signatures, text and ticks', keywords: 'signature form write date', run: openSign },
+        { icon: EditText, label: 'Edit text…', hint: 'Change the words already on a page', keywords: 'change correct fix typo existing words rewrite edit pdf date name amount replace', run: () => routeFor('/edit-text')?.open?.() },
         { icon: FormFields, label: 'Make a form…', hint: 'Boxes others can type in, tick and sign', keywords: 'fillable form field fields text box checkbox radio dropdown create acroform blanks interactive', run: () => routeFor('/make-form')?.open?.() },
         { icon: Highlighter, label: 'Highlight and draw…', hint: 'Mark up text, draw, outline', keywords: 'annotate annotation markup review pen highlighter comment', run: openSign },
         { icon: Redact, label: 'Redact…', hint: 'Black out text and areas for good', keywords: 'black out hide remove censor', run: () => routeFor('/redact')?.open?.() },

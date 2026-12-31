@@ -26,6 +26,10 @@ const openForm = () => {
   openSign()
   useStore.setState({ tool: 'form' })
 }
+const openEdit = () => {
+  openSign()
+  useStore.setState({ tool: 'edit' })
+}
 const tool = (name: Parameters<ReturnType<typeof useStore.getState>['openTool']>[0]) => () => useStore.getState().openTool(name)
 
 export type Finding = 'words' | 'numbers'
@@ -62,6 +66,7 @@ const OPENERS: Record<string, () => void> = {
   '/page-numbers': tool('numbers'),
   '/header-footer': tool('bands'),
   '/highlight': openSign,
+  '/edit-text': openEdit,
   '/make-form': openForm,
   '/watermark': tool('watermark'),
   '/metadata': tool('details'),

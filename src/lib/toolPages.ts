@@ -97,6 +97,15 @@ export const TOOL_PAGES: ToolPage[] = [
     hint: 'Choose a file, then draw or type your signature.',
   },
   {
+    path: '/edit-text',
+    name: 'Edit text',
+    blurb: 'Correct a word, a date or an amount in the page itself, in its own font.',
+    group: 'Edit and sign',
+    heading: 'Edit the text in a PDF without uploading it.',
+    title: 'Edit PDF text on your device',
+    hint: 'Choose a PDF, then click the line to change.',
+  },
+  {
     path: '/make-form',
     name: 'Make a form',
     blurb: 'Turn a PDF into a form people can fill in: it finds the blanks for you.',
