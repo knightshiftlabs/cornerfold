@@ -290,13 +290,26 @@ export async function readWebPage(file: Uint8Array, archive: boolean, picture: (
         for (const r of rows) for (const c of r) walk(c, level, out, style, depth)
         return
       }
-      const made = rows.map((r) =>
-        r.map((c) => {
+      const count = (c: El, name: string, most: number) => Math.min(most, Math.max(1, Math.floor(Number(c.attrs[name])) || 1))
+      /** How many rows more each column is taken up by a cell from above: those get an empty cell, so the rest stay in line. */
+      const taken: number[] = []
+      const made = rows.map((r) => {
+        const cells: { span: number; blocks: Block[] }[] = []
+        let at = 0
+        const skip = () => {
+          for (; taken[at] > 0; at++) taken[at]--, cells.push({ span: 1, blocks: [] })
+        }
+        for (const c of r) {
+          skip()
           const blocks: Block[] = []
           walk(c, 0, blocks, c.name === 'th' ? { bold: true } : {}, depth)
-          return { span: Math.min(12, Math.max(1, Math.floor(Number(c.attrs.colspan)) || 1)), blocks }
-        }),
-      )
+          const [span, down] = [count(c, 'colspan', 12), count(c, 'rowspan', 1000)]
+          for (let k = 0; k < span; k++) taken[at++] = down - 1
+          cells.push({ span, blocks })
+        }
+        skip()
+        return cells
+      })
       if (made.some((r) => r.some((c) => c.blocks.length))) out.push({ kind: 'table', rows: made.filter((r) => r.length) })
     }
     for (const n of parent.kids) inside(n, look, deep)

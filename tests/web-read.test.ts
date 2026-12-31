@@ -53,6 +53,9 @@ describe('readWebPage', () => {
       'h1 T', 'loose words', 'inner', 'after', '• a', '4. b', 'h3 c', 'x', 'y', '1 | 2 ; p / q',
     ])
   })
+  it('keeps the columns of a table in line under a cell that is several rows tall', async () => {
+    expect(said(await read('<table><tr><th>A<th>B<th>C<tr><td rowspan=2>x<td>1<td>2<tr><td>3<td rowspan=2>4<tr><td>y<td>5</table>'))).toEqual(['A | B | C ; x | 1 | 2 ;  | 3 | 4 ; y | 5 | '])
+  })
   it('never takes scripts, styles, frames or hidden words, whatever they hide behind', async () => {
     const all = said(await read('<p>ok</p><SCRIPT>bad1</SCRIPT ><style>bad2</style><noscript><p>bad3</noscript><template><p>bad4</template><svg><text>bad5</text></svg><p style="COLOR:red;Display : None">bad6</p><p aria-hidden=true>bad7<iframe srcdoc="bad8"></iframe><textarea>bad9</textarea>')).join(' ')
     expect(all).toBe('ok')
