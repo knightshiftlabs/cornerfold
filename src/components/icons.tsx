@@ -97,6 +97,12 @@ export const PenLine = icon('PenLine', <path d="M15 4l5 5L9 20H4v-5z M12 7l5 5 M
 export const Tag = icon('Tag', <path d="M3 3h8.5l9.5 9.5-8.5 8.5L3 11.5z M7.5 7.5h.01" />)
 export const Ruler = icon('Ruler', <path d="M3 16.5 16.5 3 21 7.5 7.5 21z M7 12.5l2 2 M10 9.5l2 2 M13 6.5l2 2" />)
 export const CalendarDays = icon('CalendarDays', <path d="M3 5h18v16H3z M3 10h18 M8 2.5v5 M16 2.5v5 M7.5 14h.01 M12 14h.01 M16.5 14h.01 M7.5 17.5h.01 M12 17.5h.01" />)
+export const FormFields = icon('FormFields', <path d="M3 4h18v6H3z M6.5 7h4 M3 14.5h5v5H3z M4.3 17l1.2 1.2 1.7-2 M12 17h9" />)
+export const RadioDot = icon('RadioDot', <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" /></>)
+export const DropList = icon('DropList', <path d="M3 6h18v7H3z M15 8.5l2 2 2-2 M6 9.5h5 M5 17h14 M5 20.5h14" />)
+export const TickBox = icon('TickBox', <path d="M4 4h16v16H4z M8 12l3 3 5.5-6" />)
+export const EditText = icon('EditText', <path d="M4 6V4h11v2 M9.5 4v14 M7 18h5 M14.5 19.5l.6-2.6 5-5 2 2-5 5z" />)
+export const TextLines = icon('TextLines', <path d="M3 4h18v16H3z M6.5 8.5h11 M6.5 12h11 M6.5 15.5h6" />)
 export const ListChecks = icon('ListChecks', <path d="M11 6h10 M11 12h10 M11 18h10 M3 6l1.5 1.5L7.5 4.5 M3 12l1.5 1.5 3-3 M3 18l1.5 1.5 3-3" />)
 
 // Looking and finding
@@ -109,6 +115,9 @@ export const Flatten = icon('Flatten', <path d="M7 4l11 2.5 2 14L4 17z M7 4h-3 M
 export const Sheets = icon('Sheets', <path d="M3 5h18v14H3z M12 5v14 M6 9h3 M6 12h3 M15 9h3 M15 12h3" />)
 export const Mend = icon('Mend', <>{SHEET}<path d="M12 10v7 M8.5 13.5h7" /></>)
 export const FileWord = icon('FileWord', <>{SHEET}<path d="M8 12.5l1.3 5 2.2-4 2.2 4 1.3-5" /></>)
+export const ArchiveBox = icon('ArchiveBox', <path d="M3 4h18v5H3z M5 9v11h14V9 M9.5 13h5" />)
+export const Globe = icon('Globe', <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3 12h18 M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.500 5.600 12 3z" />)
+export const FileSlides = icon('FileSlides', <>{SHEET}<path d="M7.5 11.5h9v5.5h-9z M12 17v2.5 M10 19.5h4" /></>)
 export const FileTable = icon('FileTable', <>{SHEET}<path d="M8 11.5h8v6.5H8z M8 14.7h8 M12 11.5v6.5" /></>)
 export const Grid = icon('Grid', <><path d="M3 4h14l4 4v12H3z M17 4v4h4 M3 12h18 M3 16h18 M9 8v12" /><path d="M3 4h6v4H3z" fill="currentColor" /></>)
 export const Slides = icon('Slides', <path d="M3 4h14l4 4v9H3z M17 4v4h4 M7.5 13.5v-2 M11 13.5v-4 M14.5 13.5v-1 M12 17v4 M8 21h8" />)

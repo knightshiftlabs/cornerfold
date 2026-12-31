@@ -13,6 +13,8 @@ import { Button, Sheet } from '../ui'
 import { Choices, Field, TextInput, useScope } from './parts'
 import Preview from './Preview'
 import FillSign from './FillSign'
+import FormMaker from './FormMaker'
+import EditText from './EditText'
 import Compare from './Compare'
 import OcrPanel from './Ocr'
 import CleanScansPanel from './CleanScans'
@@ -22,6 +24,7 @@ import FlattenPhotoPanel from './FlattenPhoto'
 import ScanCamera from './Scan'
 
 // Reading a page's structure and writing Word and Excel files is a good deal of code: it comes when it is asked for.
+const ArchivePanel = lazy(() => import('./Archive'))
 const OfficePanel = lazy(() => import('./Office'))
 
 export default function Tools() {
@@ -31,8 +34,11 @@ export default function Tools() {
   if (tool === 'paper') return <PaperPanel />
   if (tool === 'preview') return <Preview />
   if (tool === 'sign') return <FillSign />
+  if (tool === 'edit') return <EditText />
+  if (tool === 'form') return <FormMaker />
   if (tool === 'images') return <ImagesPanel />
-  if (tool === 'word' || tool === 'excel') return <OfficePanel key={tool} kind={tool} />
+  if (tool === 'word' || tool === 'excel' || tool === 'powerpoint') return <OfficePanel key={tool} kind={tool} />
+  if (tool === 'archive') return <ArchivePanel />
   if (tool === 'text') return <TextPanel />
   if (tool === 'numbers') return <NumbersPanel />
   if (tool === 'bands') return <BandsPanel />

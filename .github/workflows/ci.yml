@@ -118,6 +118,13 @@ jobs:
         run: npx playwright install --with-deps chromium
       - run: npm run build
       - run: npx playwright test --project=desktop --project=phone
+      # The PDF/A files the tests made, checked against the standard by veraPDF, the reference checker. It has no network
+      # and can only read them.
+      - name: PDF/A files meet the standard
+        run: |
+          test "$(ls test-results/pdfa/*.pdf | wc -l)" -ge 10
+          docker run --rm --network none -v "$PWD/test-results/pdfa:/data:ro" verapdf/cli@sha256:63368707c56282f201d51c04b6697e0f25ba80fae48a855955cecb31512f2d88 --flavour 2b --format text -v /data | tee /tmp/pdfa.txt
+          test "$(grep -c '^PASS' /tmp/pdfa.txt)" -eq "$(ls test-results/pdfa/*.pdf | wc -l)"
       # When something fails, keep the report: each failure has a trace that replays it step by step.
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

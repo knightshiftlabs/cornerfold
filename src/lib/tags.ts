@@ -78,6 +78,12 @@ export interface Drawn {
   type: string
   alt?: string
 }
+/** A form field made here, to be given a tag of its own. */
+export interface MadeField {
+  page: PDFPage
+  widget: PDFRef
+  label: string
+}
 
 /** What a mark is to someone who can't see it; null when it is only decoration. */
 const meaning = (m: Mark): { type: string; alt?: string } | null =>
@@ -108,7 +114,7 @@ export async function drawTagged(page: PDFPage, m: Mark, draw: () => Promise<voi
  * Writes the tags of `out`'s pages from the files they came from. Pages that follow one another in their file are done
  * together, so a paragraph or table running over a page break stays one. Returns whether the file is tagged.
  */
-export function carryTags(out: PDFDocument, placed: readonly Placed[], drawn: readonly Drawn[] = []): boolean {
+export function carryTags(out: PDFDocument, placed: readonly Placed[], drawn: readonly Drawn[] = [], made: readonly MadeField[] = []): boolean {
   const ctx = out.context
   const clear = () => {
     for (const page of out.getPages()) {
@@ -128,7 +134,7 @@ export function carryTags(out: PDFDocument, placed: readonly Placed[], drawn: re
     const maps = { RoleMap: new Map<string, PDFObject>(), ClassMap: new Map<string, PDFObject>() }
     const docRef = ctx.nextRef()
     const tops: PDFRef[] = []
-    let made = 0
+    let count = 0
 
     // Runs of pages that follow one another in the same file.
     const runs: { doc: PDFDocument; pages: Map<string, PDFPage>; first: number; last: number }[] = []
@@ -184,7 +190,7 @@ export function carryTags(out: PDFDocument, placed: readonly Placed[], drawn: re
         if (!(node instanceof PDFDict)) return null
         const span = reach.get(node)
         if (!span || span[0] > run.last || span[1] < run.first) return null
-        if (depth > DEEPEST || open.has(node) || ++made > MOST_ELEMENTS) throw new Untaggable()
+        if (depth > DEEPEST || open.has(node) || ++count > MOST_ELEMENTS) throw new Untaggable()
         const own = node.get(N('Pg'))
         const page = own instanceof PDFRef ? run.pages.get(own.toString()) : on
         const kind = node.get(N('Type'))?.toString()
@@ -246,6 +252,14 @@ export function carryTags(out: PDFDocument, placed: readonly Placed[], drawn: re
       used.set(n, ref)
       tops.push(ref)
       d.props.set(N('MCID'), PDFNumber.of(n))
+    }
+
+    // Form fields made here, in the order they are gone through.
+    for (const f of made) {
+      const ref = ctx.nextRef()
+      ctx.assign(ref, ctx.obj({ Type: 'StructElem', S: 'Form', P: docRef, Alt: PDFHexString.fromText(f.label), K: [{ Type: 'OBJR', Pg: f.page.ref, Obj: f.widget }] } as never))
+      tops.push(ref)
+      annotations.push({ ref: f.widget, element: ref })
     }
 
     clear()

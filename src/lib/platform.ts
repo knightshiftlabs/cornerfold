@@ -24,6 +24,13 @@ export const PDFJS_DATA = {
   iccUrl: `${__PDFJS_DIR__}/iccs/`,
 }
 
+/** One of those standard fonts, by its file's name. */
+export const standardFont = async (name: string) => {
+  const r = await fetch(`${PDFJS_DATA.standardFontDataUrl}${name}`)
+  if (!r.ok) throw new Error('A font it needs couldn’t be loaded. Check your connection and try again.')
+  return new Uint8Array(await r.arrayBuffer())
+}
+
 export const engineWorker = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
 export const scanWorker = () => new Worker(new URL('./scan.worker.ts', import.meta.url), { type: 'module' })
 export const protectWorker = () => new Worker(new URL('./protect.worker.ts', import.meta.url), { type: 'module' })

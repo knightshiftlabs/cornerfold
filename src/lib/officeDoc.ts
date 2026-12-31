@@ -59,7 +59,7 @@ function takeEdge(pages: PageModel[], where: 'top' | 'foot'): { edge?: Edge; fir
 }
 
 /** Every page worked out, in order. */
-export function buildDoc(parts: readonly PageParts[], options: { plain?: boolean } = {}): OfficeDoc {
+export function buildDoc(parts: readonly PageParts[], { edges = true, ...options }: { plain?: boolean; /** Take what every page repeats at its top and foot out of the pages. */ edges?: boolean } = {}): OfficeDoc {
   // Pages that say which their headings are need no guessing, and those of one file say so together.
   const told = parts.map((p) => p.words.some((w) => w.role))
   const headed = parts.some((p) => p.words.some((w) => /^H[1-6]$/.test(w.role ?? '')))
@@ -67,6 +67,7 @@ export function buildDoc(parts: readonly PageParts[], options: { plain?: boolean
   const level = (i: number) => (headed && told[i] ? () => 0 : size)
   const known = wordsOf(parts.flatMap((p) => p.words))
   const pages = parts.map((p, i) => modelPage(p, { level: level(i), known, ...options }))
+  if (!edges) return { pages }
   const top = takeEdge(pages, 'top')
   const foot = takeEdge(pages, 'foot')
   return { pages, header: top.edge, footer: foot.edge, firstPlain: (!!top.edge || !!foot.edge) && (!top.edge || top.first) && (!foot.edge || foot.first) }

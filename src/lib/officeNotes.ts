@@ -9,7 +9,7 @@ export function whyNot(name: string, kind: Office, why: OfficeTrouble | 'long'):
   const { app, a, now, lock } = APPS[kind]
   const ending = /\.\w+$/.exec(name)?.[0].toLowerCase() ?? ''
   if (why === 'old') return `${name} is in ${app}’s older ${/^\.(doc|dot|xls|xlt|ppt|pps|pot)$/.test(ending) ? `${ending} ` : ''}format, which Cornerfold can’t read. Open it in ${app} and save it as ${now}, then add it again.`
-  if (why === 'locked') return `${name} is locked with a password, which Cornerfold can’t open for Office files. Open it in ${app}, take the password off (File, Info, ${lock}), then add it again.`
+  if (why === 'locked') return `${name} is protected in a way Cornerfold can’t open. Open it in ${app}, take the protection off (File, Info, ${lock}), then add it again.`
   if (why === 'bomb') return `${name} unpacks to far more than ${a} should, more than is safe to open here, so it was not opened.`
   if (why === 'empty') return `${name} has nothing in it to print, so there are no pages to add.`
   if (why === 'cells') return `${name} has more filled cells than Cornerfold can open. Set a print area or delete the sheets you don’t need, then add it again.`

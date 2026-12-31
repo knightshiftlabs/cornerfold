@@ -65,6 +65,8 @@ class PageData {
 }
 export const PDFJS_DATA = { BinaryDataFactory: PageData, useWorkerFetch: false, cMapPacked: true } as unknown as Record<string, unknown>
 
+export const standardFont = (name: string) => embedded(`pdfjs/standard_fonts/${name}`)
+
 export const engineWorker = () => new EngineWorker()
 export const scanWorker = () => new ScanWorker()
 export const protectWorker = () => new ProtectWorker()

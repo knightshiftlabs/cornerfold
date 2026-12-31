@@ -17,6 +17,32 @@ export type Mark =
   | { id: string; kind: 'outline'; x: number; y: number; w: number; h: number }
   /** A freehand line. Its points are fractions of its own box, so moving or resizing it only changes the box. */
   | { id: string; kind: 'pen'; x: number; y: number; w: number; h: number; points: [number, number][] }
+  /** A place to fill in, made here (Make a form). It becomes a real form field as the file is made (lib/formMake.ts). */
+  | FieldMark
+
+export type FieldType = 'text' | 'lines' | 'check' | 'radio' | 'list' | 'sign'
+export interface FieldMark {
+  id: string
+  kind: 'field'
+  x: number
+  y: number
+  w: number
+  h: number
+  type: FieldType
+  /** What it is for, in words: shown to whoever fills it in and read out by screen readers. Choices with the same name are one question. */
+  name: string
+  /** For a choice, which answer this button stands for. */
+  option?: string
+  /** For a list, the answers to choose from. */
+  options?: string[]
+  required?: boolean
+  /** Without a box of its own, for a page that already has a line or box printed there. */
+  bare?: boolean
+  /** This many squares, one for each letter, as for a PAN or a date. */
+  comb?: number
+  /** Its name was read off the page (lib/formFind.ts), not typed: it goes when the page is redacted, in case it was covered. */
+  read?: boolean
+}
 
 /** A picture used by image marks, such as a drawn signature: a PNG with see-through background. */
 export interface MarkImage {

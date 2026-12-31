@@ -142,8 +142,8 @@ export function pickFiles() {
  */
 export const PICTURES = /iP(hone|ad|od)|Mac/.test(navigator.userAgent) ? 'image/*' : 'image/*,.heic,.heif'
 const TYPE = 'application/vnd.openxmlformats-officedocument.'
-/** Word, Excel and PowerPoint files, by name and by type: some phones only go by the type. */
-const OFFICE = `.docx,.docm,.dotx,.xlsx,.xlsm,.xltx,.pptx,.pptm,.ppsx,.potx,${TYPE}wordprocessingml.document,${TYPE}spreadsheetml.sheet,${TYPE}presentationml.presentation,${TYPE}presentationml.slideshow`
+/** Word, Excel and PowerPoint files and saved web pages, by name and by type: some phones only go by the type. */
+const OFFICE = `.docx,.docm,.dotx,.xlsx,.xlsm,.xltx,.pptx,.pptm,.ppsx,.potx,${TYPE}wordprocessingml.document,${TYPE}spreadsheetml.sheet,${TYPE}presentationml.presentation,${TYPE}presentationml.slideshow,.html,.htm,.xhtml,.mhtml,.mht,text/html,multipart/related`
 
 export const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent)
 export const MOD = isMac ? '⌘' : 'Ctrl'

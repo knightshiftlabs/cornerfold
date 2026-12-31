@@ -40,6 +40,12 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `cellValue.test.ts` | What is a number or a date in Excel, how it is shown, and what must stay text |
 | `officeFiles.test.ts` | The Word and Excel files opened again: proper XML in every part, headings, lists, tables, columns, headers and footers, tables that go on over pages, never a formula |
 | `office.test.ts` | What Cornerfold says about the file it made |
+| `pptx-write.test.ts` | Slides: every part named and linked, hostile words kept as words, merged cells, and pages of odd sizes |
+| `office-lock.test.ts` | Office files locked with a password, by two programs in two ways: opened to the last byte, wrong passwords, damaged and hostile ones, and the hashes against Node's own |
+| `web-read.test.ts` | Saved web pages: the .mhtml container, letters in any encoding, what is taken from a page and what never is, and pages made to break it |
+| `text-edit.test.ts` | Edit text: every way a PDF shows text, spacing kept letter for letter, other lines and other pages untouched, old words gone from the file, and nothing changed when in doubt |
+| `form.test.ts` | Make a form: the blanks of a printed form found and named, and fields that other programs can fill in |
+| `archive.test.ts` | Save for archiving: standard fonts put in the file with every letter where it was, what is taken out, and which pages must become pictures |
 | `xml.test.ts` | The reader of the XML in Excel and PowerPoint files: what it takes, what it refuses, and that links never lead outside the file |
 | `numberFormat.test.ts` | Numbers, dates and money written as Excel writes them: 776 formats and values with Excel's own answers (`fixtures/excel-formats.json`, from Apache POI's test workbooks), and Indian grouping |
 | `sheetPage.test.ts`, `sheetLook.test.ts` | Excel to PDF, by what is on the page: text, places and colours; page setup, print areas, repeated rows, headers, merged cells, links; conditional formats and table styles |
@@ -115,7 +121,11 @@ that installs with the other packages.
 | `flatten-repair.spec.ts` | A photo at an angle flattened and read, corners placed by hand and keyboard, damaged files opened and exported, and Markdown |
 | `excel-powerpoint.spec.ts` | Excel and PowerPoint files added in the real app: pages, text, charts and scripts in the export, what is said about older files, and their own pages |
 | `heic.spec.ts` | iPhone photos in every browser, upright and in their colours; damaged ones; and what is said when the decoder can't be fetched |
-| `office.spec.ts` | PDF to Word and Excel: headings, tables, real amounts and dates, redacted pages found nowhere in either file, scans, Cancel, their own pages, and tables in Markdown |
+| `office.spec.ts` | PDF to Word, Excel and PowerPoint: headings, tables, real amounts and dates, redacted pages found nowhere in any of the files, scans, Cancel, their own pages, and tables in Markdown |
+| `archive.spec.ts` | Eleven kinds of file saved for archiving; in CI, veraPDF then checks each against the PDF/A-2b standard |
+| `edit-text.spec.ts` | Edit text: a line changed, undone and changed for good, a letter the font lacks, lines that can't be changed, and scans |
+| `form.spec.ts` | Make a form, then fill in and sign the form that was made; fields placed by hand and by keyboard; answers in Hindi |
+| `web-page.spec.ts` | Saved web pages full of scripts, trackers and hidden words: read, with nothing run or fetched |
 | `hindi.spec.ts` | Hindi in PDFs from Chrome and LibreOffice: read as typed, saved as Word, and a name found, covered and gone from the export |
 | `background.spec.ts` | Jobs finish while the tab is hidden |
 | `scan.spec.ts` | Scan with camera, with photos held in front of a stand-in camera (`camera.ts`): two pages taken by themselves and read, a card's two sides on one page with its number then found, fixing and deleting, no camera, the button, Back, the camera going off, an open book named and read, a page taken again in its place, and zoom and focus |

@@ -18,6 +18,17 @@ const WORDS = {
       'Fonts are asked for by name. If you don’t have one, Word shows another in its place, and lines may break elsewhere.',
     ],
   },
+  powerpoint: {
+    title: 'Save as PowerPoint',
+    intro: (scope: string) => `Makes a slide from each page of ${scope}: text in boxes where it stands on the page, tables and pictures, all of them parts you can move and edit.`,
+    go: 'Make the presentation',
+    save: 'Save as .pptx',
+    notes: [
+      'Every slide in a presentation has one size, so pages of another size are fitted on to it.',
+      'Charts and other drawings go in as pictures. So do scanned pages, unless you run Read text in scans first, and pages with a redaction, so that nothing under a box can come out.',
+      'Fonts are asked for by name. If you don’t have one, PowerPoint shows another in its place, and words may stand a little differently.',
+    ],
+  },
   excel: {
     title: 'Save as Excel',
     intro: (scope: string) => `Finds the tables in ${scope} and puts each on a sheet of its own. One that goes on over several pages becomes one table.`,
@@ -95,7 +106,7 @@ export default function OfficePanel({ kind }: { kind: Kind }) {
                 ))}
               </ul>
             )}
-            {result.bytes && <p className="mt-3 text-muted">{kind === 'word' ? 'Look it over against the PDF before you rely on it.' : 'Check the totals against the PDF before you rely on them.'}</p>}
+            {result.bytes && <p className="mt-3 text-muted">{kind !== 'excel' ? 'Look it over against the PDF before you rely on it.' : 'Check the totals against the PDF before you rely on them.'}</p>}
           </>
         )}
       </div>

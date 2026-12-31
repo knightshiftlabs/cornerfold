@@ -15,12 +15,16 @@
   <url><loc>https://cornerfold.org/flatten-photo</loc></url>
   <url><loc>https://cornerfold.org/pdf-to-word</loc></url>
   <url><loc>https://cornerfold.org/pdf-to-excel</loc></url>
+  <url><loc>https://cornerfold.org/pdf-to-powerpoint</loc></url>
+  <url><loc>https://cornerfold.org/pdf-to-pdfa</loc></url>
   <url><loc>https://cornerfold.org/pdf-to-markdown</loc></url>
   <url><loc>https://cornerfold.org/repair</loc></url>
   <url><loc>https://cornerfold.org/pages-per-sheet</loc></url>
   <url><loc>https://cornerfold.org/clean-scans</loc></url>
   <url><loc>https://cornerfold.org/header-footer</loc></url>
   <url><loc>https://cornerfold.org/highlight</loc></url>
+  <url><loc>https://cornerfold.org/edit-text</loc></url>
+  <url><loc>https://cornerfold.org/make-form</loc></url>
   <url><loc>https://cornerfold.org/watermark</loc></url>
   <url><loc>https://cornerfold.org/metadata</loc></url>
   <url><loc>https://cornerfold.org/compress</loc></url>
@@ -29,6 +33,7 @@
   <url><loc>https://cornerfold.org/word-to-pdf</loc></url>
   <url><loc>https://cornerfold.org/excel-to-pdf</loc></url>
   <url><loc>https://cornerfold.org/ppt-to-pdf</loc></url>
+  <url><loc>https://cornerfold.org/web-page-to-pdf</loc></url>
   <url><loc>https://cornerfold.org/heic-to-pdf</loc></url>
   <url><loc>https://cornerfold.org/jpg-to-pdf</loc></url>
   <url><loc>https://cornerfold.org/pdf-to-jpg</loc></url>

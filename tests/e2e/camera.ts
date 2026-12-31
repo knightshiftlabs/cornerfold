@@ -1,6 +1,8 @@
 // A stand-in for the phone's camera: a video of whatever photo the test holds in front of it. It replaces only the
 // browser's getUserMedia, so everything after it (the video, the looks at it, the pictures) is the real thing, in every
 // browser. scan-camera.spec.ts uses Chrome's own pretend camera as well, for the part this replaces.
+// Safari's engine, from the version Playwright 1.65 brought, stops passing on what is drawn on a filmed canvas: the video
+// goes on, showing an old picture. There, whoever draws the video gets the canvas itself.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -25,7 +27,8 @@ export async function pretendCamera(page: Page, refuse?: string, can?: object) {
     const canvas = document.createElement('canvas')
     canvas.width = 1500
     canvas.height = 2000
-    const x = canvas.getContext('2d')!
+    const safari = /AppleWebKit/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent)
+    const x = canvas.getContext('2d', { willReadFrequently: safari })!
     let photo: ImageBitmap | null = null
     let n = 0
     const draw = () => {
@@ -48,6 +51,13 @@ export async function pretendCamera(page: Page, refuse?: string, can?: object) {
       },
     }
     setInterval(draw, 60)
+    if (safari) {
+      const real = CanvasRenderingContext2D.prototype.drawImage as (...a: unknown[]) => void
+      ;(CanvasRenderingContext2D.prototype as { drawImage: unknown }).drawImage = function (this: unknown, from: unknown, ...rest: unknown[]) {
+        const filmed = from instanceof HTMLVideoElement && streams.includes(from.srcObject as MediaStream)
+        return real.call(this, filmed ? canvas : from, ...rest)
+      }
+    }
     // On the prototype: Safari's engine makes `navigator.mediaDevices` afresh now and then, losing what was put on it.
     MediaDevices.prototype.getUserMedia = async (asked) => {
       window.__camera.asked.push(asked!)

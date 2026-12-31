@@ -28,12 +28,18 @@ const sha = async (text: string) => {
   return [...new Uint8Array(digest)].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+/** The places to fill in stay places to fill in. A name read off the page could be words now covered, so it isn't kept. */
+function fieldsOf(marks: Mark[] | undefined) {
+  const fields = (marks ?? []).flatMap((m) => (m.kind !== 'field' ? [] : m.read ? [{ ...m, name: 'Field', option: m.option && 'Option' }] : [m]))
+  return fields.length ? fields : undefined
+}
+
 export const needsRedacting = (pages: readonly Page[]) => pages.some((p) => hasRedactions(p.marks))
 
 async function flatten(page: Page, source: Source): Promise<Source> {
   const { paper, fieldValues } = useStore.getState()
   const boxes = redactionsOf(page.marks)
-  const added = (page.marks ?? []).filter((m) => m.kind !== 'redact')
+  const added = (page.marks ?? []).filter((m) => m.kind !== 'redact' && m.kind !== 'field')
   const answers = source.kind === 'pdf' && Object.keys(fieldValues[source.id] ?? {}).length ? fieldValues[source.id] : null
   const key = JSON.stringify([source.id, page.index, boxes, source.kind === 'image' ? paper : null, added, answers])
   const id = `redacted-${await sha(key)}`
@@ -109,7 +115,7 @@ export async function withRedactions(pages: Page[]): Promise<{ pages: Page[]; so
     throwIfCancelled()
     const flat = await flatten(p, sources[p.sourceId])
     sources[flat.id] = flat
-    out.push({ ...p, sourceId: flat.id, index: 0, marks: undefined })
+    out.push({ ...p, sourceId: flat.id, index: 0, marks: fieldsOf(p.marks) })
   }
   return { pages: out, sources }
 }

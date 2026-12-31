@@ -41,8 +41,11 @@ const onPage = (b: Box, page: { width: number; height: number }): Box => {
   return { x, y, w: Math.min(page.width, b.x + b.w) - x, h: Math.min(page.height, b.y + b.h) - y }
 }
 
-/** `tables` are the places taken by tables, whose own lines and shading are no drawing. */
-export function regionsOf(page: ReadPage, tables: readonly Box[]): Region[] {
+/**
+ * `tables` are the places taken by tables, whose own lines and shading are no drawing. With `tiny`, the smallest drawings
+ * count too, such as drawn bullets and the key of a chart: a slide has a place for them, and running text has not.
+ */
+export function regionsOf(page: ReadPage, tables: readonly Box[], tiny = false): Region[] {
   const { walked } = page
   const whole = page.width * page.height
   const inTable = (b: Box) => tables.some((t) => inside(b.x + b.w / 2, b.y + b.h / 2, t))
@@ -65,9 +68,14 @@ export function regionsOf(page: ReadPage, tables: readonly Box[]): Region[] {
     const bars = parts.filter((s) => s.w > 3 && s.h > 3)
     if (b.w > 60 && b.h > 40 && bars.length >= 3 && new Set(bars.map((s) => Math.round(Math.max(s.w, s.h) / 3))).size > 1 && lettersIn(b) < bars.length * 12) cores.push(b)
   }
+  const specks: Box[] = []
   const letters = page.words.reduce((n, w) => n + w.str.trim().length, 0)
   for (const core of joined([...cores, ...others.filter((o) => cores.some((c) => near(o, c, 5)))], 5)) {
-    if (core.w < 16 || core.h < 12) continue // a bullet, a tick, the dot of a list
+    if (core.w < 16 || core.h < 12) {
+      // A bullet, a tick, the dot of a list.
+      if (tiny && specks.length < 60 && core.w > 1.5 && core.h > 1.5 && !lettersIn(core)) specks.push(core)
+      continue
+    }
     const held = lettersIn(core)
     // An ornament round the writing is not a drawing of it.
     if (held > letters * 0.5 && held > 40) continue
@@ -87,7 +95,8 @@ export function regionsOf(page: ReadPage, tables: readonly Box[]): Region[] {
     for (let k = 0; k < 2; k++) for (const l of labels) if (near(l, b, k ? 5 : 13) && l.x > b.x - 60 && l.x + l.w < b.x + b.w + 60) b = both(b, l)
     return { ...r, ...onPage({ x: b.x - 2.5, y: b.y - 2.5, w: b.w + 5, h: b.h + 5 }, page) }
   })
-  return [...grown, ...formulas.map((f): Region => ({ ...onPage({ x: f.x - 1, y: f.y - 1, w: f.w + 2, h: f.h + 2 }, page), drawing: true, at: [] })).filter((f) => !grown.some((r) => near(r, f, 0)))]
+  const dots = specks.map((s): Region => ({ ...onPage({ x: s.x - 0.5, y: s.y - 0.5, w: s.w + 1, h: s.h + 1 }, page), drawing: true, at: [] })).filter((s) => !grown.some((r) => near(r, s, 0)))
+  return [...grown, ...dots, ...formulas.map((f): Region => ({ ...onPage({ x: f.x - 1, y: f.y - 1, w: f.w + 2, h: f.h + 2 }, page), drawing: true, at: [] })).filter((f) => !grown.some((r) => near(r, f, 0)))]
 }
 
 /** Formulas set on lines of their own: signs built from several pieces, or one thing over another with a bar between. */

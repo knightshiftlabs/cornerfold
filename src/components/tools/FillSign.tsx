@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { Check, ChevronLeft, ChevronRight, Copy, Highlighter, LoaderCircle, Minus, PenLine, Plus, CalendarDays, EyeOff, Search, Signature, Square, Trash2, Type, X } from '../icons'
-import { HIGHLIGHT, PEN_RED, PEN_WIDTH, areaBetween, clamp01, cssColor, penStroke, type Mark, type MarkImage } from '../../lib/marks'
-import { placeImage } from '../../lib/paper'
-import { pageFields, pdfPageSize, renderLarge, type FormField } from '../../lib/pdf'
-import { newId, useStore, type Page } from '../../lib/store'
+import { HIGHLIGHT, PEN_RED, PEN_WIDTH, areaBetween, clamp01, cssColor, penStroke, type FieldMark, type Mark, type MarkImage } from '../../lib/marks'
+import type { FormField } from '../../lib/pdf'
+import { usePageView } from './usePageView'
+import { newId, useStore } from '../../lib/store'
 import { Button } from '../ui'
 import { SignatureMaker } from './SignatureMaker'
 import { FindRedact, HidePersonal } from './FindRedact'
@@ -22,48 +22,14 @@ type NewMark = Mark extends infer M ? (M extends Mark ? Omit<M, 'id' | 'x' | 'y'
 setNameCleaner(nameWithoutNumbers)
 
 const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+type InkMark = Exclude<Mark, FieldMark>
+/** Places to fill in, made with Make a form, are real fields only once exported; here they are left alone. */
+const notField = (m: Mark): m is InkMark => m.kind !== 'field'
 const label = (m: Mark) => (m.kind === 'text' ? `Text: ${m.text || 'empty'}` : m.kind === 'image' ? 'Signature' : m.kind === 'redact' ? 'Redaction' : m.kind === 'highlight' ? 'Highlight' : m.kind === 'outline' ? 'Outline' : m.kind === 'pen' ? 'Drawing' : m.kind === 'tick' ? 'Tick' : 'Cross')
 
 /** Marks that cover an area, and can be drawn by dragging from one corner to the other. */
 type AreaKind = 'redact' | 'highlight' | 'outline'
 const isArea = (kind: Mark['kind']): kind is AreaKind => kind === 'redact' || kind === 'highlight' || kind === 'outline'
-
-/** The page as it will be exported, before any turn added in Cornerfold: its picture and its size in points. */
-function usePageView(page: Page | undefined) {
-  const sources = useStore((s) => s.sources)
-  const paper = useStore((s) => s.paper)
-  const [view, setView] = useState<{ url: string; size: [number, number]; photo?: { x: number; y: number; w: number; h: number } } | null>(null)
-  const [fields, setFields] = useState<FormField[]>([])
-  useEffect(() => {
-    if (!page) return
-    const source = sources[page.sourceId]
-    let alive = true
-    let url: string | null = null
-    setView(null)
-    setFields([])
-    ;(async () => {
-      if (source.kind === 'image') {
-        // A photo is shown on the paper chosen for photos, exactly where the export puts it.
-        url = URL.createObjectURL(new Blob([plain(source.bytes)], { type: source.mime }))
-        const { page: size, box } = placeImage((source.width ?? 1) * 0.75, (source.height ?? 1) * 0.75, paper)
-        if (alive) setView({ url, size, photo: { x: box.x / size[0], y: 1 - (box.y + box.height) / size[1], w: box.width / size[0], h: box.height / size[1] } })
-        return
-      }
-      const size = await pdfPageSize(source, page.index)
-      url = await renderLarge(source, page.index, 0, Math.min(3000, Math.round(Math.max(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, 2) * 1.3)))
-      const found = await pageFields(source, page.index)
-      if (alive) {
-        setView({ url, size })
-        setFields(found)
-      } else URL.revokeObjectURL(url)
-    })().catch(() => alive && setView({ url: '', size: [595, 842] }))
-    return () => {
-      alive = false
-      if (url) URL.revokeObjectURL(url)
-    }
-  }, [page?.id, page?.sourceId, page?.index, paper])
-  return { view, fields }
-}
 
 export default function FillSign() {
   const pages = useStore((s) => s.pages)
@@ -80,6 +46,8 @@ export default function FillSign() {
   const [selected, setSelected] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [making, setMaking] = useState(false)
+  /** The form's own place for a signature, when one was clicked: the signature goes there. */
+  const spot = useRef<FormField | null>(null)
   const [finding, setFinding] = useState<Finding | null>(takeRedactIntent)
   const [repeating, setRepeating] = useState(false)
   /** What the last bigger change did, said once in the bar at the bottom. */
@@ -210,8 +178,16 @@ export default function FillSign() {
 
   const addSignature = (img: MarkImage) => {
     if (!view) return
+    const shape = (img.height / img.width) * (view.size[0] / view.size[1]) // its height for a width of 1, as shares of the page
+    const f = spot.current
+    spot.current = null
+    if (f) {
+      // As big as fits, standing on the line at the bottom of the place for it.
+      const w = Math.min(f.w, (f.h * 0.94) / shape)
+      return add({ kind: 'image', imageId: img.id, w, h: w * shape, x: f.x, y: f.y + f.h - w * shape })
+    }
     const w = 0.3
-    const h = w * (img.height / img.width) * (view.size[0] / view.size[1])
+    const h = w * shape
     add({ kind: 'image', imageId: img.id, w, h, x: 0.55, y: Math.min(0.85, 0.75) })
   }
 
@@ -256,7 +232,7 @@ export default function FillSign() {
     setDraft(null)
   }
 
-  const nudge = (e: KeyboardEvent, m: Mark) => {
+  const nudge = (e: KeyboardEvent, m: InkMark) => {
     if (editing === m.id) return
     const step = e.shiftKey ? 0.05 : 0.01
     const keys: Record<string, () => void> = {
@@ -277,7 +253,7 @@ export default function FillSign() {
     e.stopPropagation()
     run()
   }
-  const resize = (m: Mark, dir: 1 | -1) => {
+  const resize = (m: InkMark, dir: 1 | -1) => {
     if (m.kind === 'image') {
       const w = Math.max(0.04, Math.min(1, m.w * (dir > 0 ? 1.1 : 1 / 1.1)))
       update(m.id, { w, h: m.h * (w / m.w) })
@@ -307,7 +283,7 @@ export default function FillSign() {
     return () => removeEventListener('keydown', onKey)
   }, [editing, selected, making, finding, repeating, armed])
 
-  const shown = useMemo(() => marks.map((m) => (draft && draft.id === m.id ? draft : m)), [marks, draft])
+  const shown = useMemo(() => marks.filter(notField).map((m) => (draft && draft.id === m.id ? (draft as InkMark) : m)), [marks, draft])
   const current = shown.find((m) => m.id === selected)
   if (!page) return null
 
@@ -423,7 +399,31 @@ export default function FillSign() {
                 view.url && <img src={view.url} alt={`Page ${at + 1}`} draggable={false} className="absolute inset-0 size-full" />
               )}
               {armed && <div className="absolute inset-0 z-20" aria-hidden="true" />}
-              {fields.map((f) => (
+              {fields
+                .filter((f) => f.kind === 'sign')
+                .map((f) => {
+                  const done = marks.some((m) => m.kind === 'image' && m.x < f.x + f.w && m.x + m.w > f.x && m.y < f.y + f.h && m.y + m.h > f.y)
+                  return (
+                    !done && (
+                      <button
+                        key={`${f.name}:${f.x}`}
+                        type="button"
+                        className="absolute grid place-items-center overflow-hidden rounded-[2px] bg-[rgb(219_234_254/0.75)] text-xs font-medium text-[#1e3a5f] outline-none focus-visible:ring-2 focus-visible:ring-ink"
+                        style={{ left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.w * 100}%`, height: `${f.h * 100}%` }}
+                        aria-label={`Sign here: ${f.label}`}
+                        onClick={() => {
+                          spot.current = f
+                          const ready = Object.values(markImages).at(-1)
+                          if (ready) addSignature(ready)
+                          else setMaking(true)
+                        }}
+                      >
+                        Sign here
+                      </button>
+                    )
+                  )
+                })}
+              {fields.filter((f) => f.kind !== 'sign').map((f) => (
                 <FieldInput key={`${f.name}:${f.option ?? ''}:${f.x}`} field={f} sourceId={page.sourceId} heightPx={f.h * box[1]} onProblem={setProblem} />
               ))}
               {shown.map((m) => (
@@ -476,7 +476,7 @@ export default function FillSign() {
             Drag to move, or use the arrow keys. Changes are added to the pages here, and appear in everything you export.{' '}
             {marks.some((m) => m.kind === 'image') && <span className="block">{SIGNATURE_NOTE}</span>}
             {marks.some((m) => m.kind === 'redact') && <span className="block font-medium text-fg">{REDACT_NOTE}</span>}
-            {fields.length > 0 && (
+            {fields.some((f) => f.kind !== 'sign') && (
               <label className="ml-1 inline-flex items-center gap-1.5 font-medium text-fg">
                 <input type="checkbox" checked={lockAnswers} onChange={(e) => setLockAnswers(e.currentTarget.checked)} className="size-4 accent-[var(--ink)]" />
                 Lock the answers when exporting, so they can’t be changed
@@ -502,7 +502,10 @@ export default function FillSign() {
       {finding === 'numbers' && <HidePersonal onSwitch={setFinding} onClose={() => setFinding(null)} onAdded={showFound} />}
       {making && (
         <SignatureMaker
-          onClose={() => setMaking(false)}
+          onClose={() => {
+            spot.current = null
+            setMaking(false)
+          }}
           onMade={(img) => {
             useStore.getState().addMarkImage(img)
             setMaking(false)
@@ -568,7 +571,7 @@ function FieldInput({ field: f, sourceId, heightPx, onProblem }: { field: FormFi
 }
 
 function MarkView(props: {
-  mark: Mark
+  mark: InkMark
   pt: number
   box: [number, number]
   selected: boolean
