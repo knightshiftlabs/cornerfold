@@ -2,6 +2,7 @@
 import { throwIfCancelled } from './cancel'
 import { changeTextInWorker, runJob } from './engine'
 import { redactionsOf } from './marks'
+import { fontsOf } from './pageFonts'
 import { onPage, openPdf, releaseSource } from './pdf'
 import { newId, useStore, type Page, type Source } from './store'
 import { readLines, type Line, type PageLines } from './textLines'
@@ -9,13 +10,7 @@ import { readLines, type Line, type PageLines } from './textLines'
 const linesIn = (source: Source, index: number): Promise<PageLines> =>
   onPage(source, index, async (page, OPS) => {
     const steps = await page.getOperatorList()
-    return readLines(steps, OPS, page.getViewport({ scale: 1 }).transform, (id) => {
-      try {
-        return page.commonObjs.has(id) ? page.commonObjs.get(id) : null
-      } catch {
-        return null
-      }
-    })
+    return readLines(steps, OPS, page.getViewport({ scale: 1 }).transform, await fontsOf(page, steps, OPS))
   })
 
 export interface Lines {

@@ -18,6 +18,7 @@ This file is the source for the public page at /changes.html, which is generated
 
 ### Fixed
 - An answer picked from a form's list can be in any script. One in Hindi or Chinese, say, used to stop the export.
+- PDF to Word, Excel and Markdown could lose bold, italics and font names when a browser was slow to take a page's fonts in, Firefox above all. They are waited for now.
 
 ## [1.37.0] - 2026-12-31
 
