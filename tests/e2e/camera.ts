@@ -52,6 +52,15 @@ export async function pretendCamera(page: Page, refuse?: string, can?: object) {
       if (document.documentElement) put()
       else addEventListener('DOMContentLoaded', put)
     }
+    if (how.includes('swap')) {
+      const held = (v: unknown) => (v instanceof HTMLVideoElement && v.srcObject && streams.includes(v.srcObject as MediaStream) ? canvas : v)
+      for (const c of [CanvasRenderingContext2D, OffscreenCanvasRenderingContext2D]) {
+        const real = c.prototype.drawImage as (...a: unknown[]) => void
+        ;(c.prototype as { drawImage: unknown }).drawImage = function (this: unknown, from: unknown, ...rest: unknown[]) { return real.call(this, held(from), ...rest) }
+      }
+      const bitmap = window.createImageBitmap as (...a: unknown[]) => Promise<ImageBitmap>
+      ;(window as { createImageBitmap: unknown }).createImageBitmap = (from: unknown, ...rest: unknown[]) => bitmap(held(from), ...rest)
+    }
     const frames: MediaStreamTrack[] = []
     setInterval(() => { draw(); if (how.includes('ask')) for (const t of frames) (t as unknown as { requestFrame?: () => void }).requestFrame?.() }, 60)
     // On the prototype: Safari's engine makes `navigator.mediaDevices` afresh now and then, losing what was put on it.

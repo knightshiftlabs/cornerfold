@@ -5,7 +5,7 @@ jobs:
   cam:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { cam: ['none', 'ask-zero', 'dom', 'dom-ask-zero', 'read'] } }
+    strategy: { fail-fast: false, matrix: { cam: ['swap', 'swap-dom', 'swap-read', 'dom-read'] } }
     env: { CROSS_BROWSER: '1', CAM: '${{ matrix.cam }}' }
     steps:
       - uses: actions/checkout@v5
@@ -14,4 +14,4 @@ jobs:
       - run: npm install --ignore-scripts
       - run: npx playwright --version && npx playwright install --with-deps webkit
       - run: npm run build
-      - run: npx playwright test --project=webkit --reporter=line --retries=0 --repeat-each=4 scan.spec || true
+      - run: npx playwright test --project=webkit --reporter=line --retries=0 --repeat-each=5 scan.spec || true
