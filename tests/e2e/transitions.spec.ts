@@ -100,7 +100,8 @@ test.describe('with a mouse', () => {
     await page.mouse.move(from.x + from.width / 2, from.y + 60)
     await page.mouse.down()
     let most = 0
-    const lean = () => page.evaluate(() => Number(/rotate\((-?[\d.]+)deg/.exec(document.querySelector('.card.is-lifted')?.parentElement?.style.transform ?? '')?.[1] ?? 0))
+    // After the next frame is drawn: a slow machine can take several moves in one.
+    const lean = () => page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn)))).then(() => page.evaluate(() => Number(/rotate\((-?[\d.]+)deg/.exec(document.querySelector('.card.is-lifted')?.parentElement?.style.transform ?? '')?.[1] ?? 0)))
     for (let i = 1; i <= 14; i++) {
       await page.mouse.move(from.x + from.width / 2 + ((to.x - from.x) * i) / 14, from.y + 60)
       most = Math.max(most, await lean())
