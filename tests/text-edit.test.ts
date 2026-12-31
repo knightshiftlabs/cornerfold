@@ -122,6 +122,15 @@ describe('editing a line', () => {
     expect(file).toContain('/MCID 4')
   })
 
+  it('isn’t put off by form fields and notes on the page', async () => {
+    const doc = await PDFDocument.load(await drawn('BT /F1 12 Tf 50 250 Td (Full name) Tj ET'))
+    const field = doc.getForm().createTextField('name')
+    field.setText('Asha')
+    field.addToPage(doc.getPage(0), { x: 50, y: 200, width: 100, height: 20 })
+    const r = await edit(await doc.save(), 'Full name', 'Your name')
+    expect(said(r.after)).toEqual(['Your name'])
+  })
+
   it('works on a page that is turned, and not on writing that is itself at a slant', async () => {
     const doc = await PDFDocument.load(await drawn('BT /F1 12 Tf 0 1 -1 0 100 50 Tm (Sideways page) Tj ET BT /F1 12 Tf 0.9 0.4 -0.4 0.9 200 50 Tm (Slanted) Tj ET'))
     expect((await linesOf(await doc.save())).lines.map((l) => l.fixed)).toEqual(['turned', 'turned'])

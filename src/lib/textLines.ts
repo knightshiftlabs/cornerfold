@@ -193,6 +193,8 @@ export function readLines(steps: { fnArray: ArrayLike<number>; argsArray: ArrayL
   for (let i = 0; i < fnArray.length && out.shows < MOST_SHOWS; i++) {
     const args = (argsArray[i] ?? []) as unknown[]
     const n = args as number[]
+    // What notes and form fields look like is drawn after the page, and is no part of it.
+    if (fnArray[i] === OPS.beginAnnotation) break
     switch (fnArray[i]) {
       case OPS.save: saved.push({ ...s }); break // prettier-ignore
       case OPS.restore: s = saved.pop() ?? s; break // prettier-ignore
