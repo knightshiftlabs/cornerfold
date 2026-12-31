@@ -6,7 +6,7 @@ import { isCancelled } from './cancel'
 import { MOST_PAGES, OFFICE_TROUBLE, TOO_LONG, type OfficeTrouble } from './fileTrouble'
 import type { Office } from './officeNotes'
 import { EngineError, openPdf, releaseSource } from './pdf'
-import { contains } from './bytes'
+import { contains, plain } from './bytes'
 import { stage } from './motion'
 import { getWorker, layoutInWorker, officeInWorker, unlockInWorker, unlockOfficeInWorker } from './engine'
 import { askRestricted, questionsFor } from './passwords'
@@ -28,6 +28,8 @@ const OFFICE: [Office, RegExp, RegExp][] = [
 const officeKind = (f: File): Office | undefined => (OFFICE.find(([, name]) => name.test(f.name)) ?? OFFICE.find(([, , type]) => type.test(f.type) && !isPdf(f)))?.[0]
 /** Their older formats (.doc, .xls and .ppt, before 2007), which can't be read here. */
 const oldOffice = (f: File): Office | undefined => (/\.do[ct]$/i.test(f.name) || f.type === 'application/msword' ? 'word' : /\.xl[st]b?$/i.test(f.name) || f.type === 'application/vnd.ms-excel' ? 'excel' : /\.p(pt|ps|ot)$/i.test(f.name) || f.type === 'application/vnd.ms-powerpoint' ? 'powerpoint' : undefined)
+/** A saved web page: 'archive' holds its pictures as well (.mhtml). Its name decides, or else what the browser says it is. */
+const webKind = (f: File): 'page' | 'archive' | undefined => (/\.(html?|xhtml|xht)$/i.test(f.name) ? 'page' : /\.(mhtml?|mht)$/i.test(f.name) ? 'archive' : isPdf(f) ? undefined : /^(text\/html|application\/xhtml\+xml)/.test(f.type) ? 'page' : /^multipart\/related|^application\/x-mimearchive/.test(f.type) ? 'archive' : undefined)
 /**
  * A file's name without its extension, made safe to reuse in the names of the files Cornerfold hands back (a download,
  * or the entries inside a zip). A browser's File.name is normally just a base name, but a crafted one could carry a
@@ -95,14 +97,14 @@ async function mapLimit<T, R>(items: T[], limit: number, work: (item: T) => Prom
 
 /** Names the files that can't be used, so someone who dropped a whole folder knows which ones. */
 export function notUsable(names: string[]) {
-  if (names.length === 1) return `${names[0]} isn’t a PDF, an image or a Word, Excel or PowerPoint file.`
-  if (names.length === 2) return `${names[0]} and ${names[1]} aren’t PDFs, images or Word, Excel or PowerPoint files.`
-  return `${names[0]} and ${names.length - 1} more files aren’t PDFs, images or Word, Excel or PowerPoint files.`
+  if (names.length === 1) return `${names[0]} isn’t a PDF, an image, a Word, Excel or PowerPoint file or a saved web page.`
+  if (names.length === 2) return `${names[0]} and ${names[1]} aren’t PDFs, images, Word, Excel or PowerPoint files or saved web pages.`
+  return `${names[0]} and ${names.length - 1} more files aren’t PDFs, images, Word, Excel or PowerPoint files or saved web pages.`
 }
 
 export async function ingestFiles(files: File[]) {
   const st = useStore.getState()
-  const usable = files.filter((f) => isPdf(f) || isImage(f) || officeKind(f) || oldOffice(f))
+  const usable = files.filter((f) => isPdf(f) || isImage(f) || officeKind(f) || oldOffice(f) || webKind(f))
   const skipped = files.filter((f) => !usable.includes(f)).map((f) => f.name)
 
   if (!usable.length) {
@@ -183,9 +185,10 @@ async function readFile(f: File, officeNotes: string[] = []): Promise<Read> {
   const id = uid()
   if (!f.size) throw new EmptyError()
   const office = officeKind(f) ?? oldOffice(f)
-  if (office) {
+  const web = webKind(f)
+  if (office || web) {
     // Laid out as a PDF, then added like any other.
-    const { bytes, note } = await convertOffice(f, office)
+    const { bytes, note } = await (web ? convertWeb(f, web === 'archive') : convertOffice(f, office!))
     if (note) officeNotes.push(note)
     const doc = atMost(id, await openPdf(id, bytes))
     return {
@@ -275,6 +278,21 @@ async function convertOffice(f: File, kind: Office): Promise<{ bytes: Uint8Array
     throw no(e.message === TOO_LONG ? 'long' : e.message.startsWith(OFFICE_TROUBLE) ? (e.message.slice(OFFICE_TROUBLE.length) as OfficeTrouble) : 'bad')
   })
   return { bytes: made.bytes, note: describeOffice(f.name, kind, made.notes) }
+}
+
+/** A saved web page as a PDF to read. Nothing in it is run, and nothing it points to is fetched (webRead.ts). */
+async function convertWeb(f: File, archive: boolean): Promise<{ bytes: Uint8Array; note: string | null }> {
+  const { readWebPage, describeWebPage, NotWebError } = await part(import('./webRead'))
+  const read = await readWebPage(new Uint8Array(await f.arrayBuffer()), archive, async (bytes, type) => {
+    const p = await normalizeImage(new File([plain(bytes)], 'picture', { type: type.startsWith('image/') ? type : 'image/png' }))
+    return { bytes: p.bytes, type: p.mime, width: p.width, height: p.height }
+  }).catch((e: unknown) => {
+    throw e instanceof NotWebError ? new OfficeError(`Couldn’t find anything to read in ${f.name}. It may be empty, damaged, or a page that only works on the web.`) : e
+  })
+  const made = await layoutInWorker(read.blocks, read.setup).catch((e: unknown) => {
+    throw e instanceof Error && e.message === TOO_LONG ? new OfficeError(`${f.name} comes to more pages than Cornerfold can open (the limit is ${MOST_PAGES.toLocaleString('en')}).`) : e
+  })
+  return { bytes: made.bytes, note: describeWebPage(f.name, read.absent + made.notes.pictures, made.notes.replaced) }
 }
 
 /** Excel locks workbooks marked "read-only recommended" with this one, and opens them without a word. */

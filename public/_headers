@@ -111,6 +111,8 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /ppt-to-pdf
   Cache-Control: public, max-age=0, must-revalidate, no-transform
+/web-page-to-pdf
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
 /heic-to-pdf
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /jpg-to-pdf

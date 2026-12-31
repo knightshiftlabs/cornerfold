@@ -116,6 +116,7 @@ export const Sheets = icon('Sheets', <path d="M3 5h18v14H3z M12 5v14 M6 9h3 M6 1
 export const Mend = icon('Mend', <>{SHEET}<path d="M12 10v7 M8.5 13.5h7" /></>)
 export const FileWord = icon('FileWord', <>{SHEET}<path d="M8 12.5l1.3 5 2.2-4 2.2 4 1.3-5" /></>)
 export const ArchiveBox = icon('ArchiveBox', <path d="M3 4h18v5H3z M5 9v11h14V9 M9.5 13h5" />)
+export const Globe = icon('Globe', <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3 12h18 M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.500 5.600 12 3z" />)
 export const FileSlides = icon('FileSlides', <>{SHEET}<path d="M7.5 11.5h9v5.5h-9z M12 17v2.5 M10 19.5h4" /></>)
 export const FileTable = icon('FileTable', <>{SHEET}<path d="M8 11.5h8v6.5H8z M8 14.7h8 M12 11.5v6.5" /></>)
 export const Grid = icon('Grid', <><path d="M3 4h14l4 4v12H3z M17 4v4h4 M3 12h18 M3 16h18 M9 8v12" /><path d="M3 4h6v4H3z" fill="currentColor" /></>)

@@ -241,6 +241,15 @@ export const TOOL_PAGES: ToolPage[] = [
     hint: 'Choose one or more .pptx files, then export.',
   },
   {
+    path: '/web-page-to-pdf',
+    name: 'Web page to PDF',
+    blurb: 'A saved page as a clean document: its words, tables and pictures.',
+    group: 'Convert',
+    heading: 'Turn saved web pages into PDFs on your device.',
+    title: 'Convert saved web pages to PDF on your device',
+    hint: 'In your browser, save the page (as “Single file”, or .mhtml, to keep its pictures), then choose it here.',
+  },
+  {
     path: '/heic-to-pdf',
     name: 'HEIC to PDF',
     blurb: 'iPhone photos into one PDF, on any computer or phone.',
