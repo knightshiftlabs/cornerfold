@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.38.0] - 2026-12-31
+
 ### Added
 - Edit text. Click a line on a page and change what it says: a date, an amount, a name. New letters are written in the page's own font, and the old words are taken out of the file, not covered up. When the font in the file lacks a letter, Cornerfold says which one and uses a standard font like it for that word; when a line can't be changed safely, it says so and leaves it alone. Scans, slanted text, and scripts whose letters join, such as Hindi and Arabic, can't be edited yet.
 - Make a form. Put text boxes, tick boxes, choices, lists and signature spots on any PDF, and it becomes a form that can be filled in with any PDF reader. "Find the blanks" looks for the lines, boxes and tick squares of a form that was made to be printed, places a field on each and names it.
