@@ -36,7 +36,7 @@ export default function Tools() {
   if (tool === 'edit') return <EditText />
   if (tool === 'form') return <FormMaker />
   if (tool === 'images') return <ImagesPanel />
-  if (tool === 'word' || tool === 'excel') return <OfficePanel key={tool} kind={tool} />
+  if (tool === 'word' || tool === 'excel' || tool === 'powerpoint') return <OfficePanel key={tool} kind={tool} />
   if (tool === 'text') return <TextPanel />
   if (tool === 'numbers') return <NumbersPanel />
   if (tool === 'bands') return <BandsPanel />

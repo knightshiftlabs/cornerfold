@@ -1,4 +1,4 @@
-// Saves pages as a Word document or an Excel workbook, on this device. First everything done to the pages is applied, as
+// Saves pages as a Word document, an Excel workbook or a PowerPoint presentation, on this device. First everything done to the pages is applied, as
 // for any export, so that what was redacted is gone before anything is read; then each page is read and put together
 // again. Loaded when used.
 import type { PDFPageProxy } from 'pdfjs-dist'
@@ -13,9 +13,11 @@ import { regionsOf, wordsLeft, type Region } from './pageRegions'
 import { loadPdfEngine, withPdf } from './pdf'
 import { useStore, type Source } from './store'
 import { writeDocx, type Image } from './docxWrite'
+import { writePptx } from './pptxWrite'
 import { sheetsOf, writeXlsx } from './xlsxWrite'
 
-export type Kind = 'word' | 'excel'
+export type Kind = 'word' | 'excel' | 'powerpoint'
+const PROGRAM = { word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint' }
 export interface OfficeResult {
   name: string
   bytes: Uint8Array | null
@@ -35,6 +37,7 @@ export interface OfficeResult {
 export const TYPES = {
   word: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   excel: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  powerpoint: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 }
 
 /** Points to pixels for a drawing, and the most for a photo (300 to the inch). */
@@ -68,7 +71,8 @@ async function snap(page: PDFPageProxy, OPS: Record<string, number>, r: Region, 
 }
 
 /** What is read of one page: its parts, with the pictures that stand in it. */
-async function readPage(page: PDFPageProxy, OPS: Record<string, number>, asPicture: boolean, pictures: boolean, marks: () => ReturnType<typeof marksOf>) {
+async function readPage(page: PDFPageProxy, OPS: Record<string, number>, asPicture: boolean, kind: Kind, marks: () => ReturnType<typeof marksOf>) {
+  const pictures = kind !== 'excel'
   const parts: ReadPage = await readParts(page, OPS, marks)
   const found: { key: string; image: Image }[] = []
   let drawings = 0
@@ -81,7 +85,7 @@ async function readPage(page: PDFPageProxy, OPS: Record<string, number>, asPictu
     return { page: { ...parts, words: [], rules: [], fills: [], pictures: image ? [{ ...whole, key: '' }] : [] }, found, drawings, scan: !asPicture && !!inked, turned: 0, unread: 0 }
   }
   const tables = modelPage({ ...parts, pictures: [] }).bands.flatMap((b) => b.columns.flatMap((c) => c.blocks.filter((x) => x.kind === 'table' && x.ruled)))
-  const regions = regionsOf(parts, tables)
+  const regions = regionsOf(parts, tables, kind === 'powerpoint')
   parts.words = wordsLeft(parts, regions)
   parts.pictures = []
   if (pictures)
@@ -91,7 +95,7 @@ async function readPage(page: PDFPageProxy, OPS: Record<string, number>, asPictu
       const fine = r.at.map((i) => (steps.argsArray[i] as [unknown, number?] | undefined)?.[1]).filter((w): w is number => typeof w === 'number')
       const image = await snap(page, OPS, r, r.drawing ? DRAWING : Math.min(FINEST, Math.max(1.5, fine.length ? Math.max(...fine) / r.w : 2)), parts.rotation)
       if (!image) continue
-      if (r.drawing) drawings++
+      if (r.drawing && r.w > 18) drawings++
       found.push({ key: String(found.length), image })
       parts.pictures.push({ x: r.x, y: r.y, w: r.w, h: r.h, key: String(found.length - 1) })
     }
@@ -100,6 +104,9 @@ async function readPage(page: PDFPageProxy, OPS: Record<string, number>, asPictu
   const lost = parts.signs.filter((s) => !regions.some((r) => r.drawing && s.x + s.w / 2 > r.x && s.x + s.w / 2 < r.x + r.w && s.y + s.h / 2 > r.y - 4 && s.y + s.h / 2 < r.y + r.h + 4)).length
   return { page: parts, found, drawings, scan: false, turned: parts.turned.join('').length, unread: parts.unread + lost }
 }
+
+/** Boxes too small to stand behind writing, that no picture shows already. */
+const small = (p: ReadPage) => p.fills.filter((f) => Math.min(f.w, f.h) > 1 && Math.max(f.w, f.h) < 24 && !/^#f{6}$/i.test(f.color) && !p.pictures.some((x) => f.x >= x.x - 1 && f.y >= x.y - 1 && f.x + f.w <= x.x + x.w + 1 && f.y + f.h <= x.y + x.h + 1)).slice(0, 400)
 
 /** Lets the screen catch up with what is going on, and Cancel be pressed. */
 async function pause() {
@@ -113,6 +120,7 @@ function write(kind: Kind, name: string, doc: ReturnType<typeof buildDoc>, image
     return { name: `${name}.xlsx`, tables, bytes: tables ? writeXlsx(sheets) : null }
   }
   const tables = doc.pages.reduce((n, p) => n + p.bands.reduce((m, b) => m + b.columns.reduce((k, c) => k + c.blocks.filter((x) => x.kind === 'table').length, 0), 0), 0)
+  if (kind === 'powerpoint') return { name: `${name}.pptx`, tables, bytes: writePptx({ pages: doc.pages, images, title }) }
   return { name: `${name}.docx`, tables, bytes: writeDocx({ ...doc, images, title }) }
 }
 
@@ -141,7 +149,7 @@ export async function toOffice(kind: Kind): Promise<OfficeResult | null> {
         const read = await use(async (doc) => {
           const page = await doc.getPage(i + 1)
           try {
-            return await readPage(page, OPS as unknown as Record<string, number>, covered, kind === 'word', () => marksOf(made, i))
+            return await readPage(page, OPS as unknown as Record<string, number>, covered, kind, () => marksOf(made, i))
           } finally {
             page.cleanup()
           }
@@ -162,9 +170,12 @@ export async function toOffice(kind: Kind): Promise<OfficeResult | null> {
       }
     }).finally(() => forgetSources([made.id]))
     throwIfCancelled()
-    st.setBusy(kind === 'word' ? 'Writing the Word file' : 'Writing the Excel file')
+    st.setBusy(`Writing the ${PROGRAM[kind]} file`)
     await pause() // so that the words above are seen
-    const out = { pages: list.length, ...tally, ...write(kind, name, buildDoc(pages), images, st.details?.title) }
+    const doc = buildDoc(pages, kind === 'powerpoint' ? { edges: false, plain: false } : {})
+    // A slide can hold the small coloured boxes that text has no place for, such as the key of a chart.
+    if (kind === 'powerpoint') doc.pages.forEach((p, i) => (p.backs = [...(p.backs ?? []), ...small(pages[i])]))
+    const out = { pages: list.length, ...tally, ...write(kind, name, doc, images, st.details?.title) }
     await pause() // Cancel pressed while it was being written is only heard now
     return out
   } finally {
@@ -178,9 +189,9 @@ export function describeOffice(kind: Kind, r: OfficeResult): string[] {
   const out: string[] = []
   if (kind === 'excel' && !r.tables) out.push(r.scans === r.pages ? 'These pages are scans or pictures, with no words in them to read yet. Run Read text in scans first, then try again.' : 'No tables were found in these pages, so there is nothing to put in a workbook. PDF to Word keeps the text.')
   else if (r.tables) out.push(`${some(r.tables, 'table', 'tables')} found.`)
-  if (r.scans && !(kind === 'excel' && !r.tables)) out.push(`${some(r.scans, 'page is a scan or a picture', 'pages are scans or pictures')}, so ${r.scans === 1 ? 'it' : 'they'} ${kind === 'word' ? `went in as ${r.scans === 1 ? 'a picture' : 'pictures'}` : `${r.scans === 1 ? 'was' : 'were'} skipped`}. Run Read text in scans first to get words you can edit.`)
-  if (r.redacted) out.push(`${some(r.redacted, 'page has', 'pages have')} redactions, so ${r.redacted === 1 ? 'it' : 'they'} ${kind === 'word' ? `went in as ${r.redacted === 1 ? 'a picture' : 'pictures'}` : `${r.redacted === 1 ? 'was' : 'were'} skipped`}.`)
-  if (r.drawings && kind === 'word') out.push(`${some(r.drawings, 'drawing or chart is', 'drawings or charts are')} in it as ${r.drawings === 1 ? 'a picture' : 'pictures'}.`)
+  if (r.scans && !(kind === 'excel' && !r.tables)) out.push(`${some(r.scans, 'page is a scan or a picture', 'pages are scans or pictures')}, so ${r.scans === 1 ? 'it' : 'they'} ${kind !== 'excel' ? `went in as ${r.scans === 1 ? 'a picture' : 'pictures'}` : `${r.scans === 1 ? 'was' : 'were'} skipped`}. Run Read text in scans first to get words you can edit.`)
+  if (r.redacted) out.push(`${some(r.redacted, 'page has', 'pages have')} redactions, so ${r.redacted === 1 ? 'it' : 'they'} ${kind !== 'excel' ? `went in as ${r.redacted === 1 ? 'a picture' : 'pictures'}` : `${r.redacted === 1 ? 'was' : 'were'} skipped`}.`)
+  if (r.drawings && kind !== 'excel') out.push(`${some(r.drawings, 'drawing or chart is', 'drawings or charts are')} in it as ${r.drawings === 1 ? 'a picture' : 'pictures'}.`)
   if (r.turned) out.push('Words written sideways or at a slant were left out.')
   if (r.unread) out.push(`${some(r.unread, 'sign was', 'signs were')} left out, because the PDF doesn’t say which ${r.unread === 1 ? 'letter it is' : 'letters they are'}.`)
   return out

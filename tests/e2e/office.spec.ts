@@ -32,10 +32,11 @@ async function open(page: Page, app: App, buffer: Buffer, pages: number) {
   await chooser.setFiles({ name: 'report.pdf', mimeType: 'application/pdf', buffer })
   await expect(app.cards()).toHaveCount(pages)
 }
-async function convert(app: App, kind: 'Word' | 'Excel') {
+const BUTTONS = { Word: ['Make the Word file', 'Save as .docx'], Excel: ['Find the tables', 'Save as .xlsx'], PowerPoint: ['Make the presentation', 'Save as .pptx'] }
+async function convert(app: App, kind: keyof typeof BUTTONS) {
   await app.tool(new RegExp(`^Save as ${kind}`))
-  await app.dialog().getByRole('button', { name: kind === 'Word' ? 'Make the Word file' : 'Find the tables' }).click()
-  const save = app.dialog().getByRole('button', { name: kind === 'Word' ? 'Save as .docx' : 'Save as .xlsx' })
+  await app.dialog().getByRole('button', { name: BUTTONS[kind][0] }).click()
+  const save = app.dialog().getByRole('button', { name: BUTTONS[kind][1] })
   await expect(save).toBeVisible({ timeout: 60_000 })
   const said = await app.dialog().getByRole('status').innerText()
   const { name, bytes } = await app.download(() => save.click())
@@ -68,7 +69,26 @@ test('an Excel workbook: amounts and dates are real, codes stay text', async ({ 
   expect(strFromU8(parts['xl/worksheets/sheet2.xml'])).toContain('Yearly report')
 })
 
-test('what was redacted is in neither file: its page goes into Word as a picture, and not into Excel', async ({ page, app }) => {
+test('a PowerPoint presentation: a slide for each page, its title, text and table where they stood', async ({ page, app }) => {
+  await open(page, app, await report(), 2)
+  const { name, said, parts, text } = await convert(app, 'PowerPoint')
+  expect(name).toBe('report.pptx')
+  expect(said).toContain('2 tables found')
+  expect(Object.keys(parts).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))).toHaveLength(2)
+  expect(strFromU8(parts['ppt/presentation.xml'])).toContain('<p:sldSz cx="7620000" cy="10160000"/>')
+  const slide = strFromU8(parts['ppt/slides/slide1.xml'])
+  expect(slide).toMatch(/<p:ph type="title"\/>(?:(?!<\/p:sp>).)*Yearly report/)
+  expect(slide.match(/<a:tr /g)).toHaveLength(4)
+  expect(slide).toContain('1,24,050.00')
+  expect(text).toContain('Zebedee')
+  // It opens again here, as slides.
+  await app.open()
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Choose files' }).first().click()])
+  await chooser.setFiles({ name, mimeType: '', buffer: Buffer.from((await import('fflate')).zipSync(parts)) })
+  await expect(app.cards()).toHaveCount(2)
+})
+
+test('what was redacted is in none of the files: its page goes into Word as a picture, and not into Excel', async ({ page, app }) => {
   await open(page, app, await report(), 2)
   await app.tool(/Fill and sign/)
   const editor = page.getByRole('dialog', { name: 'Fill and sign' })
@@ -88,6 +108,10 @@ test('what was redacted is in neither file: its page goes into Word as a picture
   expect(word.text).not.toContain('Zebedee')
   expect(word.text).not.toContain('More of the same') // nothing of that page is read at all
   expect(Object.keys(word.parts).filter((n) => n.startsWith('word/media/'))).toHaveLength(1)
+  const slides = await convert(app, 'PowerPoint')
+  expect(slides.said).toContain('1 page has redactions, so it went in as a picture')
+  expect(slides.text).toContain('Yearly report')
+  expect(slides.text).not.toMatch(/Zebedee|More of the same/)
   const excel = await convert(app, 'Excel')
   expect(excel.said).toContain('1 page has redactions, so it was skipped')
   expect(excel.text).not.toContain('Zebedee')
@@ -132,7 +156,7 @@ test('Cancel stops it part way, and it can be done again', async ({ page, app })
 })
 
 test('each has a page of its own that opens it', async ({ page, app }) => {
-  for (const [path, title] of [['/pdf-to-word', 'Save as Word'], ['/pdf-to-excel', 'Save as Excel']]) {
+  for (const [path, title] of [['/pdf-to-word', 'Save as Word'], ['/pdf-to-excel', 'Save as Excel'], ['/pdf-to-powerpoint', 'Save as PowerPoint']]) {
     await page.goto(path)
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Choose files' }).first().click()])
     await chooser.setFiles({ name: 'report.pdf', mimeType: 'application/pdf', buffer: await report(1) })

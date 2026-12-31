@@ -18,6 +18,7 @@ import {
   CopyPlus,
   Droplets,
   FileImage,
+  FileSlides,
   FileTable,
   FileWord,
   FilePlus2,
@@ -114,6 +115,7 @@ export function useToolGroups(): ToolGroup[] {
       items: [
         { icon: FileWord, label: 'Save as Word…', hint: 'A document you can edit', keywords: 'docx doc word convert edit export office', run: () => openTool('word') },
         { icon: FileTable, label: 'Save as Excel…', hint: 'The tables, as a workbook', keywords: 'xlsx xls csv spreadsheet table statement convert export office', run: () => openTool('excel') },
+        { icon: FileSlides, label: 'Save as PowerPoint…', hint: 'A slide for each page, to edit', keywords: 'pptx ppt slides presentation deck convert export office', run: () => openTool('powerpoint') },
         { icon: FileImage, label: 'Save as images…', hint: 'JPG or PNG', keywords: 'jpg jpeg png picture export convert', run: () => openTool('images') },
         { icon: Type, label: 'Save as text…', hint: 'Plain, or Markdown with headings', keywords: 'txt words copy export convert', run: () => openTool('text') },
         { icon: ImageDown, label: 'Pictures in the pages…', hint: 'The photos and images stored inside', keywords: 'extract images photos', run: () => openTool('pictures') },

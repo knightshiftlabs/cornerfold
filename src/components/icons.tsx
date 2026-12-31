@@ -115,6 +115,7 @@ export const Flatten = icon('Flatten', <path d="M7 4l11 2.5 2 14L4 17z M7 4h-3 M
 export const Sheets = icon('Sheets', <path d="M3 5h18v14H3z M12 5v14 M6 9h3 M6 12h3 M15 9h3 M15 12h3" />)
 export const Mend = icon('Mend', <>{SHEET}<path d="M12 10v7 M8.5 13.5h7" /></>)
 export const FileWord = icon('FileWord', <>{SHEET}<path d="M8 12.5l1.3 5 2.2-4 2.2 4 1.3-5" /></>)
+export const FileSlides = icon('FileSlides', <>{SHEET}<path d="M7.5 11.5h9v5.5h-9z M12 17v2.5 M10 19.5h4" /></>)
 export const FileTable = icon('FileTable', <>{SHEET}<path d="M8 11.5h8v6.5H8z M8 14.7h8 M12 11.5v6.5" /></>)
 export const Grid = icon('Grid', <><path d="M3 4h14l4 4v12H3z M17 4v4h4 M3 12h18 M3 16h18 M9 8v12" /><path d="M3 4h6v4H3z" fill="currentColor" /></>)
 export const Slides = icon('Slides', <path d="M3 4h14l4 4v9H3z M17 4v4h4 M7.5 13.5v-2 M11 13.5v-4 M14.5 13.5v-1 M12 17v4 M8 21h8" />)

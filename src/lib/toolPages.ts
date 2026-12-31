@@ -295,6 +295,15 @@ export const TOOL_PAGES: ToolPage[] = [
     hint: 'Choose a PDF with tables in it, such as a bank statement.',
   },
   {
+    path: '/pdf-to-powerpoint',
+    name: 'PDF to PowerPoint',
+    blurb: 'A slide for each page, with its text, tables and pictures as parts you can edit.',
+    group: 'Convert',
+    heading: 'Turn a PDF into PowerPoint without uploading it.',
+    title: 'PDF to PowerPoint on your device',
+    hint: 'Choose a PDF to turn into slides.',
+  },
+  {
     path: '/pdf-to-markdown',
     name: 'PDF to Markdown',
     blurb: 'Save a PDF’s words with headings, lists and tables kept.',
