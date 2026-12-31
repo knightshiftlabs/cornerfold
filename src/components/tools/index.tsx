@@ -24,6 +24,7 @@ import FlattenPhotoPanel from './FlattenPhoto'
 import ScanCamera from './Scan'
 
 // Reading a page's structure and writing Word and Excel files is a good deal of code: it comes when it is asked for.
+const ArchivePanel = lazy(() => import('./Archive'))
 const OfficePanel = lazy(() => import('./Office'))
 
 export default function Tools() {
@@ -37,6 +38,7 @@ export default function Tools() {
   if (tool === 'form') return <FormMaker />
   if (tool === 'images') return <ImagesPanel />
   if (tool === 'word' || tool === 'excel' || tool === 'powerpoint') return <OfficePanel key={tool} kind={tool} />
+  if (tool === 'archive') return <ArchivePanel />
   if (tool === 'text') return <TextPanel />
   if (tool === 'numbers') return <NumbersPanel />
   if (tool === 'bands') return <BandsPanel />

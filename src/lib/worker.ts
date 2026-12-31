@@ -439,6 +439,17 @@ self.onmessage = async (e: MessageEvent) => {
     }
     return
   }
+  if (e.data.op === 'archive') {
+    const { id, bytes, fonts } = e.data as { id: number; bytes: Uint8Array; fonts: Parameters<typeof import('./archive').toArchive>[1] }
+    try {
+      const { toArchive } = await import('./archive')
+      const archived = await toArchive(await loadPdf(bytes), fonts, crypto.randomUUID().replace(/-/g, ''))
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, archived }, archived.status === 'ok' ? [archived.bytes.buffer] : [])
+    } catch (err) {
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+    return
+  }
   if (e.data.op === 'edit-text') {
     const { id, bytes, change } = e.data as { id: number; bytes: Uint8Array; change: TextChange }
     try {

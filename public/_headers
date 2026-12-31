@@ -81,6 +81,8 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /pdf-to-word
   Cache-Control: public, max-age=0, must-revalidate, no-transform
+/pdf-to-pdfa
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
 /pdf-to-powerpoint
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /pdf-to-excel

@@ -75,6 +75,7 @@ const OPENERS: Record<string, () => void> = {
   '/pdf-to-jpg': tool('images'),
   '/pdf-to-word': tool('word'),
   '/pdf-to-excel': tool('excel'),
+  '/pdf-to-pdfa': tool('archive'),
   '/pdf-to-powerpoint': tool('powerpoint'),
   '/pdf-to-text': tool('text'),
   '/extract-images': tool('pictures'),

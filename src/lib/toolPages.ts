@@ -304,6 +304,15 @@ export const TOOL_PAGES: ToolPage[] = [
     hint: 'Choose a PDF to turn into slides.',
   },
   {
+    path: '/pdf-to-pdfa',
+    name: 'PDF to PDF/A',
+    blurb: 'A PDF with its fonts and colours inside it, made to be kept for years.',
+    group: 'Convert',
+    heading: 'Turn a PDF into PDF/A without uploading it.',
+    title: 'PDF to PDF/A on your device',
+    hint: 'Choose a PDF to save for archiving.',
+  },
+  {
     path: '/pdf-to-markdown',
     name: 'PDF to Markdown',
     blurb: 'Save a PDF’s words with headings, lists and tables kept.',
