@@ -22,6 +22,10 @@ const openSign = () => {
   const st = useStore.getState()
   useStore.setState({ tool: 'sign', previewPage: st.pages.find((p) => st.selected.has(p.id))?.id ?? st.pages[0]?.id ?? null })
 }
+const openForm = () => {
+  openSign()
+  useStore.setState({ tool: 'form' })
+}
 const tool = (name: Parameters<ReturnType<typeof useStore.getState>['openTool']>[0]) => () => useStore.getState().openTool(name)
 
 export type Finding = 'words' | 'numbers'
@@ -58,6 +62,7 @@ const OPENERS: Record<string, () => void> = {
   '/page-numbers': tool('numbers'),
   '/header-footer': tool('bands'),
   '/highlight': openSign,
+  '/make-form': openForm,
   '/watermark': tool('watermark'),
   '/metadata': tool('details'),
   '/compress': () => useStore.getState().setCompressOpen(true),

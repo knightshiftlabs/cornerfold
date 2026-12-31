@@ -97,6 +97,15 @@ export const TOOL_PAGES: ToolPage[] = [
     hint: 'Choose a file, then draw or type your signature.',
   },
   {
+    path: '/make-form',
+    name: 'Make a form',
+    blurb: 'Turn a PDF into a form people can fill in: it finds the blanks for you.',
+    group: 'Edit and sign',
+    heading: 'Make a fillable PDF form without uploading it.',
+    title: 'Make a fillable PDF form on your device',
+    hint: 'Choose a PDF, then find its blanks or place the fields yourself.',
+  },
+  {
     path: '/highlight',
     name: 'Highlight and draw',
     blurb: 'Mark up a PDF: highlight text, draw on it, outline what matters.',

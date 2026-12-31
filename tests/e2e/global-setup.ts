@@ -1,5 +1,6 @@
 // Makes the test documents once per run, into test-results/files/ (not committed): real PDFs and images
 // from the same generators the unit tests use, plus the locked samples.
+import { paperForm } from '../helpers/paperForm'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createCanvas } from '@napi-rs/canvas'
@@ -263,6 +264,7 @@ export default async function globalSetup() {
   for (const name of ['invoice.xlsx', 'sales.xlsx', 'charts.xlsx', 'letterhead.xlsx', 'deck.pptx']) write(name, readFileSync(join('tests/fixtures/office', name)))
   write('accounts.xls', Buffer.from('old Excel file'))
   write('contract-v1.pdf', await contractPdf(1))
+  write('paper-form.pdf', await paperForm())
   write('contract-v1-resaved.pdf', await PDFDocument.load(await contractPdf(1)).then((d) => d.save({ useObjectStreams: false })))
   write('contract-v2.pdf', await contractPdf(2))
   write('form.pdf', await formPdf())

@@ -13,6 +13,7 @@ import { Button, Sheet } from '../ui'
 import { Choices, Field, TextInput, useScope } from './parts'
 import Preview from './Preview'
 import FillSign from './FillSign'
+import FormMaker from './FormMaker'
 import Compare from './Compare'
 import OcrPanel from './Ocr'
 import CleanScansPanel from './CleanScans'
@@ -31,6 +32,7 @@ export default function Tools() {
   if (tool === 'paper') return <PaperPanel />
   if (tool === 'preview') return <Preview />
   if (tool === 'sign') return <FillSign />
+  if (tool === 'form') return <FormMaker />
   if (tool === 'images') return <ImagesPanel />
   if (tool === 'word' || tool === 'excel') return <OfficePanel key={tool} kind={tool} />
   if (tool === 'text') return <TextPanel />

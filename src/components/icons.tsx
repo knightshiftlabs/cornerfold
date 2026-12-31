@@ -97,6 +97,11 @@ export const PenLine = icon('PenLine', <path d="M15 4l5 5L9 20H4v-5z M12 7l5 5 M
 export const Tag = icon('Tag', <path d="M3 3h8.5l9.5 9.5-8.5 8.5L3 11.5z M7.5 7.5h.01" />)
 export const Ruler = icon('Ruler', <path d="M3 16.5 16.5 3 21 7.5 7.5 21z M7 12.5l2 2 M10 9.5l2 2 M13 6.5l2 2" />)
 export const CalendarDays = icon('CalendarDays', <path d="M3 5h18v16H3z M3 10h18 M8 2.5v5 M16 2.5v5 M7.5 14h.01 M12 14h.01 M16.5 14h.01 M7.5 17.5h.01 M12 17.5h.01" />)
+export const FormFields = icon('FormFields', <path d="M3 4h18v6H3z M6.5 7h4 M3 14.5h5v5H3z M4.3 17l1.2 1.2 1.7-2 M12 17h9" />)
+export const RadioDot = icon('RadioDot', <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" /></>)
+export const DropList = icon('DropList', <path d="M3 6h18v7H3z M15 8.5l2 2 2-2 M6 9.5h5 M5 17h14 M5 20.5h14" />)
+export const TickBox = icon('TickBox', <path d="M4 4h16v16H4z M8 12l3 3 5.5-6" />)
+export const TextLines = icon('TextLines', <path d="M3 4h18v16H3z M6.5 8.5h11 M6.5 12h11 M6.5 15.5h6" />)
 export const ListChecks = icon('ListChecks', <path d="M11 6h10 M11 12h10 M11 18h10 M3 6l1.5 1.5L7.5 4.5 M3 12l1.5 1.5 3-3 M3 18l1.5 1.5 3-3" />)
 
 // Looking and finding
