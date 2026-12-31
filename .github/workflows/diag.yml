@@ -6,7 +6,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy: { fail-fast: false, matrix: { cam: ['none', 'ask-zero', 'dom', 'dom-ask-zero', 'read'] } }
-    env: { CAM: '${{ matrix.cam }}' }
+    env: { CROSS_BROWSER: '1', CAM: '${{ matrix.cam }}' }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
