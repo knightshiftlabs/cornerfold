@@ -126,7 +126,9 @@ async function fillForm(doc: PDFDocument, answers: Record<string, FieldValue>) {
       // Some PDFs name each radio option; others store options by position, and pdf.js then reports "0", "1".
       const options = field.getOptions()
       const chosen = options.includes(value) ? value : /^\d+$/.test(value) ? options[Number(value)] : undefined
-      if (chosen !== undefined) field.select(chosen)
+      if (chosen === undefined) continue
+      field.select(chosen)
+      if (!(field instanceof PDFRadioGroup) && unsupportedCharacters(chosen).length) await setDeviceText(doc, field, chosen)
     }
   }
   // Redraw what each field shows now. The library otherwise does this only when a document is saved, and this
