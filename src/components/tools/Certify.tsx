@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { Check, ChevronLeft, ChevronRight, LoaderCircle, Lock } from '../icons'
-import { download, message, targets } from '../../lib/actions'
+import { message, targets } from '../../lib/actions'
+import { download } from '../../lib/download'
 import { plain } from '../../lib/bytes'
 import { cancelWork, isCancelled } from '../../lib/cancel'
 import { calledOf, type Who } from '../../lib/der'

@@ -1,6 +1,6 @@
 // Hands a file to another app on the device, through the device's own list of them (its share sheet): most phones have
 // one for web pages, and some computers. Nothing goes through Cornerfold, which has no server for it.
-import { download } from './actions'
+import { download } from './download'
 import { plain } from './bytes'
 import { useStore } from './store'
 

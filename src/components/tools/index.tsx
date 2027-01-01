@@ -1,7 +1,7 @@
 // The tool panels. Loaded only when a tool is first opened, so they cost nothing on the first screen.
 import { lazy, useMemo, useState } from 'react'
 import { collectMarkdown, collectText, exportProtected, exportStamped, saveImages, savePictures } from '../../lib/exporters'
-import { download } from '../../lib/actions'
+import { download } from '../../lib/download'
 import { describePaper, placeImage, type Paper } from '../../lib/paper'
 import { chunks, selectIndices, splitBy } from '../../lib/pageTools'
 import { everyNth, formatRanges, parseGroups, parseRanges } from '../../lib/ranges'

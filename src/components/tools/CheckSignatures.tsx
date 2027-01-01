@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { LoaderCircle, LockOpen, ShieldCheck } from '../icons'
-import { download, message } from '../../lib/actions'
+import { message } from '../../lib/actions'
+import { download } from '../../lib/download'
 import type { SignCheck } from '../../lib/checkSign'
 import { calledOf } from '../../lib/der'
 import { checkFile, isSigned } from '../../lib/signRun'

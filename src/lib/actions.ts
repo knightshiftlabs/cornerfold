@@ -2,7 +2,7 @@ import { useStore } from './store'
 import { DAMAGED } from './fileTrouble'
 import { runJob } from './engine'
 import { ingestFiles } from './ingest'
-import { plain } from './bytes'
+import { download } from './download'
 import { hasRedactions } from './marks'
 import { saveAndSay } from './share'
 
@@ -28,17 +28,6 @@ export function baseName(pageList: { sourceId: string }[]) {
   const [id] = ids
   const { name } = sources[id]
   return pages.some((p) => p.sourceId === id && hasRedactions(p.marks)) ? cleanName(name) : name
-}
-
-export function download(bytes: Uint8Array, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([plain(bytes)], { type }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }
 
 export const message = (e: unknown) => {

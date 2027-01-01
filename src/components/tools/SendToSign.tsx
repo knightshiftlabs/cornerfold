@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowDownToLine, Check, CopyPlus, LoaderCircle, Share } from '../icons'
-import { baseName, download, message as problemText } from '../../lib/actions'
+import { baseName, message as problemText } from '../../lib/actions'
+import { download } from '../../lib/download'
 import { runJob } from '../../lib/engine'
 import { personColor } from '../../lib/people'
 import { canShare, share } from '../../lib/share'
