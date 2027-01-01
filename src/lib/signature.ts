@@ -42,30 +42,63 @@ export async function inkToImage(canvas: HTMLCanvasElement): Promise<MarkImage |
   return { id: newId(), bytes: new Uint8Array(await blob.arrayBuffer()), mime: 'image/png', width: box.w, height: box.h }
 }
 
-let fontReady: Promise<void> | null = null
-/** The handwriting font for typed signatures, loaded the first time it is needed. */
-export function loadSignatureFont() {
-  fontReady ??= signatureFontUrl().then(async (url) => {
-    const face = new FontFace('Cornerfold Signature', `url(${url})`)
-    document.fonts.add(await face.load())
-  })
-  return fontReady
+/** The hands a typed signature can be written in. */
+export type Hand = 'plain' | 'flowing' | 'formal' | 'quick'
+export const HANDS: { value: Hand; label: string; /** How large it is drawn for its size: some are much smaller than others. */ scale: number }[] = [
+  { value: 'plain', label: 'Plain', scale: 1 },
+  { value: 'flowing', label: 'Flowing', scale: 0.92 },
+  { value: 'formal', label: 'Formal', scale: 1.05 },
+  { value: 'quick', label: 'Quick', scale: 0.72 },
+]
+export const handFont = (hand: Hand) => `"Cornerfold ${hand}", cursive, sans-serif`
+const fontsReady = new Map<Hand, Promise<void>>()
+/** A handwriting font, loaded the first time it is needed. */
+export function loadHand(hand: Hand): Promise<void> {
+  let ready = fontsReady.get(hand)
+  if (!ready) {
+    ready = signatureFontUrl(hand).then(async (url) => {
+      const face = new FontFace(`Cornerfold ${hand}`, `url(${url})`)
+      document.fonts.add(await face.load())
+    })
+    fontsReady.set(hand, ready)
+    // Tried again the next time if it couldn't be had.
+    ready.catch(() => fontsReady.delete(hand))
+  }
+  return ready
 }
 
-/** A typed name, written in the handwriting font. */
-export async function typedSignature(name: string): Promise<MarkImage | null> {
-  await loadSignatureFont()
+/** What signatures were always written in: a dark blue, as a pen has. */
+export const INK = '#0d1a40'
+export const INKS = [
+  { value: INK, name: 'Dark blue' },
+  { value: '#111318', name: 'Black' },
+  { value: '#1d4ed8', name: 'Blue' },
+  { value: '#15803d', name: 'Green' },
+  { value: '#c81e1e', name: 'Red' },
+]
+
+/** A typed name, written by one of the hands. */
+export async function typedSignature(name: string, hand: Hand = 'plain', color = INK): Promise<MarkImage | null> {
+  await loadHand(hand)
   const size = 120
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')!
-  ctx.font = `${size}px "Cornerfold Signature", cursive, sans-serif`
-  canvas.width = Math.ceil(ctx.measureText(name).width + size)
-  canvas.height = Math.ceil(size * 1.6)
-  ctx.font = `${size}px "Cornerfold Signature", cursive, sans-serif` // resizing a canvas resets its settings
-  ctx.fillStyle = '#0d1a40'
+  const font = `${size}px ${handFont(hand)}`
+  ctx.font = font
+  canvas.width = Math.ceil(ctx.measureText(name).width + size * 2)
+  canvas.height = Math.ceil(size * 2.4)
+  ctx.font = font // resizing a canvas resets its settings
+  ctx.fillStyle = color
   ctx.textBaseline = 'middle'
-  ctx.fillText(name, size / 2, canvas.height / 2)
+  ctx.fillText(name, size, canvas.height / 2)
   return inkToImage(canvas)
+}
+
+/** The first letter of each name: "Asha Rao" is AR. */
+export function initialsOf(name: string): string {
+  const parts = name.trim().split(/[\s.]+/).filter(Boolean)
+  const first = (s: string) => [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)][0]?.segment ?? ''
+  return (parts.length > 3 ? [parts[0], parts[parts.length - 1]] : parts).map(first).join('').toUpperCase()
 }
 
 /**

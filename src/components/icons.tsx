@@ -112,6 +112,8 @@ export const RadioDot = icon('RadioDot', <><circle cx="12" cy="12" r="8" /><circ
 export const DropList = icon('DropList', <path d="M3 6h18v7H3z M15 8.5l2 2 2-2 M6 9.5h5 M5 17h14 M5 20.5h14" />)
 export const TickBox = icon('TickBox', <path d="M4 4h16v16H4z M8 12l3 3 5.5-6" />)
 export const EditText = icon('EditText', <path d="M4 6V4h11v2 M9.5 4v14 M7 18h5 M14.5 19.5l.6-2.6 5-5 2 2-5 5z" />)
+export const Seal = icon('Seal', <path d="M12 3a6 6 0 1 0 0 12a6 6 0 0 0 0-12z M8.5 14.2L7 21l5-2.6L17 21l-1.5-6.8" />)
+export const SealCheck = icon('SealCheck', <path d="M12 3a6 6 0 1 0 0 12a6 6 0 0 0 0-12z M8.5 14.2L7 21l5-2.6L17 21l-1.5-6.8 M9.6 9l1.8 1.8 3.2-3.4" />)
 export const TextShapes = icon('TextShapes', <><path d="M3 7V4h11v3 M8.5 4v11 M6.5 15h4 M14 12.5h7v7h-7z" /></>)
 export const TextLines = icon('TextLines', <path d="M3 4h18v16H3z M6.5 8.5h11 M6.5 12h11 M6.5 15.5h6" />)
 export const ListChecks = icon('ListChecks', <path d="M11 6h10 M11 12h10 M11 18h10 M3 6l1.5 1.5L7.5 4.5 M3 12l1.5 1.5 3-3 M3 18l1.5 1.5 3-3" />)

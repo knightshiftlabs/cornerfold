@@ -47,7 +47,7 @@ import {
   Sheets,
   Slides,
   Type,
-  X, TextShapes } from './icons'
+  X, Seal, SealCheck, TextShapes } from './icons'
 
 export const ROUTE_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   '/merge': Merge,
@@ -58,6 +58,7 @@ export const ROUTE_ICONS: Record<string, ComponentType<{ className?: string }>> 
   '/crop': Crop,
   '/pages-per-sheet': Sheets,
   '/sign': Signature,
+  '/digital-signature': Seal,
   '/redact': Redact,
   '/mask-aadhaar': Mask,
   '/page-numbers': Hash,
@@ -91,6 +92,7 @@ export const ROUTE_ICONS: Record<string, ComponentType<{ className?: string }>> 
   '/clean-scans': ScanClean,
   '/flatten-photo': Flatten,
   '/compare': GitCompareArrows,
+  '/check-signatures': SealCheck,
 }
 
 /** Each group's colour, for the small tile behind each icon. The same colours as in the Tools menu. */

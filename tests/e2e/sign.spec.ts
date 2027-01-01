@@ -200,7 +200,7 @@ test('a signature can be kept as the person’s own file and used another day, w
   await expect(editor(page).getByRole('button', { name: /^Add signature/ })).toHaveCount(0)
   await editor(page).getByRole('button', { name: 'Signature', exact: true }).click()
   await maker.getByRole('radio', { name: 'Photo or file' }).click()
-  await maker.getByLabel(/signature file you saved/).setInputFiles({ name: file.name, mimeType: 'image/png', buffer: Buffer.from(file.bytes) })
+  await maker.getByLabel(/or a file you saved/).setInputFiles({ name: file.name, mimeType: 'image/png', buffer: Buffer.from(file.bytes) })
   await expect(maker.getByAltText('Your signature, with the paper removed')).toBeVisible({ timeout: 20_000 })
   await maker.getByRole('button', { name: 'Use this signature' }).click()
   await expect(maker).toBeHidden()

@@ -25,6 +25,8 @@ export interface Page {
   mime?: 'image/png' | 'image/jpeg'
   width?: number
   height?: number
+  /** Why these bytes aren't the file as it came: it was locked, or damaged. */
+  copy?: 'unlocked' | 'repaired'
   /** A picture that stands for a whole page (a redacted page): the page is exactly this size in points, whatever the paper setting. */
   pointSize?: [number, number]
   /** Words written over such a picture as invisible text, so a redacted page stays searchable where nothing was covered. */
@@ -32,7 +34,7 @@ export interface Page {
 }
 
 /** The tools that open a panel of their own. */
-export type Tool = 'select' | 'split' | 'paper' | 'preview' | 'images' | 'text' | 'numbers' | 'bands' | 'watermark' | 'sign' | 'protect' | 'details' | 'layout' | 'pictures' | 'compare' | 'ocr' | 'clean' | 'flatten' | 'sheets' | 'word' | 'excel' | 'powerpoint' | 'scan' | 'form' | 'edit' | 'archive'
+export type Tool = 'select' | 'split' | 'paper' | 'preview' | 'images' | 'text' | 'numbers' | 'bands' | 'watermark' | 'sign' | 'protect' | 'details' | 'layout' | 'pictures' | 'compare' | 'ocr' | 'clean' | 'flatten' | 'sheets' | 'word' | 'excel' | 'powerpoint' | 'scan' | 'form' | 'edit' | 'archive' | 'certify' | 'signatures'
 
 export const newId = () => crypto.randomUUID()
 

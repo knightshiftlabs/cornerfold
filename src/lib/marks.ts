@@ -57,6 +57,8 @@ export interface MarkImage {
   height: number
   /** Chosen as a picture, not made as a signature. */
   picture?: boolean
+  /** Made as one of these, which are smaller or larger than a signature. */
+  what?: 'initials' | 'stamp'
 }
 
 /** A form field's answer: text, or whether a box is ticked. Radio buttons and lists hold the chosen option. */

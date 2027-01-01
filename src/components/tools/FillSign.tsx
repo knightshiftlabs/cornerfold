@@ -204,9 +204,9 @@ export default function FillSign() {
       const w = Math.min(f.w, (f.h * 0.94) / shape)
       return add({ kind: 'image', imageId: img.id, w, h: w * shape, x: f.x, y: f.y + f.h - w * shape })
     }
-    const w = 0.3
-    const h = w * shape
-    add({ kind: 'image', imageId: img.id, w, h, x: 0.55, y: Math.min(0.85, 0.75) })
+    // Initials about as high as two lines of text, a stamp as large as one on paper.
+    const w = img.what === 'initials' ? Math.min(0.14, 26 / view.size[1] / shape) : img.what === 'stamp' ? Math.min(0.32, (img.width > img.height * 1.4 ? 140 : 100) / view.size[0]) : 0.3
+    add({ kind: 'image', imageId: img.id, w, h: w * shape, x: 0.55, y: Math.min(1 - w * shape, 0.75) })
   }
 
   const addPicture = async (file: File | undefined) => {
@@ -398,7 +398,7 @@ export default function FillSign() {
             <span className="max-lg:hidden">Edit text</span>
           </Button>
         )}
-        <Button className={TOOL} onClick={() => setMaking(true)}>
+        <Button className={TOOL} title="Signature, initials or stamp" onClick={() => setMaking(true)}>
           <Signature />
           Signature
         </Button>

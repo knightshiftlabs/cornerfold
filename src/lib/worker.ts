@@ -30,6 +30,7 @@ import { unsupportedCharacters } from './stampText'
 import { addTextLayer, writeWords } from './ocrLayer'
 import type { PlacedWord } from './placeWords'
 import { searchFont } from './scriptText'
+import type { SignAsk } from './signPdf'
 import { changeText, type TextChange } from './textEdit'
 import type { Block, Setup } from './wordRead'
 import type { OfficeKind } from './officeToPdf'
@@ -425,6 +426,14 @@ const ASKS: Record<string, (what: any) => Promise<unknown>> = {
   rebuild: ({ bytes }: { bytes: Uint8Array }) => rebuildPdf(bytes).catch(() => null),
   layout: ({ blocks, setup }: { blocks: Block[]; setup: Setup }) => layOut(blocks, setup),
   office: async ({ kind, bytes, name }: { kind: OfficeKind; bytes: Uint8Array; name: string }) => (await import('./officeToPdf')).officeToPdf(kind, bytes, name),
+  'describe-key': async ({ bytes, password }: { bytes: Uint8Array; password: string }) => (await import('./signPdf')).describeKey(bytes, password),
+  'make-key': async ({ name, email, password }: { name: string; email: string; password: string }) => (await import('./keyFile')).makeKeyFile(name, email, password),
+  sign: async ({ bytes, ask }: { bytes: Uint8Array; ask: SignAsk }) => (await import('./signPdf')).signPdf(bytes, ask),
+  'sign-places': async ({ bytes }: { bytes: Uint8Array }) => {
+    const { empty, signed } = (await import('./signPdf')).signatureFields(await loadPdf(bytes))
+    return { empty: empty.map((f) => f.name), signed }
+  },
+  'check-signatures': async ({ bytes }: { bytes: Uint8Array }) => (await import('./checkSign')).checkSignatures(bytes),
   'read-web': async ({ bytes, archive }: { bytes: Uint8Array; archive: boolean }) => (await import('./webRead')).readWebPage(bytes, archive),
 }
 

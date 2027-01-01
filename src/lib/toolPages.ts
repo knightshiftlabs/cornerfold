@@ -97,6 +97,15 @@ export const TOOL_PAGES: ToolPage[] = [
     hint: 'Choose a file, then draw or type your signature.',
   },
   {
+    path: '/digital-signature',
+    name: 'Digital signature',
+    blurb: 'Sign with your own certificate (.p12 or .pfx), so that any later change shows.',
+    group: 'Edit and sign',
+    heading: 'Sign a PDF with a certificate without uploading either.',
+    title: 'Digitally sign a PDF with a certificate on your device',
+    hint: 'Choose a PDF, then your certificate file. Neither leaves your device.',
+  },
+  {
     path: '/edit-text',
     name: 'Edit text',
     blurb: 'Correct a word or an amount in the page itself, move lines, or change how they look.',
@@ -392,6 +401,15 @@ export const TOOL_PAGES: ToolPage[] = [
     heading: 'Compare two PDFs without uploading them.',
     title: 'Compare two PDFs on your device',
     hint: 'Choose the old and new versions, then see what changed.',
+  },
+  {
+    path: '/check-signatures',
+    name: 'Check signatures',
+    blurb: 'See who digitally signed a PDF, and if it was changed since.',
+    group: 'Read and compare',
+    heading: 'Check the digital signatures in a PDF without uploading it.',
+    title: 'Check the digital signatures in a PDF on your device',
+    hint: 'Choose a signed PDF to see who signed it and if it was changed since.',
   },
 ]
 

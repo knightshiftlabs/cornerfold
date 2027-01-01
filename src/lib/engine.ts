@@ -163,7 +163,7 @@ function send(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp' | 'views' |
 }
 
 /** One question for the engine by itself (ASKS in worker.ts). `give` is handed over, not copied; `size` sets how long it may take. */
-function ask<T>(op: string, what: object, give: Uint8Array[], size = give.reduce((n, b) => n + b.length, 0)): Promise<T> {
+export function ask<T>(op: string, what: object, give: Uint8Array[], size = give.reduce((n, b) => n + b.length, 0)): Promise<T> {
   const w = getWorker()
   const id = ++seq
   return new Promise<T>((resolve, reject) => {
@@ -180,7 +180,7 @@ function ask<T>(op: string, what: object, give: Uint8Array[], size = give.reduce
   })
 }
 /** The same, about one file. The engine gets a copy of it, so it stays usable here. */
-function askAbout<T>(op: string, file: Uint8Array, what: object = {}): Promise<T> {
+export function askAbout<T>(op: string, file: Uint8Array, what: object = {}): Promise<T> {
   const bytes = file.slice()
   return ask(op, { ...what, bytes }, [bytes])
 }
@@ -214,7 +214,7 @@ export const unlockOfficeInWorker = (bytes: Uint8Array, password: string) => ask
 /** Makes a finished file fit for archiving, or says what stands in the way (archive.ts). */
 export const archiveInWorker = (bytes: Uint8Array, fonts: Partial<Record<Face, Uint8Array>>) => askAbout<Archived>('archive', bytes, { fonts })
 
-/** Changes what one line of a one-page file says (textEdit.ts). */
+/** Changes what lines of a one-page file say, and where and how (textEdit.ts). */
 export const changeTextInWorker = (bytes: Uint8Array, change: TextChange) => askAbout<TextOutcome>('edit-text', bytes, { change })
 
 /** Tell the export engine to drop files the app no longer needs. */

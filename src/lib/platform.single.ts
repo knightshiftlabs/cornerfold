@@ -2,12 +2,16 @@
 // blobs made from code in the page, pdf.js's character maps and fonts and Tesseract's engine and language data are
 // read from <script type="application/octet-stream"> elements the build put there (see scripts/build-single.mjs),
 // and nothing is fetched, so the file works opened straight from disk, offline, with no server.
+import type { Hand } from './signature'
 import pdfWorkerSource from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?raw'
 import EngineWorker from './worker.ts?worker&inline'
 import ProtectWorker from './protect.worker.ts?worker&inline'
 import HeicWorker from './heic.worker.ts?worker&inline'
 import ScanWorker from './scan.worker.ts?worker&inline'
-import fontDataUrl from '@fontsource/caveat/files/caveat-latin-400-normal.woff2?inline'
+import plain from '@fontsource/caveat/files/caveat-latin-400-normal.woff2?inline'
+import flowing from '@fontsource/dancing-script/files/dancing-script-latin-400-normal.woff2?inline'
+import formal from '@fontsource/great-vibes/files/great-vibes-latin-400-normal.woff2?inline'
+import quick from '@fontsource/homemade-apple/files/homemade-apple-latin-400-normal.woff2?inline'
 import { relaxedSimd, simd } from 'wasm-feature-detect'
 
 export const SINGLE = true
@@ -72,7 +76,7 @@ export const scanWorker = () => new ScanWorker()
 export const protectWorker = () => new ProtectWorker()
 export const heicWorker = () => new HeicWorker()
 
-export const signatureFontUrl = async () => fontDataUrl
+export const signatureFontUrl = async (hand: Hand) => ({ plain, flowing, formal, quick })[hand]
 
 const made = new Map<string, Promise<string>>()
 const once = (key: string, make: () => Promise<string>) => {

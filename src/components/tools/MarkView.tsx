@@ -11,7 +11,7 @@ export const isArea = (kind: Mark['kind']): kind is AreaKind => kind === 'redact
 
 /** What a thing on the page is called, in the editor and to screen readers. */
 export const markName = (m: Mark, image?: MarkImage) =>
-  m.kind === 'redact' ? 'box' : m.kind === 'image' ? (image?.picture ? 'picture' : 'signature') : m.kind === 'outline' && m.round ? 'circle' : m.kind === 'pen' ? (m.arrow ? 'arrow' : m.points.length === 2 ? 'line' : 'drawing') : m.kind
+  m.kind === 'redact' ? 'box' : m.kind === 'image' ? (image?.picture ? 'picture' : (image?.what ?? 'signature')) : m.kind === 'outline' && m.round ? 'circle' : m.kind === 'pen' ? (m.arrow ? 'arrow' : m.points.length === 2 ? 'line' : 'drawing') : m.kind
 const label = (m: Mark, image?: MarkImage) => (m.kind === 'text' ? `Text: ${m.text || 'empty'}` : m.kind === 'note' ? `Note: ${m.text || 'empty'}` : m.kind === 'redact' ? 'Redaction' : markName(m, image).replace(/^./, (c) => c.toUpperCase()))
 
 type Points = readonly (readonly [number, number])[]

@@ -1,6 +1,7 @@
 // Where the app gets its workers, engine data and fonts from. This is the website's version: files served from
 // cornerfold.org itself (see vite.config.ts). The one-file build (npm run build:single) swaps this module for
 // platform.single.ts, which carries all of it inside the page instead, so the page also works opened from disk.
+import type { Hand } from './signature'
 import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 
 /** True only in the one-file build. */
@@ -36,7 +37,14 @@ export const scanWorker = () => new Worker(new URL('./scan.worker.ts', import.me
 export const protectWorker = () => new Worker(new URL('./protect.worker.ts', import.meta.url), { type: 'module' })
 export const heicWorker = () => new Worker(new URL('./heic.worker.ts', import.meta.url), { type: 'module' })
 
-export const signatureFontUrl = () => import('@fontsource/caveat/files/caveat-latin-400-normal.woff2?url').then((m) => m.default)
+/** The handwriting fonts for typed signatures, each loaded when it is first looked at. */
+export const signatureFontUrl = (hand: Hand) =>
+  ({
+    plain: () => import('@fontsource/caveat/files/caveat-latin-400-normal.woff2?url'),
+    flowing: () => import('@fontsource/dancing-script/files/dancing-script-latin-400-normal.woff2?url'),
+    formal: () => import('@fontsource/great-vibes/files/great-vibes-latin-400-normal.woff2?url'),
+    quick: () => import('@fontsource/homemade-apple/files/homemade-apple-latin-400-normal.woff2?url'),
+  })[hand]().then((m) => m.default)
 
 /** How text recognition's worker finds its engine and language data. `legacy` is the older half used to detect scripts. */
 export async function ocrOptions(_legacy: boolean) {

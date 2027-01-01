@@ -115,6 +115,15 @@ const annotsOf = (page: PDFPage): PDFRef[] => {
   return a instanceof PDFArray ? a.asArray().filter((r): r is PDFRef => r instanceof PDFRef) : []
 }
 
+/** Where a box of this size stands on a turned page, by its lower left corner as seen, and how what is in it is turned along. */
+export function turnedBox(at: { x: number; y: number }, [w, h]: [number, number], turn: number) {
+  const matrix = { 0: [1, 0, 0, 1, 0, 0], 90: [0, 1, -1, 0, h, 0], 180: [-1, 0, 0, -1, w, h], 270: [0, -1, 1, 0, 0, w] }[turn] ?? [1, 0, 0, 1, 0, 0]
+  const [dw, dh] = turn % 180 ? [h, w] : [w, h]
+  const x = turn === 90 || turn === 180 ? at.x - dw : at.x
+  const y = turn === 180 || turn === 270 ? at.y - dh : at.y
+  return { rect: [x, y, x + dw, y + dh], matrix }
+}
+
 /**
  * A place for a signature. The library has no such field, so it is written here: an empty signature field, which Adobe
  * Reader and others offer to sign digitally, and Cornerfold and paper take a drawn one. It shows a line to sign on.
@@ -122,13 +131,9 @@ const annotsOf = (page: PDFPage): PDFRef[] => {
 function signatureSpot(out: PDFDocument, page: PDFPage, name: string, at: { x: number; y: number }, [w, h]: [number, number], turn: number, bare: boolean) {
   const { context } = out
   const draw = bare ? '' : `q 0.45 0.5 0.6 RG 0.75 w 0 1 m ${w.toFixed(2)} 1 l S Q`
-  // The drawing is turned with the page, so that the line is at the bottom as the page is seen.
-  const matrix = { 0: [1, 0, 0, 1, 0, 0], 90: [0, 1, -1, 0, h, 0], 180: [-1, 0, 0, -1, w, h], 270: [0, -1, 1, 0, 0, w] }[turn] ?? [1, 0, 0, 1, 0, 0]
+  const { rect, matrix } = turnedBox(at, [w, h], turn)
   const look = context.register(context.stream(draw, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, w, h], Matrix: matrix }))
-  const [dw, dh] = turn % 180 ? [h, w] : [w, h]
-  const x = turn === 90 || turn === 180 ? at.x - dw : at.x
-  const y = turn === 180 || turn === 270 ? at.y - dh : at.y
-  const dict = context.obj({ Type: 'Annot', Subtype: 'Widget', FT: 'Sig', T: PDFHexString.fromText(name), F: 4, Rect: [x, y, x + dw, y + dh], P: page.ref, MK: turn ? { R: turn } : {}, AP: { N: look } } as never) as unknown as PDFDict
+  const dict = context.obj({ Type: 'Annot', Subtype: 'Widget', FT: 'Sig', T: PDFHexString.fromText(name), F: 4, Rect: rect, P: page.ref, MK: turn ? { R: turn } : {}, AP: { N: look } } as never) as unknown as PDFDict
   const ref = context.register(dict)
   page.node.addAnnot(ref)
   out.getForm().acroForm.addField(ref)

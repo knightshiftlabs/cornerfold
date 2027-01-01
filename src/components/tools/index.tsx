@@ -26,6 +26,9 @@ import { BandsPanel, NumbersPanel, WatermarkPanel } from './Stamps'
 // Reading a page's structure and writing Word and Excel files is a good deal of code: it comes when it is asked for.
 const ArchivePanel = lazy(() => import('./Archive'))
 const OfficePanel = lazy(() => import('./Office'))
+// Few sign with a certificate, and what it takes is of no use to anyone else.
+const CertifyPanel = lazy(() => import('./Certify'))
+const CheckSignatures = lazy(() => import('./CheckSignatures'))
 
 export default function Tools() {
   const tool = useStore((s) => s.tool)
@@ -39,6 +42,8 @@ export default function Tools() {
   if (tool === 'images') return <ImagesPanel />
   if (tool === 'word' || tool === 'excel' || tool === 'powerpoint') return <OfficePanel key={tool} kind={tool} />
   if (tool === 'archive') return <ArchivePanel />
+  if (tool === 'certify') return <CertifyPanel />
+  if (tool === 'signatures') return <CheckSignatures />
   if (tool === 'text') return <TextPanel />
   if (tool === 'numbers') return <NumbersPanel />
   if (tool === 'bands') return <BandsPanel />
