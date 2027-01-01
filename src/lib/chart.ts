@@ -247,7 +247,7 @@ class Chart {
     const round = this.groups[0].kind === 'pie' || this.groups[0].kind === 'ring'
     // A chart of one series is called after it, unless its title was taken away.
     const auto = !flag(val(this.chart, 'autoTitleDeleted')) && all.length === 1 && all[0].name ? all[0].name : ''
-    const title = this.title(kid(this.chart, 'title'), { ...this.base, size: this.base.size * 1.2, bold: this.base.bold ?? true }, room.w * 0.9, auto || 'Chart title')
+    const title = this.title(kid(this.chart, 'title'), { ...this.base, size: this.base.size * 1.2, bold: this.base.bold ?? true }, room.w * 0.9, auto || 'Chart Title')
     if (title) {
       const at = this.manual(kid(this.chart, 'title'))
       const h = this.tall(title)
@@ -444,7 +444,9 @@ class Chart {
     const h = this.high(a.style)
     const widths = a.names.map((t) => this.wide(t, a.style))
     const longest = Math.max(0, ...widths)
-    const turn = num(kid(a.n, 'txPr', 'bodyPr')?.attrs.rot) / 60_000
+    // A turn past the upright stands for "as it fits".
+    const said = num(kid(a.n, 'txPr', 'bodyPr')?.attrs.rot) / 60_000
+    const turn = Math.abs(said) > 90 ? 0 : said
     if (longest <= slot - 3 && Math.abs(turn) < 20) return { tall: h, how: 'level', every: 1, cut: 0 }
     if (Math.abs(turn) < 20 && slot > a.style.size * 3) {
       const lines = a.names.map((t) => breakLines(this.s.type, [{ text: t, style: a.style }], slot - 4))

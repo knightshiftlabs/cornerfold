@@ -98,8 +98,11 @@ const after = (xml: string, mark: string, from: number) => {
 /** Deeper than any real file goes: a shape in a group in a group, a paragraph in a table in a frame. */
 const DEEPEST = 200
 
-/** The whole of a part, as a tree. Of "alternate content", the plain half is taken: the other needs a newer program. */
-export function parseXml(xml: string): Node {
+/**
+ * The whole of a part, as a tree. Of "alternate content", the plain half is taken, unless the other needs only what is in
+ * `knows` (by the names files give those newer parts, such as "wps").
+ */
+export function parseXml(xml: string, knows?: ReadonlySet<string>): Node {
   const root: Node = { name: '', attrs: {}, kids: [], text: '' }
   const open: Node[] = [root]
   readXml(xml, {
@@ -116,7 +119,8 @@ export function parseXml(xml: string): Node {
       const node = open[i]
       open.length = i
       if (name !== 'AlternateContent') return
-      const halves = [...kids(node, 'Fallback'), ...kids(node, 'Choice')]
+      const known = knows ? kids(node, 'Choice').filter((c) => (c.attrs.Requires ?? '').split(/\s+/).every((need) => knows.has(need))) : []
+      const halves = [...known, ...kids(node, 'Fallback'), ...kids(node, 'Choice')]
       open[i - 1].kids.splice(-1, 1, ...(halves.find((h) => h.kids.length)?.kids ?? []))
     },
     text(text) {

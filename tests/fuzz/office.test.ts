@@ -8,6 +8,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { PLAIN_REGION } from '../../src/lib/numberFormat'
 import { drawMetafile } from '../../src/lib/metafile'
 import { Package } from '../../src/lib/package'
+import { laidOut } from '../helpers/office'
 import { layOutBook } from '../../src/lib/sheetPage'
 import { layOutSlides } from '../../src/lib/slidePage'
 import { Pen } from '../../src/lib/paint'
@@ -110,7 +111,7 @@ it(`the Excel and PowerPoint readers survive ${ITERATIONS} broken files (seed ${
     let out: Uint8Array | null = null
     try {
       const p = new Package(file)
-      out = (await (kind === 'xlsx' ? layOutBook(p, PLAIN_REGION, 'fuzz', new Date(2026, 0, 1)) : layOutSlides(p, PLAIN_REGION))).bytes
+      out = (await laidOut((type) => (kind === 'xlsx' ? layOutBook(p, type, PLAIN_REGION, 'fuzz', new Date(2026, 0, 1)) : layOutSlides(p, type, PLAIN_REGION)))).bytes
     } catch (e) {
       if (e instanceof Error && STUMBLE.test(e.message)) keep(e.stack?.split('\n').slice(0, 3).join(' | ') ?? String(e))
     }

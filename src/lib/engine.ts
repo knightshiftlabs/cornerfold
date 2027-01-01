@@ -3,8 +3,8 @@ import { TOO_SLOW, jobLimitMs, onStop, throwIfCancelled } from './cancel'
 import { DAMAGED } from './fileTrouble'
 import { useStore, type Page, type Source } from './store'
 import type { UnlockResult } from './unlock'
-import type { Block, Notes, Setup } from './wordRead'
-import type { OfficeKind } from './officeToPdf'
+import type { Block, Notes, Setup } from './blocks'
+import type { OfficeKind, OfficePages, Typefaces } from './officeToPdf'
 import type { PlacedWord } from './placeWords'
 import type { Rebuilt } from './rebuild'
 import type { OfficeNotes } from './sheetPage'
@@ -199,8 +199,21 @@ export function layoutInWorker(blocks: Block[], setup: Setup) {
 /** Takes a saved web page apart (webRead.ts). The bytes are given away, not copied: nothing else needs them. */
 export const readWebInWorker = (bytes: Uint8Array, archive: boolean) => ask<WebPage>('read-web', { bytes, archive }, [bytes])
 
-/** An Excel or PowerPoint file's pages, as a PDF. The bytes are given away too; what is packed in them is many times larger. */
-export const officeInWorker = (kind: OfficeKind, bytes: Uint8Array, name: string) => ask<{ bytes: Uint8Array; notes: OfficeNotes }>('office', { kind, bytes, name }, [bytes], bytes.length * 20)
+/**
+ * A Word, Excel or PowerPoint file's pages, as a PDF. The engine says which fonts it needs, which are fetched here, until
+ * it has them all. What is packed in such a file is many times larger than it is.
+ */
+export async function officeInWorker(kind: OfficeKind, file: Uint8Array, name: string): Promise<{ bytes: Uint8Array; notes: OfficeNotes }> {
+  const { typefaces } = await import('./typeLoad')
+  const fonts: Typefaces = {}
+  for (;;) {
+    const bytes = file.slice()
+    const made = await ask<OfficePages>('office', { kind, bytes, name, fonts }, [bytes], bytes.length * 20)
+    if (!('fonts' in made)) return made
+    throwIfCancelled()
+    Object.assign(fonts, await typefaces(made.fonts))
+  }
+}
 
 /** A damaged PDF put together again; null when no page of it can be found. */
 export const rebuildInWorker = (bytes: Uint8Array) => askAbout<Rebuilt | null>('rebuild', bytes)

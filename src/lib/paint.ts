@@ -297,25 +297,40 @@ export class Pen {
     )
   }
 
-  /** Text on one line, from `x`, its letters standing on `y`. Returns how far along it ends. */
-  async text(text: string, s: Style, x: number, y: number): Promise<number> {
+  /** Text on one line, from `x`, its letters standing on `y`, with `gap` more at each space. Returns how far along it ends. */
+  async text(text: string, s: Style, x: number, y: number, gap = 0): Promise<number> {
     const lift = s.shift === 'up' ? -s.size * 0.33 : s.shift === 'down' ? s.size * 0.12 : 0
     let at = x
     for (const run of this.type.set(text, s)) {
+      const spaces = gap ? (run.text.match(/ /g)?.length ?? 0) : 0
+      if (run.device && spaces) {
+        // A picture of several words can't be drawn apart, so each has its own.
+        for (const part of run.text.split(/( )/)) {
+          for (const one of part ? this.type.set(part, s) : []) {
+            if (one.device) await this.deviceRun(one, at, y + lift)
+            at += one.width
+          }
+          if (part === ' ') at += gap
+        }
+        continue
+      }
       if (run.device) await this.deviceRun(run, at, y + lift)
-      else if (run.codes) this.letters(run, s.colour, at, y + lift)
-      at += run.width
+      else if (run.codes) this.letters(run, s.colour, at, y + lift, gap)
+      at += run.width + spaces * gap
     }
     const thick = Math.max(0.4, s.size / 16)
     if (s.underline) this.rect({ x, y: y + s.size * 0.11 - thick / 2, w: at - x, h: thick }, s.colour)
     if (s.strike) this.rect({ x, y: y - s.size * 0.27 - thick / 2, w: at - x, h: thick }, s.colour)
     return at
   }
-  private letters(run: TextSet, colour: Colour, x: number, y: number) {
+  private letters(run: TextSet, colour: Colour, x: number, y: number, gap = 0) {
     this.see(colour[3], () => {
       this.ink(colour)
       const font = this.once(this.fonts, run.font.ref, () => this.resource('Font', `F${this.fonts.size + 1}`, run.font.ref))
-      this.out.push(`BT ${font} ${n(run.size)} Tf ${n(run.squeeze * 100)} Tz ${run.spacing ? `${n(run.spacing / run.squeeze)} Tc ` : ''}1 0 0 -1 ${n(x)} ${n(y)} Tm <${run.codes}> Tj${run.spacing ? ' 0 Tc' : ''} ET`)
+      const spread = gap && run.text.includes(' ')
+      // Letters of two bytes each know no wider spaces: the line is written with a step after each.
+      const shown = spread && run.wide ? `[${[...run.text].map((ch, i) => `<${run.codes.slice(i * 4, i * 4 + 4)}>${ch === ' ' ? ` ${n((-gap * 1000) / (run.size * run.squeeze))} ` : ''}`).join('').replace(/></g, '')}] TJ` : `<${run.codes}> Tj`
+      this.out.push(`BT ${font} ${n(run.size)} Tf ${n(run.squeeze * 100)} Tz ${run.spacing ? `${n(run.spacing / run.squeeze)} Tc ` : ''}${spread && !run.wide ? `${n(gap / run.squeeze)} Tw ` : ''}1 0 0 -1 ${n(x)} ${n(y)} Tm ${shown}${run.spacing ? ' 0 Tc' : ''}${spread && !run.wide ? ' 0 Tw' : ''} ET`)
     })
   }
   private async deviceRun(run: TextSet, x: number, y: number) {
@@ -355,6 +370,17 @@ export class Pen {
     const top = this.on.height
     const ctx = this.doc.context
     this.links.push(ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [x, top - y - h, x + w, top - y].map(sound), Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: PDFString.of(encodeURI(decodeSafely(url))) } })))
+  }
+
+  /** Leads from a box to another place in the document. */
+  jump(b: Box, dest: PDFArray) {
+    if (!this.linkOffset) return
+    const [dx, dy, k] = this.linkOffset
+    const [x, y, w, h] = [b.x * k + dx, b.y * k + dy, b.w * k, b.h * k]
+    const ctx = this.doc.context
+    const link = ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [x, this.on.height - y - h, x + w, this.on.height - y].map(sound), Border: [0, 0, 0] }) as PDFDict
+    link.set(N('Dest'), dest)
+    this.links.push(ctx.register(link))
   }
 
   /** Puts what was drawn on the page. */

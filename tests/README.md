@@ -22,7 +22,7 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `cancel.test.ts`, `protectCancel.test.ts` | Stopping work: the time limit by file size, Cancel reaching every kind of work (export engine, locking), and finished work not being stopped later |
 | `ingestLimits.test.ts` | Adding many files at once: only a few are read together, and pages keep the order the files were given |
 | `store.test.ts` | Editing, undo and redo, selection, freeing memory |
-| `safeZip.test.ts` | Word files built as zip bombs: refused by their stated size, and never given more room than they state when they lie about it |
+| `safeZip.test.ts` | Office files built as zip bombs: refused by their stated size, and never given more room than they state when they lie about it |
 | `scanClean.test.ts` | Cleaning scans, on made-up pages: tilt found to a fifth of a degree, paper whitened with colours and headings kept, dark edges cleared, photos left untouched |
 | `layers.test.ts` | Layers a PDF's author hid stay hidden in every export, and layers of pages left out aren't named in it |
 | `tags.test.ts` | Accessibility tags on a real tagged file: the export reads the same to a screen reader, follows a new page order, names nothing from a page left out, and gives up safely on a broken tree |
@@ -62,7 +62,7 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `markup.test.ts` | Highlights, outlines and freehand lines, and headers and footers: the geometry and what reaches the PDF |
 | `openWith.test.ts` | Files opened from the computer's own file menus |
 | `bombs.test.ts` | Deliberately malicious files: images that claim to be enormous, data that unpacks far beyond what it declares, fake page counts, absurd nesting, loops in form fields |
-| `endless.test.ts`, `wordHostile.test.ts`, `pageLimit.test.ts` | PDFs and Word files built to have no end, or that claim more pages than can be open |
+| `endless.test.ts`, `wordHostile.test.ts`, `webHostile.test.ts`, `pageLimit.test.ts` | PDFs, Word files and web pages built to have no end, that claim more than can be held, or that reach outside themselves |
 | `leftOut.test.ts` | Pages left out of an export: 28 ways another page can hold on to one, through five kinds of export, and what the pages that stay must keep |
 | `leftOutParts.test.ts` | What the parts of a page that stays may bring along: stamps, drawn letters, masks, patterns, private data, content cut short |
 | `otherViews.test.ts` | Pages that show part of a picture or drawing a redacted page shows: by their edges, placing, clipping, or within other drawings; 800 random placements compared with a count of points |
@@ -83,7 +83,8 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `paper.test.ts` | Where a photo goes on A4 or Letter: margins, orientation, never stretched |
 | `stamp.test.ts` | Page number wording, which characters the built-in font can write, and placing text on turned pages |
 | `scriptText.test.ts` | Text in any script (Hindi, Chinese, Arabic…): drawn with the device's fonts and still searchable, in watermarks, page numbers, placed text and form answers, including after locking |
-| `wordStructure.test.ts` | Word files: list labels worked out from the numbering rules (levels, restarts, letters, Roman numerals, styles), columns and column breaks, and text boxes, including ones saved only the newer way |
+| `word.test.ts` | Word to PDF, by what is on the page: which words where, in what size, font and colour; styles, lists and their numbers, tabs, tables of every kind and over pages, columns, notes, headers and footers, page numbers, links, pictures and boxes with text round them, and what the person is told |
+| `numerals.test.ts` | Numbers as letters, Roman, ordinals and the rest |
 | `text.test.ts` | Turning what is read off a page into plain text with sensible line breaks |
 | `exporters.test.ts` | Saving as images, text or Markdown, and exporting with page numbers or a watermark |
 | `ui.test.tsx` | The interface in a simulated browser: clicks, shortcuts, the compress panel, the privacy badge, the password dialog, the Tools menu and its panels, the large preview, the toolbar on phones |

@@ -189,3 +189,10 @@ npm run test:e2e           # browser tests, under the site's real policy
 npm run mutate             # changes to the redaction code
 npm run build && npm run check:live   # the live site against this source
 ```
+
+- **Word to PDF**, rewritten. It runs in the export engine, which has no way to the network; a picture, a page or a
+  document that the file says is kept elsewhere is never asked for, and fields that would fetch or run something are
+  only the words they last showed. The old reader and the two libraries it needed are gone; the new one refuses document types and
+  anything nested deeper than a real file. Files made to have no end (a note inside itself, 200,000 page breaks, a word of
+  five million letters, a table of 20,000 tables) end with a message or a PDF, and files broken at random go through the same code on every change.
+- **Fonts for Office files** are the site's own files, asked for by names from a fixed list, never by a name in a document.

@@ -1,6 +1,5 @@
 // PowerPoint (.pptx) to PDF: each slide a page of its own size, with what its layout and master put on it, and its text
 // real text. Hidden slides are left out, as PowerPoint leaves them out; animations end where they end.
-import { PDFDocument } from '@cantoo/pdf-lib'
 import { drawChart } from './chart'
 import { drawControls, drawTree, EMU, type Levels, ofTheme, readFill, type Scene } from './drawing'
 import { colourIn, readTheme, type Theme } from './officeColour'
@@ -9,7 +8,7 @@ import { BadOfficeError, type Package } from './package'
 import { throwIfTooMany } from './pageLimit'
 import { Pen, Pictures, boxPath, type Box } from './paint'
 import { NOTHING_TO_PRINT, type OfficeNotes } from './sheetPage'
-import { Type } from './textSet'
+import type { Type } from './textSet'
 import { flag, kid, kids, num, type Node } from './xml'
 
 /** A layout or master, read once for all the slides made from it. */
@@ -20,12 +19,11 @@ interface Ground {
   holders: Node[]
 }
 
-export async function layOutSlides(file: Package, region: Region): Promise<{ bytes: Uint8Array; notes: OfficeNotes }> {
+export async function layOutSlides(file: Package, type: Type, region: Region): Promise<OfficeNotes> {
   const root = file.first('', 'officeDocument') ?? 'ppt/presentation.xml'
   const xml = file.xml(root)
   if (xml?.name !== 'presentation') throw new BadOfficeError()
-  const doc = await PDFDocument.create({ updateMetadata: false })
-  const type = new Type(doc)
+  const { doc } = type
   const pictures = new Pictures(doc, type)
   const size = kid(xml, 'sldSz')?.attrs
   const page: [number, number] = [size?.cx, size?.cy].map((v, i) => Math.min(14_400, Math.max(36, num(v) / EMU || [720, 540][i]))) as [number, number]
@@ -79,7 +77,7 @@ export async function layOutSlides(file: Package, region: Region): Promise<{ byt
     pen.finish()
   }
   if (!doc.getPageCount()) throw new Error(NOTHING_TO_PRINT)
-  return { bytes: await doc.save(), notes: { replaced: type.notes.replaced, pictures: type.notes.pictures + missed, hidden, unsaved: 0, rules: 0 } }
+  return { replaced: type.notes.replaced, pictures: type.notes.pictures + missed, hidden, unsaved: 0, rules: 0 }
 }
 
 /** The first background anyone gives: the slide, its layout, its master. */

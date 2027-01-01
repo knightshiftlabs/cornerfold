@@ -1,25 +1,16 @@
-// Word (.docx) to PDF, second half: laying the blocks read from the file (wordRead.ts) out on pages, with real,
-// selectable text. It runs in the export engine, which already has the PDF library. It is not Word: lines and pages
-// break where they break here, and columns and text boxes are not kept. Each section keeps its own page size and
-// margins, and headers and footers are drawn as text, with page numbers. Text in scripts the standard PDF fonts
-// lack (Hindi, Chinese, Arabic and the rest) is drawn with the device's own fonts, still selectable (scriptText.ts).
+// A saved web page on pages, second half: laying the blocks read from the file (webRead.ts) out with real, selectable
+// text. It runs in the export engine, which already has the PDF library. Text in scripts the standard PDF fonts lack
+// (Hindi, Chinese, Arabic and the rest) is drawn with the device's own fonts, still selectable (scriptText.ts).
 
 import { PDFDocument, StandardFonts, concatTransformationMatrix, drawObject, popGraphicsState, pushGraphicsState, rgb, type PDFFont, type PDFPage } from '@cantoo/pdf-lib'
-import type { Block, Edge, Notes, Section, Setup, Span } from './wordRead'
+import type { Block, Edge, Notes, Section, Setup, Span } from './blocks'
+import { cleanText, runs } from './letters'
 import { RTL, drawDeviceText, measure, type Look } from './scriptText'
 import type { Pictures } from './paint'
 import { MOST_PAGES, TOO_LONG } from './fileTrouble'
 
-/** Word's own word for these is "style": the size headings get over the body text, from the largest down. */
+/** The size headings get over the body text, from the largest down. */
 const HEADING_SCALE = [1.8, 1.45, 1.25, 1.1, 1, 1]
-
-/** Characters the standard PDF fonts can't show, mapped to ones they can; anything left becomes "?". */
-const STAND_INS: Record<string, string> = {
-  '\t': '    ', '‑': '-', '‐': '-', '−': '-', ' ': ' ', ' ': ' ', ' ': ' ', ' ': ' ',
-  ' ': ' ', '→': '->', '←': '<-', '≤': '<=', '≥': '>=', '≠': '!=', '­': '',
-  '​': '', '‌': '', '‍': '', '﻿': '', '⁠': '', '●': '•', '▪': '•', '◦': '•',
-  '': '•', '✓': 'v', '✔': 'v',
-}
 
 // ---- Laying it out ------------------------------------------------------------------------------------------
 
@@ -30,38 +21,6 @@ interface Fonts {
   boldItalic: PDFFont
 }
 const pick = (f: Fonts, s: Span) => (s.bold ? (s.italic ? f.boldItalic : f.bold) : s.italic ? f.italic : f.regular)
-
-
-/** Text the standard fonts can show: known stand-ins, then "?" for anything else, counted. */
-export function cleanText(text: string, shown: Set<number>, notes: Notes): string {
-  let out = ''
-  for (const ch of text.normalize('NFC')) {
-    if (ch === '\n' || shown.has(ch.codePointAt(0)!)) out += ch
-    else if (ch in STAND_INS) out += STAND_INS[ch]
-    else {
-      out += '?'
-      notes.replaced++
-    }
-  }
-  return out
-}
-
-/**
- * The text split into what the standard font writes (with stand-ins such as "->" for "→") and what the device's
- * fonts draw instead.
- */
-export function runs(text: string, shown: Set<number>): { text: string; device: boolean }[] {
-  const out: { text: string; device: boolean }[] = []
-  for (const ch of text.normalize('NFC')) {
-    const device = !(ch === '\n' || shown.has(ch.codePointAt(0)!) || ch in STAND_INS)
-    // Spaces join whichever run they sit in, so a sentence in one script stays one run.
-    const t = device ? ch : ch in STAND_INS && !shown.has(ch.codePointAt(0)!) ? STAND_INS[ch] : ch
-    const last = out[out.length - 1]
-    if (last && (last.device === device || (ch === ' ' && last.device))) last.text += t
-    else out.push({ text: t, device })
-  }
-  return out
-}
 
 interface Piece {
   text: string

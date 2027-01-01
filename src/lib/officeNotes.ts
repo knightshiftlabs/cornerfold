@@ -1,4 +1,4 @@
-// What to say when an Excel or PowerPoint file couldn't be opened, or lost something on its way to PDF.
+// What to say when a Word, Excel or PowerPoint file couldn't be opened, or lost something on its way to PDF.
 import { MOST_PAGES, type OfficeTrouble } from './fileTrouble'
 import type { OfficeNotes } from './sheetPage'
 
@@ -18,7 +18,7 @@ export function whyNot(name: string, kind: Office, why: OfficeTrouble | 'long'):
 }
 
 /** What didn't make it on to the pages, in a sentence or two. Null when everything did. */
-export function describeOffice(name: string, kind: 'excel' | 'powerpoint', n: OfficeNotes): string | null {
+export function describeOffice(name: string, kind: Office, n: OfficeNotes): string | null {
   const [sheet, sheets] = kind === 'excel' ? ['sheet', 'sheets'] : ['slide', 'slides']
   const many = (count: number, one: string, more: string) => `${count.toLocaleString('en')} ${count === 1 ? one : more}`
   const parts = [
@@ -27,6 +27,8 @@ export function describeOffice(name: string, kind: 'excel' | 'powerpoint', n: Of
     n.rules && `${many(n.rules, 'colour rule', 'colour rules')} that Excel works out as it goes ${n.rules === 1 ? 'was' : 'were'} not applied`,
     n.replaced && `${many(n.replaced, 'character', 'characters')} became “?”`,
     n.hidden && `${many(n.hidden, `hidden ${sheet} was`, `hidden ${sheets} were`)} left out`,
+    n.comments && `${many(n.comments, 'comment was', 'comments were')} left out`,
+    n.tracked && 'changes that were being tracked are shown as accepted',
   ].filter((p): p is string => !!p)
   return parts.length ? `${name}: ${parts.length > 1 ? `${parts.slice(0, -1).join('; ')}; and ${parts.at(-1)}` : parts[0]}.` : null
 }

@@ -25,7 +25,7 @@ import { copyOnly } from './leftOut'
 import { marksOn } from './actualText'
 import { otherViews } from './otherViews'
 import { carryStructure, dropUnreachable, pruneFields, type Placed } from './structure'
-import { layOut } from './wordLayout'
+import { layOut } from './webLayout'
 import { setDeviceText } from './fieldText'
 import { unsupportedCharacters } from './stampText'
 import { addTextLayer, writeWords } from './ocrLayer'
@@ -33,8 +33,8 @@ import type { PlacedWord } from './placeWords'
 import { searchFont } from './scriptText'
 import type { SignAsk } from './signPdf'
 import { changeText, type TextChange } from './textEdit'
-import type { Block, Setup } from './wordRead'
-import type { OfficeKind } from './officeToPdf'
+import type { Block, Setup } from './blocks'
+import type { OfficeKind, Typefaces } from './officeToPdf'
 import type { Face } from './archive'
 
 interface WorkerSource {
@@ -429,7 +429,7 @@ const ASKS: Record<string, (what: any) => Promise<unknown>> = {
   },
   rebuild: ({ bytes }: { bytes: Uint8Array }) => rebuildPdf(bytes).catch(() => null),
   layout: ({ blocks, setup }: { blocks: Block[]; setup: Setup }) => layOut(blocks, setup),
-  office: async ({ kind, bytes, name }: { kind: OfficeKind; bytes: Uint8Array; name: string }) => (await import('./officeToPdf')).officeToPdf(kind, bytes, name),
+  office: async ({ kind, bytes, name, fonts }: { kind: OfficeKind; bytes: Uint8Array; name: string; fonts: Typefaces }) => (await import('./officeToPdf')).officeToPdf(kind, bytes, name, fonts),
   'describe-key': async ({ bytes, password }: { bytes: Uint8Array; password: string }) => (await import('./signPdf')).describeKey(bytes, password),
   'make-key': async ({ name, email, password }: { name: string; email: string; password: string }) => (await import('./keyFile')).makeKeyFile(name, email, password),
   sign: async ({ bytes, ask }: { bytes: Uint8Array; ask: SignAsk }) => (await import('./signPdf')).signPdf(bytes, ask),

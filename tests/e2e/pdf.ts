@@ -1,5 +1,5 @@
 // Reading results back in Node: PDFs with pdf-lib and pdf.js, ZIPs with fflate, image sizes from their headers.
-import { PDFDocument, PDFName } from '@cantoo/pdf-lib'
+import { PDFDict, PDFDocument, PDFName } from '@cantoo/pdf-lib'
 import { unzipSync } from 'fflate'
 
 export const load = (bytes: Uint8Array) => PDFDocument.load(bytes, { updateMetadata: false })
@@ -39,6 +39,12 @@ export async function seenText(bytes: Uint8Array) {
   }
   await doc.loadingTask.destroy()
   return pages
+}
+
+/** The fonts a file carries or names, without the letters that mark a part of one. */
+export async function fontNames(bytes: Uint8Array) {
+  const names = (await load(bytes)).context.enumerateIndirectObjects().flatMap(([, o]) => (o instanceof PDFDict && o.get(PDFName.of('Type')) === PDFName.of('Font') ? [String(o.get(PDFName.of('BaseFont'))).replace(/^\/([A-Z]{6}\+)?/, '')] : []))
+  return [...new Set(names)].sort()
 }
 
 /** Pixel size of a JPEG or PNG, from its header. */
