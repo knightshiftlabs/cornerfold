@@ -69,7 +69,8 @@ test('someone without a certificate makes one, signs a changed document with it,
   await maker.getByLabel('A password for it').fill('long enough')
   await maker.getByLabel('Type it again').fill('long enough')
   const made = await saved(page, 'Make it and save the file')
-  expect(made.name).toBe('Asha Rao certificate.p12')
+  // Safari's engine, as the tests run it, writes spaces in the names of files as underscores.
+  expect(made.name.replace(/_/g, ' ')).toBe('Asha Rao certificate.p12')
   await expect(panel(page).getByText('Made by its owner')).toBeVisible({ timeout: 30_000 })
   await panel(page).getByRole('button', { name: 'Draw, type or add one' }).click()
   await page.getByRole('radio', { name: 'Type', exact: true }).click()
