@@ -7,6 +7,7 @@
 import type { PDFDocument, PDFFont, PDFPage, PDFRef } from '@cantoo/pdf-lib'
 import { PDFHexString, PDFImage, PngEmbedder, degrees } from '@cantoo/pdf-lib'
 import { glyphlessFont, writeWords } from './ocrLayer'
+import { rgbOf, type TextLook } from './textLook'
 
 /** Pixels drawn per point: sharp when printed (288 dots to the inch). */
 const SCALE = 4
@@ -32,9 +33,12 @@ export interface Look {
   bold?: boolean
   italic?: boolean
   serif?: boolean
+  mono?: boolean
 }
 
-const cssFont = (l: Look, px: number) => `${l.italic ? 'italic ' : ''}${l.bold ? 'bold ' : ''}${px}px ${l.serif ? 'serif' : 'sans-serif'}`
+const cssFont = (l: Look, px: number) => `${l.italic ? 'italic ' : ''}${l.bold ? 'bold ' : ''}${px}px ${l.mono ? 'monospace' : l.serif ? 'serif' : 'sans-serif'}`
+/** A look as it is chosen on the page, for the device's fonts. */
+export const deviceLook = (l: TextLook, size: number): Look => ({ size, color: rgbOf(l.color), bold: l.bold, italic: l.italic, serif: l.family === 'serif', mono: l.family === 'mono' })
 
 let measurer: OffscreenCanvasRenderingContext2D | null = null
 /** How wide `text` is, in points, set in the device's own font. */
@@ -132,7 +136,13 @@ export async function drawDeviceText(doc: PDFDocument, page: PDFPage, text: stri
   const x = at.x + Math.sin(theta) * p.descent
   const y = at.y - Math.cos(theta) * p.descent
   page.drawImage(image, { x, y, width: p.width, height: p.ascent + p.descent, rotate: degrees(at.rotate ?? 0), opacity: at.opacity })
-  if (at.noText || !text.trim()) return
+  if (!at.noText) writeUnseen(doc, page, text, look, at)
+}
+
+/** The words of a picture of words, as invisible text over it, so that they can be searched for and copied. */
+export function writeUnseen(doc: PDFDocument, page: PDFPage, text: string, look: Look, at: Placement) {
+  if (!text.trim()) return
+  const theta = ((at.rotate ?? 0) * Math.PI) / 180
   const font = searchFont(doc)
   // Each word over its place in the picture, as text recognition writes the words it reads.
   const lift = look.size * 0.2
