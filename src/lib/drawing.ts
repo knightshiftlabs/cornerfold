@@ -40,6 +40,8 @@ export interface Scene {
   into?: (b: Box) => Box
   /** Something couldn't be drawn. */
   missed(): void
+  /** Writes what a Word shape holds, which flows like a document of its own, into this box. */
+  write?(sp: Node, box: Box): Promise<void>
 }
 
 interface Frame {
@@ -254,6 +256,7 @@ async function drawShape(n: Node, s: Scene, inherit?: Parameters<typeof drawTree
   // Text turns with its shape but is never mirrored; upside down counts as half a turn.
   await turned(s.pen, { ...f, flipH: false, flipV: false, turn: f.turn + (f.flipV ? 180 : 0) }, async () => {
     const mirrored = (b: Box): Box => ({ ...b, x: f.flipH ? 2 * f.box.x + f.box.w - b.x - b.w : b.x, y: f.flipV ? 2 * f.box.y + f.box.h - b.y - b.h : b.y })
+    if (s.write && body.name === 'txbx') return s.write(n, mirrored(shape.text))
     await drawText(body, mirrored(shape.text), s, { levels: from?.text ?? [], bodies: from?.body ?? [], colour: style.text, major: style.font === 'major' })
   })
 }

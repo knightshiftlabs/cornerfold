@@ -4,9 +4,8 @@ import { expect, it } from 'vitest'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { unzipSync, zipSync } from 'fflate'
 import { PDFDocument } from '@cantoo/pdf-lib'
-import { readWord } from '../../src/lib/wordRead'
-import { layOut } from '../../src/lib/wordLayout'
 import { installBrowserImageApis } from '../helpers/canvas'
+import { converted, docx, plainStyles, run, sect, wp, wtbl, wtc, wtr } from '../helpers/office'
 import { sampleDocx, sectionedDocx } from '../helpers/word'
 
 const ITERATIONS = Math.ceil(Number(process.env.FUZZ_ITERATIONS ?? 400) / 2)
@@ -23,7 +22,31 @@ function rng(seed: number) {
 }
 
 const EXTREME = ['0', '-1', '99999999', '-99999999', '1e308', 'NaN', '']
-const PIECES = ['<w:p>', '</w:p>', '<w:tbl>', '</w:tbl>', '<w:tr/>', '<w:numId w:val="99999"/>', '<w:ilvl w:val="99"/>', '<w:cols w:num="100000"/>', '<w:pgSz w:w="0" w:h="0"/>', '<w:pgMar w:left="99999" w:right="99999"/>', '&#0;', '&bogus;', '<!DOCTYPE a [<!ENTITY b "bb">]>', ']]>', '<w:br w:type="page"/>'.repeat(20)]
+/** What the library that writes the other two can't: notes, boxes, frames, merged cells, fields, columns and a formula. */
+function everything() {
+  const E = 12_700
+  const box = `<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="9000" distR="9000" relativeHeight="2" behindDoc="0"><wp:positionH relativeFrom="column"><wp:posOffset>${40 * E}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>${10 * E}</wp:posOffset></wp:positionV><wp:extent cx="${120 * E}" cy="${40 * E}"/><wp:wrapSquare wrapText="bothSides"/><a:graphic><a:graphicData uri="x"><wps:wsp><wps:spPr><a:prstGeom prst="ellipse"/><a:solidFill><a:srgbClr val="FFF2CC"/></a:solidFill></wps:spPr><wps:txbx><w:txbxContent>${wp('in a box')}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`
+  const field = (code: string) => `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> ${code} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`
+  const lines = 'Words enough to go over several lines of this page, and then some more of them. '.repeat(4)
+  const item = (level: number) => wp(`item ${level}`, `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="1"/></w:numPr>`)
+  const inner = wtbl([wtr([wtc('in', 40), wtc('side', 40)])], [40, 40])
+  const table = wtbl([wtr([wtc('head', 100), wtc('over two', 200, '<w:gridSpan w:val="2"/>')], '<w:tblHeader/>'), wtr([wtc('tall', 100, '<w:vMerge w:val="restart"/>'), wtc(inner + wp(), 100), wtc(lines, 100, '<w:textDirection w:val="btLr"/>')]), wtr([wtc('', 100, '<w:vMerge/>'), wtc(lines, 100), wtc('x', 100, '<w:vAlign w:val="bottom"/>')], '<w:cantSplit/><w:trHeight w:val="900" w:hRule="exact"/>')], [100, 100, 100])
+  const r = (t: string) => `<m:r><m:t>${t}</m:t></m:r>`
+  const math = `<m:oMathPara><m:oMath>${r('x=')}<m:f><m:num>${r('a')}</m:num><m:den><m:rad><m:deg>${r('3')}</m:deg><m:e>${r('b')}</m:e></m:rad></m:den></m:f><m:nary><m:naryPr><m:chr m:val="∑"/></m:naryPr><m:sub>${r('i')}</m:sub><m:sup>${r('n')}</m:sup><m:e>${r('i')}</m:e></m:nary></m:oMath></m:oMathPara>`
+  const body = [
+    wp(`<w:bookmarkStart w:id="1" w:name="a"/>${run('Title', '<w:b/><w:sz w:val="40"/>')}`, '<w:keepNext/><w:jc w:val="center"/><w:outlineLvl w:val="0"/>'), wp(box + run(lines)), item(0), item(1), item(0),
+    wp(run('D', '<w:sz w:val="88"/>'), '<w:framePr w:dropCap="drop" w:lines="3" w:wrap="around" w:vAnchor="text" w:hAnchor="text"/>'), wp(lines, '<w:jc w:val="both"/><w:pBdr><w:top w:val="double" w:sz="6" w:space="4" w:color="FF0000"/></w:pBdr><w:shd w:val="pct20" w:color="auto" w:fill="DDEEFF"/>'),
+    wp(`${run('noted')}<w:r><w:footnoteReference w:id="1"/></w:r><w:r><w:tab/></w:r>${field('PAGEREF a \\h')}<w:r><w:tab/></w:r>${field('NUMPAGES')}`, `<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="4000"/><w:tab w:val="decimal" w:pos="5000"/></w:tabs>`), table, wp(math), wp('', sect('<w:type w:val="continuous"/>')),
+    wp(lines + lines), wp(run('שלום', '<w:rtl/>'), '<w:bidi/>'), wp('', sect('<w:type w:val="continuous"/><w:cols w:num="2" w:space="300" w:sep="1"/>')), wp(lines),
+  ].join('')
+  const level = (i: number, fmt: string) => `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="%${i + 1}."/><w:pPr><w:ind w:left="${(i + 1) * 720}" w:hanging="360"/></w:pPr></w:lvl>`
+  return docx(body + sect('<w:headerReference w:type="default" r:id="h"/>'), {
+    styles: plainStyles(undefined, '<w:spacing w:after="160" w:line="259" w:lineRule="auto"/>'), numbering: `<w:abstractNum w:abstractNumId="0">${level(0, 'decimal')}${level(1, 'lowerRoman')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>`,
+    links: [['f', 'footnotes', 'footnotes.xml'], ['h', 'header', 'header1.xml']], parts: { 'word/footnotes.xml': `<w:footnote w:id="1">${wp(`<w:r><w:footnoteRef/></w:r>${run(lines)}`)}</w:footnote>`, 'word/header1.xml': wp(`${run('Page ')}${field('PAGE')}`, '<w:jc w:val="right"/>') },
+  }) // prettier-ignore
+}
+
+const PIECES = ['<w:p>', '</w:p>', '<w:tbl>', '</w:tbl>', '<w:tr/>', '<w:numId w:val="99999"/>', '<w:ilvl w:val="99"/>', '<w:cols w:num="100000"/>', '<w:pgSz w:w="0" w:h="0"/>', '<w:pgMar w:left="99999" w:right="99999"/>', '&#0;', '&bogus;', '<!DOCTYPE a [<!ENTITY b "bb">]>', ']]>', '<w:br w:type="page"/>'.repeat(20), '<w:vMerge/>', '<w:gridSpan w:val="70"/>', '<w:keepNext/><w:keepLines/>', '<w:fldChar w:fldCharType="begin"/>', '<w:footnoteReference w:id="1"/>', '<w:framePr w:wrap="around"/>', '<w:bidi/>', '<w:br w:type="column"/>']
 
 /** Changes the text inside one of the parts, or the bytes of the zip itself. */
 function mutate(src: Uint8Array, r: () => number) {
@@ -69,7 +92,7 @@ function mutate(src: Uint8Array, r: () => number) {
 
 it(`the Word reader survives ${ITERATIONS} broken files (seed ${SEED})`, async () => {
   installBrowserImageApis()
-  const seeds = [await sampleDocx(), await sectionedDocx()]
+  const seeds = [await sampleDocx(), everything(), await sectionedDocx(), everything()]
   const r = rng(SEED)
   let opened = 0
   const failures: string[] = []
@@ -83,8 +106,7 @@ it(`the Word reader survives ${ITERATIONS} broken files (seed ${SEED})`, async (
     const began = Date.now()
     let out: Uint8Array | null = null
     try {
-      const { blocks, setup } = await readWord(file)
-      out = (await layOut(blocks, setup)).bytes
+      out = (await converted('word', file)).bytes
     } catch (e) {
       if (e instanceof RangeError && /memory|array length|call stack/i.test(e.message)) keep(String(e))
     }

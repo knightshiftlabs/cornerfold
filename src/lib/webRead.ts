@@ -5,7 +5,7 @@
 // page that takes long can be stopped, and never holds up the one on screen.
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from 'parse5'
 import { NotWebError, type WebPage } from './webPage'
-import type { Block, Span } from './wordRead'
+import type { Block, Span } from './blocks'
 
 /** More than any page that was made to be read. */
 const MOST_BYTES = 150 * 1024 * 1024

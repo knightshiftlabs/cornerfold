@@ -1,7 +1,7 @@
 // What the page on screen needs to know of a saved web page once the engine has read it (webRead.ts): its pictures are made
 // ready here, where the browser's own picture readers are, and then the engine sets the whole as a PDF.
 import { fingerprint } from './bytes'
-import type { Block, Setup } from './wordRead'
+import type { Block, Setup } from './blocks'
 
 type Picture = Extract<Block, { kind: 'image' }>
 export interface WebPage {

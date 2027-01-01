@@ -18,7 +18,7 @@ async function everythingStored(page: Page) {
     if (dbs.length) found.push(`IndexedDB: ${dbs.map((d) => d.name).join(', ')}`)
     // The offline cache holds only the app's own files, never anything made in the app.
     for (const name of await caches.keys())
-      for (const req of await (await caches.open(name)).keys()) if (!new URL(req.url).pathname.match(/^\/(assets\/|fonts\/|pdfjs\/|ocr\/|tool\/[\w-]+\.html$|[\w.-]+\.(js|css|html|svg|png|webmanifest|txt)$|$)/)) found.push(`cache: ${req.url}`)
+      for (const req of await (await caches.open(name)).keys()) if (!new URL(req.url).pathname.match(/^\/(assets\/|fonts\/|pdfjs\/|type\/[0-9a-f]{10}\/[\w-]+\.woff$|ocr\/|tool\/[\w-]+\.html$|[\w.-]+\.(js|css|html|svg|png|webmanifest|txt)$|$)/)) found.push(`cache: ${req.url}`)
     return found
   })
 }

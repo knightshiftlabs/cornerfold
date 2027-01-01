@@ -20,9 +20,15 @@ This file is the source for the public page at /changes.html, which is generated
 - After saving a file on a phone, or any device that can, Share hands it straight to another app.
 
 ### Changed
+- Word to PDF has been rebuilt, and pages now look much as they do in Word. Until now the words, headings, lists, tables and pictures came through, but in one font and in black, with plain tables. Now fonts, sizes, colours, alignment, spacing, borders and shading are kept; so are table styles, column widths and merged cells; pictures, shapes and text boxes stand where they were, with the text round them; and formulas, charts, footnotes, tables of contents, page numbers and links are there. Changes that were being tracked are shown as accepted and comments are left out, and you are told when a file had either.
+- Word, Excel and PowerPoint files are set in free fonts whose letters are exactly as wide as those of Calibri, Cambria, Arial, Times New Roman, Georgia and Courier New, so lines break where they did. Any other font gets the nearest of these. The letters used are stored in the PDF, so it looks the same everywhere.
+- Lighter to open: Cornerfold loads about 7 KB less before it starts, and the two libraries Word files were read with are gone. The one-file copies are about 6 MB larger, for the fonts.
 - A place for a signature that is signed by hand is gone from the exported file, so that it isn't asked for again.
 - The tool finder puts the tool that is called what you typed first, so that Enter opens it.
 - Letters in the lines of a table that the page sets apart with a wide gap are no longer taken for one line in Edit text.
+
+### Fixed
+- Labels under the charts of Excel and PowerPoint files came out slanted when the file left their angle to the program.
 
 ## [1.39.0] - 2027-01-01
 

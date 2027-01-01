@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 
 export default defineConfig({
-  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? 'dev'), __OCR_DIR__: JSON.stringify(''), __PDFJS_DIR__: JSON.stringify('') },
+  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? 'dev'), __OCR_DIR__: JSON.stringify(''), __PDFJS_DIR__: JSON.stringify(''), __TYPE_DIR__: JSON.stringify('') },
   oxc: { jsx: { runtime: 'automatic', importSource: 'react' } },
   plugins: [tailwindcss()],
   publicDir: false,

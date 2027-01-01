@@ -243,11 +243,11 @@ export const TOOL_PAGES: ToolPage[] = [
   {
     path: '/word-to-pdf',
     name: 'Word to PDF',
-    blurb: 'Turn .docx files into PDFs, with their text kept searchable.',
+    blurb: 'Turn .docx files into PDFs, with their layout, tables and pictures kept.',
     group: 'Convert',
     heading: 'Turn Word files into PDFs on your device.',
     title: 'Convert Word to PDF on your device',
-    hint: 'Choose one or more .docx files, then export.',
+    hint: 'Choose one or more .docx files. Export when the pages look right.',
   },
   {
     path: '/excel-to-pdf',

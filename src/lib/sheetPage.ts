@@ -1,7 +1,6 @@
 // Excel (.xlsx) to PDF, second half: laying the sheets out on pages and drawing them. What the file says about printing is
 // followed. Where it says nothing, Excel would cut a wide sheet into strips of pages; here its columns are kept together on
 // one page instead, turned sideways or made smaller (but never too small to read).
-import { PDFDocument } from '@cantoo/pdf-lib'
 import { throwIfTooMany } from './pageLimit'
 import { BLACK, WHITE, hex, mixed, type Colour } from './officeColour'
 import type { Package } from './package'
@@ -12,7 +11,7 @@ import { oldPictures, type OldPicture } from './vml'
 import { drawingsOf, type Placed } from './sheetDrawings'
 import { looksOf, type Extra, type Looks } from './sheetLook'
 import { MAX_COL, colName, readBook, type Book, type Cell, type Edge, type Edges, type FontLook, type Look, type Range, type Row, type Sheet } from './sheetRead'
-import { Type, breakLines, faceOf, type Line, type Span, type Style } from './textSet'
+import { breakLines, faceOf, type Line, type Span, type Style, type Type } from './textSet'
 
 export interface OfficeNotes {
   /** Letters no font here can show; pictures and charts that couldn't be drawn. */
@@ -23,6 +22,9 @@ export interface OfficeNotes {
   /** Formulas whose results the file doesn't hold; conditional formats that need one worked out. */
   unsaved: number
   rules: number
+  /** A Word file's changes that were being tracked are shown as accepted; remarks beside its text are left out. */
+  tracked?: boolean
+  comments?: number
 }
 export const NOTHING_TO_PRINT = 'There is nothing in this file to put on a page.'
 
@@ -37,10 +39,9 @@ const EASY = 0.7
 /** Excel leaves a little more between lines than a font asks for. */
 const LEADING = 1.1
 
-export async function layOutBook(file: Package, region: Region, name: string, today: Date): Promise<{ bytes: Uint8Array; notes: OfficeNotes }> {
+export async function layOutBook(file: Package, type: Type, region: Region, name: string, today: Date): Promise<OfficeNotes> {
   const book = readBook(file, region)
-  const doc = await PDFDocument.create({ updateMetadata: false })
-  const type = new Type(doc)
+  const { doc } = type
   const pictures = new Pictures(doc, type)
   const plans = book.sheets.map((s) => new Plan(s, book, type)).filter((p) => p.pages.length)
   const total = plans.reduce((n, p) => n + p.pages.length, 0)
@@ -60,7 +61,7 @@ export async function layOutBook(file: Package, region: Region, name: string, to
       done++
     }
   }
-  return { bytes: await doc.save(), notes: { replaced: type.notes.replaced, pictures: type.notes.pictures, hidden: book.hidden, unsaved: book.unsaved, rules } }
+  return { replaced: type.notes.replaced, pictures: type.notes.pictures, hidden: book.hidden, unsaved: book.unsaved, rules }
 }
 
 interface Part {

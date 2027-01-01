@@ -1,7 +1,7 @@
-// The outside of an Excel or PowerPoint file: a zip of XML parts that point to one another. Everything is unpacked under
-// the same limits as a Word file (safeZip.ts), and links to anywhere outside the file are never followed.
+// The outside of a Word, Excel or PowerPoint file: a zip of XML parts that point to one another. Everything is unpacked
+// under limits (safeZip.ts), and links to anywhere outside the file are never followed.
 import { strFromU8 } from 'fflate'
-import { unzipBounded } from './safeZip'
+import { ZipTooLargeError, unzipBounded } from './safeZip'
 import { kids, parseXml, type Node } from './xml'
 
 /** The file isn't what its name says, or is damaged. */
@@ -38,8 +38,16 @@ export class Package {
   constructor(bytes: Uint8Array) {
     const old = isOldOffice(bytes)
     if (old) throw new OldOrLockedError(old.locked)
-    this.parts = unzipBounded(bytes)
+    try {
+      this.parts = unzipBounded(bytes)
+    } catch (e) {
+      throw e instanceof ZipTooLargeError ? e : new BadOfficeError()
+    }
     for (const name of Object.keys(this.parts)) this.names.set(name.replace(/\\/g, '/').replace(/^\//, '').toLowerCase(), name)
+  }
+  /** Everything in it that is written in letters, as it stands in the file. */
+  texts(): string[] {
+    return Object.keys(this.parts).filter((n) => /\.xml$/i.test(n) && this.parts[n].length < 30_000_000).map((n) => this.text(n) ?? '')
   }
   bytes(name: string): Uint8Array | undefined {
     const real = this.names.get(name.toLowerCase())
@@ -53,9 +61,9 @@ export class Package {
     if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b)
     return strFromU8(b[0] === 0xef && b[1] === 0xbb ? b.subarray(3) : b)
   }
-  xml(name: string | undefined): Node | undefined {
+  xml(name: string | undefined, knows?: ReadonlySet<string>): Node | undefined {
     const text = name === undefined ? undefined : this.text(name)
-    return text === undefined ? undefined : parseXml(text)
+    return text === undefined ? undefined : parseXml(text, knows)
   }
   /** Where a part points, by the number it gives each. */
   rels(part: string): Map<string, Link> {

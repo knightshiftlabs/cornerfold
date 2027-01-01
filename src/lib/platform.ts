@@ -25,12 +25,18 @@ export const PDFJS_DATA = {
   iccUrl: `${__PDFJS_DIR__}/iccs/`,
 }
 
-/** One of those standard fonts, by its file's name. */
-export const standardFont = async (name: string) => {
-  const r = await fetch(`${PDFJS_DATA.standardFontDataUrl}${name}`)
-  if (!r.ok) throw new Error('A font it needs couldn’t be loaded. Check your connection and try again.')
+const fontAt = async (path: string) => {
+  // With no connection there is only what was kept. Asking for more would fail as well, and noisily.
+  if (!navigator.onLine && !(await globalThis.caches?.match(path, { ignoreSearch: true }))) throw new Error('This font isn’t kept on this device.')
+  const r = await fetch(path)
+  // A network can answer with a page of its own and still say all is well.
+  if (!r.ok || /html/i.test(r.headers.get('content-type') ?? '')) throw new Error('A font it needs couldn’t be loaded. Check your connection and try again.')
   return new Uint8Array(await r.arrayBuffer())
 }
+/** One of those standard fonts, by its file's name. */
+export const standardFont = (name: string) => fontAt(`${PDFJS_DATA.standardFontDataUrl}${name}`)
+/** One of the open fonts Office files are drawn with (typefaces.ts), by its file's name. */
+export const typeface = (name: string) => fontAt(`${__TYPE_DIR__}/${name}`)
 
 export const engineWorker = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
 export const scanWorker = () => new Worker(new URL('./scan.worker.ts', import.meta.url), { type: 'module' })

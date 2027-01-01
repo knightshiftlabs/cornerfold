@@ -22,10 +22,10 @@ vi.mock('../src/lib/pdf', async () => {
 })
 vi.mock('../src/lib/engine', async () => {
   const { unlockPdf } = await import('../src/lib/unlock') // the real unlocking and layout, without the worker around them
-  const { layOut } = await import('../src/lib/wordLayout')
-  const { officeToPdf } = await import('../src/lib/officeToPdf')
+  const { layOut } = await import('../src/lib/webLayout')
+  const { converted } = await import('./helpers/office')
   const { unlockOffice } = await import('../src/lib/officeLock')
-  return { getWorker: () => {}, runJob: vi.fn(), unlockInWorker: unlockPdf, layoutInWorker: layOut, officeInWorker: officeToPdf, unlockOfficeInWorker: unlockOffice }
+  return { getWorker: () => {}, runJob: vi.fn(), unlockInWorker: unlockPdf, layoutInWorker: layOut, officeInWorker: converted, unlockOfficeInWorker: unlockOffice }
 })
 // The person's answers, scripted per test. A file's questions go through questionsFor, which here passes
 // each one to the same scripted askPassword and askRestricted.
