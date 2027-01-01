@@ -12,9 +12,10 @@ import type { Mark } from './actualText'
 import type { Archived, Face } from './archive'
 import type { OfficeUnlock } from './officeLock'
 import type { TextChange, TextOutcome } from './textEdit'
+import type { WebPage } from './webPage'
 
 type OutFile = { name: string; bytes: Uint8Array }
-export type JobResult = { office?: { bytes: Uint8Array; notes: OfficeNotes }; word?: { bytes: Uint8Array; notes: Notes }; layered?: Uint8Array; rebuilt?: Rebuilt | null; edited?: TextOutcome; opened?: OfficeUnlock; archived?: Archived; views?: number[]; marks?: Mark[] | null; files: OutFile[]; stats?: { original: number; size: number; met: boolean }; unlock?: UnlockResult; info?: { parts: number; oversize: number } }
+export type JobResult = { /** What was asked for, when it was one question by itself. */ answer?: unknown; views?: number[]; marks?: Mark[] | null; files: OutFile[]; stats?: { original: number; size: number; met: boolean }; info?: { parts: number; oversize: number } }
 import type { Stamps } from './stampText'
 export type JobOptions = { preset?: 'light' | 'balanced' | 'smallest'; target?: number; groups?: number[][]; hidden?: number[]; maxBytes?: number; stamps?: Stamps; /** Turn form fields into page content. */ flatten?: boolean }
 type Waiter = { resolve: (r: JobResult) => void; reject: (e: Error) => void; /** How far it has come, from 0 to 1. */ onPart?: (part: number) => void; timer?: ReturnType<typeof setTimeout> }
@@ -55,13 +56,13 @@ export function getWorker() {
   if (worker) return worker
   worker = engineWorker()
   worker.onmessage = (e) => {
-    const { id, part, ok, files, stats, info, views, marks, unlock, office, word, layered, rebuilt, edited, opened, archived, error } = e.data
+    const { id, part, ok, files, stats, info, views, marks, answer, error } = e.data
     const w = waiting.get(id)
     if (!w) return
     if (part !== undefined) return w.onPart?.(part)
     clearTimeout(w.timer)
     waiting.delete(id)
-    if (ok) w.resolve({ files, stats, info, views, marks, unlock, office, word, layered, rebuilt, edited, opened, archived })
+    if (ok) w.resolve({ files, stats, info, views, marks, answer })
     else w.reject(new Error(error))
   }
   // A crash, or a message the engine could not read, ends every job that is waiting, and the next job starts a fresh engine.
@@ -161,126 +162,60 @@ function send(op: 'merge' | 'split' | 'compress' | 'blank' | 'stamp' | 'views' |
   })
 }
 
-/** Opens a protected PDF with a password ('' to test whether none is needed). The bytes are copied, not moved. */
-export function unlockInWorker(bytes: Uint8Array, password: string): Promise<UnlockResult> {
+/** One question for the engine by itself (ASKS in worker.ts). `give` is handed over, not copied; `size` sets how long it may take. */
+function ask<T>(op: string, what: object, give: Uint8Array[], size = give.reduce((n, b) => n + b.length, 0)): Promise<T> {
   const w = getWorker()
   const id = ++seq
-  const copy = bytes.slice()
-  return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve: (r) => resolve(r.unlock!), reject })
-    arm(id, copy.length)
+  return new Promise<T>((resolve, reject) => {
+    waiting.set(id, { resolve: (r) => resolve(r.answer as T), reject })
+    arm(id, size)
     try {
-      w.postMessage({ id, op: 'unlock', password, bytes: copy }, [copy.buffer])
+      w.postMessage({ id, op, ...what }, [...new Set(give.map((b) => b.buffer))])
     } catch (e) {
+      // It couldn't be sent (for example, out of memory): nothing may be left waiting for an answer that will never come.
       clearTimeout(waiting.get(id)?.timer)
       waiting.delete(id)
       reject(e instanceof Error ? e : new Error(String(e)))
     }
   })
 }
+/** The same, about one file. The engine gets a copy of it, so it stays usable here. */
+function askAbout<T>(op: string, file: Uint8Array, what: object = {}): Promise<T> {
+  const bytes = file.slice()
+  return ask(op, { ...what, bytes }, [bytes])
+}
 
-/** Lays out a Word document's blocks as a PDF, in the engine, which already has the PDF library. */
-export function layoutInWorker(blocks: Block[], setup: Setup): Promise<{ bytes: Uint8Array; notes: Notes }> {
-  const w = getWorker()
-  const id = ++seq
+/** Opens a protected PDF with a password ('' to test whether none is needed). */
+export const unlockInWorker = (bytes: Uint8Array, password: string) => askAbout<UnlockResult>('unlock', bytes, { password })
+
+/** Lays out a document's blocks (a Word file's, or a web page's) as a PDF, in the engine, which already has the PDF library. */
+export function layoutInWorker(blocks: Block[], setup: Setup) {
   const pictures = blocks.flatMap(function inner(b): Uint8Array[] {
     return b.kind === 'image' ? [b.bytes] : b.kind === 'table' ? b.rows.flatMap((r) => r.flatMap((c) => c.blocks.flatMap(inner))) : []
   })
-  return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve: (r) => resolve(r.word!), reject })
-    arm(id, pictures.reduce((n, p) => n + p.length, 0))
-    try {
-      w.postMessage({ id, op: 'layout', blocks, setup }, pictures.map((p) => p.buffer))
-    } catch (e) {
-      clearTimeout(waiting.get(id)?.timer)
-      waiting.delete(id)
-      reject(e instanceof Error ? e : new Error(String(e)))
-    }
-  })
+  return ask<{ bytes: Uint8Array; notes: Notes }>('layout', { blocks, setup }, pictures)
 }
 
-/** An Excel or PowerPoint file's pages, as a PDF. The bytes are given away, not copied: nothing else needs them. */
-export function officeInWorker(kind: OfficeKind, bytes: Uint8Array, name: string): Promise<{ bytes: Uint8Array; notes: OfficeNotes }> {
-  const w = getWorker()
-  const id = ++seq
-  return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve: (r) => resolve(r.office!), reject })
-    arm(id, bytes.length * 20) // it is packed: what is inside is many times larger
-    try {
-      w.postMessage({ id, op: 'office', kind, bytes, name }, [bytes.buffer])
-    } catch (e) {
-      clearTimeout(waiting.get(id)?.timer)
-      waiting.delete(id)
-      reject(e instanceof Error ? e : new Error(String(e)))
-    }
-  })
-}
+/** Takes a saved web page apart (webRead.ts). The bytes are given away, not copied: nothing else needs them. */
+export const readWebInWorker = (bytes: Uint8Array, archive: boolean) => ask<WebPage>('read-web', { bytes, archive }, [bytes])
+
+/** An Excel or PowerPoint file's pages, as a PDF. The bytes are given away too; what is packed in them is many times larger. */
+export const officeInWorker = (kind: OfficeKind, bytes: Uint8Array, name: string) => ask<{ bytes: Uint8Array; notes: OfficeNotes }>('office', { kind, bytes, name }, [bytes], bytes.length * 20)
 
 /** A damaged PDF put together again; null when no page of it can be found. */
-export function rebuildInWorker(bytes: Uint8Array): Promise<Rebuilt | null> {
-  const w = getWorker()
-  const id = ++seq
-  const copy = bytes.slice()
-  return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve: (r) => resolve(r.rebuilt ?? null), reject })
-    arm(id, copy.length)
-    w.postMessage({ id, op: 'rebuild', bytes: copy }, [copy.buffer])
-  })
-}
+export const rebuildInWorker = (bytes: Uint8Array) => askAbout<Rebuilt | null>('rebuild', bytes)
 
 /** A copy of a PDF with recognized words written on its pages as invisible text (see ocrLayer.ts). */
-export function textLayerInWorker(bytes: Uint8Array, layers: PlacedWord[][]): Promise<Uint8Array> {
-  const w = getWorker()
-  const id = ++seq
-  const copy = bytes.slice()
-  return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve: (r) => resolve(r.layered!), reject })
-    arm(id, copy.length)
-    try {
-      w.postMessage({ id, op: 'text-layer', bytes: copy, layers }, [copy.buffer])
-    } catch (e) {
-      clearTimeout(waiting.get(id)?.timer)
-      waiting.delete(id)
-      reject(e instanceof Error ? e : new Error(String(e)))
-    }
-  })
-}
+export const textLayerInWorker = (bytes: Uint8Array, layers: PlacedWord[][]) => askAbout<Uint8Array>('text-layer', bytes, { layers })
 
 /** Opens a locked Word, Excel or PowerPoint file (officeLock.ts). */
-export function unlockOfficeInWorker(bytes: Uint8Array, password: string): Promise<OfficeUnlock> {
-  const w = getWorker()
-  const id = ++seq
-  const copy = bytes.slice()
-  return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve: (r) => resolve(r.opened!), reject })
-    arm(id, copy.length)
-    w.postMessage({ id, op: 'unlock-office', bytes: copy, password }, [copy.buffer])
-  })
-}
+export const unlockOfficeInWorker = (bytes: Uint8Array, password: string) => askAbout<OfficeUnlock>('unlock-office', bytes, { password })
 
 /** Makes a finished file fit for archiving, or says what stands in the way (archive.ts). */
-export function archiveInWorker(bytes: Uint8Array, fonts: Partial<Record<Face, Uint8Array>>): Promise<Archived> {
-  const w = getWorker()
-  const id = ++seq
-  const copy = bytes.slice()
-  return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve: (r) => resolve(r.archived!), reject })
-    arm(id, copy.length)
-    w.postMessage({ id, op: 'archive', bytes: copy, fonts }, [copy.buffer])
-  })
-}
+export const archiveInWorker = (bytes: Uint8Array, fonts: Partial<Record<Face, Uint8Array>>) => askAbout<Archived>('archive', bytes, { fonts })
 
 /** Changes what one line of a one-page file says (textEdit.ts). */
-export function changeTextInWorker(bytes: Uint8Array, change: TextChange): Promise<TextOutcome> {
-  const w = getWorker()
-  const id = ++seq
-  const copy = bytes.slice()
-  return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve: (r) => resolve(r.edited!), reject })
-    arm(id, copy.length)
-    w.postMessage({ id, op: 'edit-text', bytes: copy, change }, [copy.buffer])
-  })
-}
+export const changeTextInWorker = (bytes: Uint8Array, change: TextChange) => askAbout<TextOutcome>('edit-text', bytes, { change })
 
 /** Tell the export engine to drop files the app no longer needs. */
 export function forgetSources(ids: string[]) {

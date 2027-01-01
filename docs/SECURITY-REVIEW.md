@@ -1,7 +1,8 @@
 # Security review
 
 What was looked at, what was found, and what is not covered. Written on 24 December 2026, for the release after 1.31.0,
-and added to on 25 December 2026, when a copy of the app was attacked again before 1.32.1, on 28 December 2026, after 1.35.0, and on 31 December 2026, for the tools added after 1.37.0.
+and added to on 25 December 2026, when a copy of the app was attacked again before 1.32.1, on 28 December 2026, after 1.35.0, on 31 December 2026, for the tools added after 1.37.0, and on
+1 January 2027, when those tools were attacked again.
 
 **Who did it.** The same AI that writes Cornerfold (Claude), working with KnightShift Labs. It is a self-review, not an
 independent audit: it can find mistakes, but it shares its author's blind spots. No outside person has audited
@@ -65,6 +66,25 @@ other server saw nothing; showing the site inside another one; starting scripts 
 storage; 300 files at once, a third of them rubbish; iPhone photos that claim to be 4 billion pixels wide; script, outside pictures
 and outside entities in Excel and PowerPoint files; and a version file that is a web page, a list, 5 MB long, or 200,000
 brackets deep.
+
+## Found and fixed in the fourth round (1 January 2027)
+
+The tools added in 1.38.0 (edit text, make a form, save for archiving, PDF to PowerPoint, locked Office files and saved web
+pages) were attacked in a copy of the app, with files written to be slow, huge or endless, and with more than 20,000 files and pages broken
+at random. None of what was found let anything out of the device or out of a redacted page.
+
+| What | Effect | Fixed by |
+|---|---|---|
+| A table under a double line, in "Find the blanks" | The search for a column's heading went round for ever: the tab hung, and open work was lost. This needed no attacker, only such a table | The search only ever goes up the page |
+| A web page of 40 KB whose cells each reach across twelve columns and down a thousand rows | Millions of empty cells were made, enough to bring the tab down | Cells that reach past sixty columns make it a page and not a table, and what reaches down is one empty cell |
+| A web page of half a megabyte that leaves thousands of elements open, which the rules of HTML open again in every paragraph | Hundreds of millions of elements | They are counted as they are made, not afterwards |
+| Long runs of spaces in a saved page | Minutes of work on the thread that draws the page | Read in one pass, and in the engine, where Cancel and the time limit reach it |
+| A locked Office file that says it has more lists of its own parts than it has parts | 128 times its size in memory | No more are read than the file has room for |
+| A page with tens of thousands of boxes, lines or blanks | Many seconds of a frozen page in Make a form | Limits on each, and names are worked out only for the fields that are used |
+| A hundred changes to a page full of photos | Undo kept a hundred copies of it | The oldest steps go once their copies come to 200 MB |
+
+Every kind of attack that found something is now a test that runs on every change (`tests/fuzz/tools.test.ts`,
+`tests/e2e/hostile.spec.ts`), and a longer run with new random files follows every week.
 
 ## How each promise is kept, and checked
 

@@ -33,6 +33,7 @@ import { searchFont } from './scriptText'
 import { changeText, type TextChange } from './textEdit'
 import type { Block, Setup } from './wordRead'
 import type { OfficeKind } from './officeToPdf'
+import type { Face } from './archive'
 
 interface WorkerSource {
   id: string
@@ -411,6 +412,24 @@ function compressorFor(pages: JobPage[], recipe: Recipe) {
   return session!.compressor
 }
 
+/** What the engine can be asked for by itself, without the pages on screen: one question, one answer (ask() in engine.ts). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const ASKS: Record<string, (what: any) => Promise<unknown>> = {
+  'text-layer': ({ bytes, layers }: { bytes: Uint8Array; layers: PlacedWord[][] }) => addTextLayer(bytes, layers, (b) => loadPdf(b)),
+  unlock: ({ bytes, password }: { bytes: Uint8Array; password: string }) => unlockPdf(bytes, password),
+  'unlock-office': async ({ bytes, password }: { bytes: Uint8Array; password: string }) => (await import('./officeLock')).unlockOffice(bytes, password),
+  archive: async ({ bytes, fonts }: { bytes: Uint8Array; fonts: Partial<Record<Face, Uint8Array>> }) => (await import('./archive')).toArchive(await loadPdf(bytes), fonts, crypto.randomUUID().replace(/-/g, '')),
+  'edit-text': async ({ bytes, change }: { bytes: Uint8Array; change: TextChange }) => {
+    const doc = await loadPdf(bytes)
+    const done = await changeText(doc, 0, change)
+    return done.status === 'ok' ? { ...done, bytes: await doc.save() } : done
+  },
+  rebuild: ({ bytes }: { bytes: Uint8Array }) => rebuildPdf(bytes).catch(() => null),
+  layout: ({ blocks, setup }: { blocks: Block[]; setup: Setup }) => layOut(blocks, setup),
+  office: async ({ kind, bytes, name }: { kind: OfficeKind; bytes: Uint8Array; name: string }) => (await import('./officeToPdf')).officeToPdf(kind, bytes, name),
+  'read-web': async ({ bytes, archive }: { bytes: Uint8Array; archive: boolean }) => (await import('./webRead')).readWebPage(bytes, archive),
+}
+
 self.onmessage = async (e: MessageEvent) => {
   if (e.data.op === 'forget') {
     for (const sid of e.data.ids as string[]) {
@@ -420,83 +439,15 @@ self.onmessage = async (e: MessageEvent) => {
     endSession()
     return
   }
-  if (e.data.op === 'text-layer') {
-    const { id, bytes, layers } = e.data as { id: number; bytes: Uint8Array; layers: PlacedWord[][] }
+  if (Object.hasOwn(ASKS, e.data.op)) {
+    const { id, op, ...what } = e.data as { id: number; op: string }
     try {
-      const layered = await addTextLayer(bytes, layers, (b) => loadPdf(b))
-      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, layered }, [layered.buffer])
-    } catch (err) {
-      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
-    }
-    return
-  }
-  if (e.data.op === 'unlock-office') {
-    const { id, bytes, password } = e.data as { id: number; bytes: Uint8Array; password: string }
-    try {
-      const { unlockOffice } = await import('./officeLock')
-      const opened = await unlockOffice(bytes, password)
-      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, opened }, opened.status === 'ok' ? [opened.bytes.buffer] : [])
-    } catch (err) {
-      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
-    }
-    return
-  }
-  if (e.data.op === 'archive') {
-    const { id, bytes, fonts } = e.data as { id: number; bytes: Uint8Array; fonts: Parameters<typeof import('./archive').toArchive>[1] }
-    try {
-      const { toArchive } = await import('./archive')
-      const archived = await toArchive(await loadPdf(bytes), fonts, crypto.randomUUID().replace(/-/g, ''))
-      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, archived }, archived.status === 'ok' ? [archived.bytes.buffer] : [])
-    } catch (err) {
-      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
-    }
-    return
-  }
-  if (e.data.op === 'edit-text') {
-    const { id, bytes, change } = e.data as { id: number; bytes: Uint8Array; change: TextChange }
-    try {
-      const doc = await loadPdf(bytes)
-      const done = await changeText(doc, 0, change)
-      const edited = done.status === 'ok' ? { ...done, bytes: await doc.save() } : done
-      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, edited }, edited.status === 'ok' ? [edited.bytes.buffer] : [])
-    } catch (err) {
-      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
-    }
-    return
-  }
-  if (e.data.op === 'rebuild') {
-    const { id, bytes } = e.data as { id: number; bytes: Uint8Array }
-    const rebuilt = await rebuildPdf(bytes).catch(() => null)
-    ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, rebuilt }, rebuilt ? [rebuilt.bytes.buffer] : [])
-    return
-  }
-  if (e.data.op === 'layout') {
-    const { id, blocks, setup } = e.data as { id: number; blocks: Block[]; setup: Setup }
-    try {
-      const word = await layOut(blocks, setup)
-      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, word }, [word.bytes.buffer])
-    } catch (err) {
-      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
-    }
-    return
-  }
-  if (e.data.op === 'office') {
-    const { id, kind, bytes, name } = e.data as { id: number; kind: OfficeKind; bytes: Uint8Array; name: string }
-    try {
-      const { officeToPdf } = await import('./officeToPdf')
-      const office = await officeToPdf(kind, bytes, name)
-      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, office }, [office.bytes.buffer])
-    } catch (err) {
-      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
-    }
-    return
-  }
-  if (e.data.op === 'unlock') {
-    const { id, bytes, password } = e.data as { id: number; bytes: Uint8Array; password: string }
-    try {
-      const unlock = await unlockPdf(bytes, password)
-      const transfer = unlock.status === 'ok' ? [unlock.bytes.buffer] : []
-      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, unlock }, transfer)
+      const answer = await ASKS[op](what)
+      // Files are handed over, not copied; unless one is part of something larger, which would go with it.
+      const give = new Set<ArrayBuffer>()
+      const { bytes, wanted } = (answer ?? {}) as { bytes?: unknown; wanted?: { bytes: unknown }[] }
+      for (const b of [answer, bytes, ...(wanted ?? []).map((w) => w.bytes)]) if (b instanceof Uint8Array && b.length === b.buffer.byteLength) give.add(b.buffer as ArrayBuffer)
+      ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: true, answer }, [...give])
     } catch (err) {
       ;(self as unknown as DedicatedWorkerGlobalScope).postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) })
     }

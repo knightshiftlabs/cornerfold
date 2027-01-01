@@ -26,24 +26,23 @@ function readContainer(b: Uint8Array): (name: string) => Uint8Array | null {
     return from
   }
   const most = Math.ceil(b.length / size) + 1
-  // Which sectors say what follows what: the first 109 are listed at the start, more in a chain of their own.
+  // Which sectors say what follows what: the first 109 are listed at the start, more in a chain of their own. They need
+  // a number for each sector of the file, and a file that lists more of them than that is only trying to fill the memory.
+  const need = Math.ceil(most / (size / 4))
   const lists: number[] = []
   for (let i = 0; i < 109; i++) lists.push(v.getUint32(76 + i * 4, true))
   let next = v.getUint32(68, true)
-  for (let n = 0; next < 0xfffffffa && n < most; n++) {
+  while (next < 0xfffffffa && lists.length < need) {
     const from = sector(next)
     if (from + size > b.length) throw new Broken()
     for (let i = 0; i < size / 4 - 1; i++) lists.push(v.getUint32(from + i * 4, true))
     next = v.getUint32(from + size - 4, true)
   }
-  const fat = new Uint32Array(lists.filter((n) => n < 0xfffffffa).length * (size / 4)).fill(0xffffffff)
-  let at = 0
-  for (const n of lists) {
-    if (n >= 0xfffffffa) continue
-    if (at > most + size) break
+  const used = lists.filter((n) => n < 0xfffffffa).slice(0, need)
+  const fat = new Uint32Array(used.length * (size / 4)).fill(0xffffffff)
+  for (const [k, n] of used.entries()) {
     const from = sector(n)
-    for (let i = 0; i < size / 4 && from + i * 4 + 4 <= b.length; i++) fat[at + i] = v.getUint32(from + i * 4, true)
-    at += size / 4
+    for (let i = 0; i < size / 4 && from + i * 4 + 4 <= b.length; i++) fat[k * (size / 4) + i] = v.getUint32(from + i * 4, true)
   }
   /** What a chain of sectors holds, up to `length` bytes. */
   const chain = (first: number, length: number, table: Uint32Array, unit: number, place: (n: number) => Uint8Array) => {

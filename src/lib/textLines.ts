@@ -92,7 +92,7 @@ function knownLetters(font: PdfFont): FontLook['letters'] {
   for (let code = 32; code < 256; code++) {
     const name: string | undefined = font.differences?.[code] ?? font.defaultEncoding[code]
     if (!name) continue
-    const char = name.length === 1 ? name : NAMES[name]
+    const char = name.length === 1 ? name : Object.hasOwn(NAMES, name) ? NAMES[name] : undefined
     const width = font.widths?.[code]
     // One whose file is there says which of them it draws.
     const drawn = font.missingFile || !font.toFontChar?.length || font.toFontChar[code] !== undefined
@@ -166,7 +166,8 @@ export function readLines(steps: { fnArray: ArrayLike<number>; argsArray: ArrayL
     }
     now.end = x
     text = times([1, 0, 0, 1, across ? (x - start) / across : 0, 0], text)
-    if (!letters.length || size < 1.5) return
+    // Numbers a page can't mean are no place to stand.
+    if (!letters.length || !(size >= 1.5) || ![start, x, y, size].every(Number.isFinite)) return
     if (s.mode === 3 || s.mode === 7) return void out.hidden++
     const last = line?.shows.at(-1)
     const gap = start - (last?.end ?? 0)
@@ -235,10 +236,11 @@ export function readLines(steps: { fnArray: ArrayLike<number>; argsArray: ArrayL
   }
   for (const [i, l] of out.lines.entries()) {
     // Letters all set wide apart: the gaps are how the line is set, not spaces, but for the ones wider still.
-    const gaps = l.letters.filter((g) => g.code < 0 && g.at < 0)
+    const left = (g: Letter) => g.code < 0 && g.at < 0
+    const gaps = l.letters.filter(left)
     if (gaps.length > 2 && gaps.length > (l.letters.length - gaps.length) / 2) {
       const usual = gaps.map((g) => g.w).sort((a, b) => a - b)[gaps.length >> 1]
-      l.letters = l.letters.filter((g) => !gaps.includes(g) || g.w > usual * 1.6)
+      l.letters = l.letters.filter((g) => !left(g) || g.w > usual * 1.6)
     }
     l.text = l.letters.map((g) => g.char).join('')
     const last = l.letters.at(-1)!

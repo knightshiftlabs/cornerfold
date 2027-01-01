@@ -108,6 +108,11 @@ interface State {
 }
 
 const HISTORY_LIMIT = 100
+/**
+ * How much the files may come to that only undo and redo still need. Editing text, reading scans and cleaning them each put
+ * a changed copy of a page in place of the old one, and a hundred copies of a page full of photos would fill a phone.
+ */
+export const MOST_HELD = 200 * 1024 * 1024
 let toastSeq = 0
 
 // Set by the app so the store can free memory without importing the PDF engine.
@@ -131,8 +136,29 @@ export const useStore = create<State>((set, get) => {
     collect()
   }
 
+  /** Lets go of the oldest undo steps once the files only they need come to too much. The last step is always kept. */
+  const forget = () => {
+    const { pages, past, future, sources } = get()
+    const seen = new Set(pages.map((p) => p.sourceId))
+    let held = 0
+    const weigh = (list: readonly Page[]) => {
+      for (const { sourceId } of list) {
+        if (seen.has(sourceId)) continue
+        seen.add(sourceId)
+        held += sources[sourceId]?.bytes.length ?? 0
+      }
+      return held <= MOST_HELD
+    }
+    future.forEach(weigh)
+    for (let i = past.length - 1; i >= 0; i--) {
+      if (weigh(past[i]) || i === past.length - 1) continue
+      return set({ past: past.slice(i + 1) })
+    }
+  }
+
   /** Drop files that neither the page list nor any undo or redo step uses, and free their memory. */
   const collect = () => {
+    forget()
     const s = get()
     const used = new Set<string>()
     for (const list of [s.pages, ...s.past, ...s.future]) for (const p of list) used.add(p.sourceId)

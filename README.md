@@ -53,7 +53,7 @@ Word files go through `src/lib/wordRead.ts`, which uses mammoth to read the .doc
 
 **Locked Office files.** `src/lib/officeLock.ts` opens them in the export worker, following Microsoft's published format (MS-OFFCRYPTO): the hashing is done there, the AES by the browser.
 
-**Saved web pages.** `src/lib/webRead.ts` takes a page apart with parse5, never with the browser's own parser, so nothing in it can run or load, and hands the same plain blocks as a Word file to the same layout.
+**Saved web pages.** `src/lib/webRead.ts` takes a page apart in the engine with parse5, never with the browser's own parser, so nothing in it can run or load, and hands the same plain blocks as a Word file to the same layout.
 
 **PDF/A.** `src/lib/archive.ts` goes through everything a finished export draws. It embeds stand-ins for the standard fonts (the free ones pdf.js already ships, as wide letter by letter), adds the colour profile and the label, removes what the standard forbids, and names the pages it can't put right, which `archiveRun.ts` redraws as pictures with their words over them. CI has veraPDF, the reference checker, go through files made this way.
 

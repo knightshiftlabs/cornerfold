@@ -8,6 +8,17 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Fixed
+- "Find the blanks" in Make a form could hang the tab for good on a page with a table under a double line. It is also quick now on drawings and sheets with thousands of lines or boxes.
+- A saved web page that shows the same picture twice couldn't be opened. Two pictures that start and end alike are no longer taken for one.
+- Words put straight into a list on a web page, outside its items, were left out of the PDF; hidden words in a block of code were put in.
+- A small web page or a locked Office file made to fill up the device's memory could bring the tab down. Both are refused now, or read within limits.
+
+### Changed
+- Saved web pages are read away from the page on screen, so a long one no longer makes Cornerfold stutter, and Cancel stops it at once.
+- A change in Edit text that takes long can be stopped.
+- Undo lets go of its oldest steps when the copies of pages they keep come to more than 200 MB, so that editing many pages of photos doesn't fill a phone's memory.
+
 ## [1.38.0] - 2026-12-31
 
 ### Added
