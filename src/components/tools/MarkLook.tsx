@@ -17,11 +17,11 @@ const MARKERS = [
   { value: '#ffc27a', name: 'Orange' },
 ]
 /** The ones used most; any other is behind the last one. */
-const FEW = COLORS.filter((c) => ['Black', 'Red', 'Green', 'Blue'].includes(c.name))
-const toggle = (on: boolean | undefined) => `grid size-9 shrink-0 place-items-center rounded-lg border text-sm outline-none focus-visible:ring-2 focus-visible:ring-ink [&_svg]:size-4 ${on ? 'border-ink bg-ink text-on-ink' : 'border-line hover:bg-desk-2'}`
-const select = 'h-9 shrink-0 rounded-lg border border-line bg-desk px-2 text-sm text-fg outline-none focus-visible:ring-2 focus-visible:ring-ink'
+export const FEW = COLORS.filter((c) => ['Black', 'Red', 'Green', 'Blue'].includes(c.name))
+export const toggle = (on: boolean | undefined) => `grid size-9 shrink-0 place-items-center rounded-lg border text-sm outline-none focus-visible:ring-2 focus-visible:ring-ink [&_svg]:size-4 ${on ? 'border-ink bg-ink text-on-ink' : 'border-line hover:bg-desk-2'}`
+export const select = 'h-9 shrink-0 rounded-lg border border-line bg-desk px-2 text-sm text-fg outline-none focus-visible:ring-2 focus-visible:ring-ink'
 
-function Swatches({ label, value, onChange, list = FEW, none }: { label: string; value: string | undefined; onChange: (c: string | undefined) => void; list?: { value: string; name: string }[]; none?: string }) {
+export function Swatches({ label, value, onChange, list = FEW, none }: { label: string; value: string | undefined; onChange: (c: string | undefined) => void; list?: { value: string; name: string }[]; none?: string }) {
   const own = value !== undefined && !list.some((c) => c.value === value)
   const ring = (is: boolean) => `size-6 shrink-0 rounded-full border border-black/20 outline-offset-2 ${is ? 'outline-2 outline-ink' : 'focus-visible:outline-2 focus-visible:outline-ink'}`
   return (
@@ -38,7 +38,9 @@ function Swatches({ label, value, onChange, list = FEW, none }: { label: string;
     </span>
   )
 }
-const Gap = () => <span aria-hidden="true" className="h-6 w-px shrink-0 bg-line" />
+/** A row that is always as high, so that the page under it stays where it is. */
+export const BAR = 'flex min-h-[3.0625rem] shrink-0 items-center gap-3 overflow-x-auto [scrollbar-width:none] border-b border-line bg-desk px-3 py-1.5 sm:px-6'
+export const Gap = () => <span aria-hidden="true" className="h-6 w-px shrink-0 bg-line" />
 
 export function MarkLook({ mark: m, name, onStyle, actions }: {
   /** The one selected, or one like it that is about to be put on the page. */
@@ -123,7 +125,7 @@ export function MarkLook({ mark: m, name, onStyle, actions }: {
   const sized = m.kind !== 'note'
   if (!sized) groups.push(<p key="note" className="text-xs text-muted">A real comment in the exported file: whoever opens it can read it.</p>)
   return (
-    <div role="toolbar" aria-label={actions ? 'Selected item' : `How the next ${name} looks`} className="flex min-h-[3.0625rem] shrink-0 items-center gap-3 overflow-x-auto [scrollbar-width:none] border-b border-line bg-desk px-3 py-1.5 sm:px-6" onPointerDown={(e) => e.stopPropagation()}>
+    <div role="toolbar" aria-label={actions ? 'Selected item' : `How the next ${name} looks`} className={BAR} onPointerDown={(e) => e.stopPropagation()}>
       {actions && (
         <span className="flex shrink-0 items-center gap-0.5">
           {actions.edit && (

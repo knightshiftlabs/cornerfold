@@ -14,7 +14,9 @@ import { unlockOffice } from '../../src/lib/officeLock'
 import type { PageParts } from '../../src/lib/pageModel'
 import { readParts } from '../../src/lib/pageParts'
 import { writePptx } from '../../src/lib/pptxWrite'
+import { asAsked } from '../../src/lib/textCheck'
 import { changeText } from '../../src/lib/textEdit'
+import type { Restyle } from '../../src/lib/textPlan'
 import { NotWebError, withPictures } from '../../src/lib/webPage'
 import { readWebPage } from '../../src/lib/webRead'
 import { layOut } from '../../src/lib/wordLayout'
@@ -103,7 +105,7 @@ beforeAll(async () => {
 const PDF_PIECES = [' Tj ', ' TJ ', ' Tf ', ' q ', ' Q ', ' BT ', ' ET ', ' Td ', ' (x) ', ' <41> ', ' [ ', ' ] ', ' << ', ' >> ', ' /F1 ', ' 0 0 R ', ' EMC ', ' BDC ', ' gs ', ' Do ', ' cm ', ' \' ', ' " ', ' BI ID EI ', ' /Encoding /X ', ' /Differences [32 /constructor /__proto__] ']
 
 it('edit text: on any page, either the line says what it was told to and nothing else moved, or nothing was changed', async () => {
-  const tally = { changed: 0, refused: 0, unread: 0 }
+  const tally = { changed: 0, refused: 0, unread: 0, unable: 0, wrong: 0 }
   await rounds(1, async (t, keep, i) => {
     const source = t.pick(pdfs)
     const file = bytes(i % 3 ? spoil(source, t, PDF_PIECES) : source)
@@ -114,23 +116,28 @@ it('edit text: on any page, either the line says what it was told to and nothing
     if (!before || !doc) return void tally.unread++
     const line = t.pick(can)
     const at = t.int(0, line.text.length)
-    const to = t.pick([line.text.slice(0, at) + t.pick(['a', ' new ', '₹5', 'e', '\u202e', '(\\)', 'Zz9']) + line.text.slice(at), line.text.slice(at), line.text.slice(0, at), t.pick(['', 'Quite other words', '😀'])])
+    const words = [line.text.slice(0, at) + t.pick(['a', ' new ', '₹5', 'e', '\u202e', '(\\)', 'Zz9']) + line.text.slice(at), line.text.slice(at), line.text.slice(0, at), t.pick(['', 'Quite other words', '😀'])]
+    // Words alone, a look or a place alone or for several lines at once, and both together.
+    const styled = t.r() < 0.6
+    const style: Restyle | undefined = styled ? { dx: t.pick([undefined, 0, t.int(-300, 300)]), dy: t.pick([undefined, t.int(-300, 300) / 7]), size: t.pick([undefined, undefined, t.int(4, 60)]), color: t.pick([undefined, '#c81e1e']), bold: t.pick([undefined, undefined, true, false]), italic: t.pick([undefined, undefined, true, false]), family: t.pick([undefined, undefined, undefined, 'sans', 'serif', 'mono'] as const) } : undefined
+    const lines = styled && t.r() < 0.3 ? before.lines.filter((l) => l === line || ((!l.fixed || l.fixed === 'turned' || l.fixed === 'script') && t.r() < 0.3)) : [line]
+    const to = lines.length > 1 ? t.pick([undefined, undefined, '']) : styled && t.r() < 0.7 ? undefined : t.pick(words)
     // The app only ever hands over a page it has just written itself; a file too broken for that ends here.
-    const done = await changeText(doc, 0, { line, fonts: before.fonts, shows: before.shows, to }).catch(() => null)
-    if (done?.status !== 'ok') return void tally.refused++
+    const done = await changeText(doc, 0, { lines, fonts: before.fonts, shows: before.shows, view: before.view, to, style }).catch(() => null)
+    if (done?.status !== 'ok') return void tally[done?.status === 'cannot' && !(i % 3) ? 'unable' : 'refused']++
     const out = await doc.save()
     await PDFDocument.load(out)
     const after = await linesOf(out)
-    // What the app itself asks before it keeps a change (textEditRun.ts).
-    const squeeze = (lines: typeof before.lines) => lines.map((l) => (l === line ? to : l.text)).join('').replace(/\s+/g, '')
-    if (squeeze(after.lines) !== squeeze(before.lines)) return void tally.refused++
-    tally.changed++
-    if (i % 3) return
-    const others = (p: typeof before) => p.lines.filter((l) => Math.abs(l.y - line.y) > 0.5).map((l) => `${l.text} ${l.x.toFixed(1)} ${l.y.toFixed(1)}`)
-    expect(others(after)).toEqual(others(before))
+    // What the app itself asks before it keeps a change.
+    const right = asAsked(before, after, lines, { to, style })
+    if (i % 3) return void tally[right ? 'changed' : 'refused']++
+    tally[right ? 'changed' : 'wrong']++
+    if (!right && process.env.FUZZ_TRACE) console.log(JSON.stringify({ i, to, style, lines: lines.map((l) => l.text), before: before.lines.map((l) => l.text), after: after.lines.map((l) => l.text) }).slice(0, 1500))
   })
   console.log(JSON.stringify(tally))
   expect(tally.changed).toBeGreaterThan(ROUNDS / 10)
+  // A file nothing was done to can always be changed, and rightly.
+  expect(tally).toMatchObject({ unable: 0, wrong: 0 })
 })
 
 it('save for archiving: a file that opens, or the reason why not, whatever the page is made of', async () => {

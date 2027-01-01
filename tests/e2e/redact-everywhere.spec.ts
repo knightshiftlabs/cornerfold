@@ -111,8 +111,8 @@ test('Edit text on a page with a box: what is under it is not offered, and the b
   await expect(lines.first()).toBeVisible({ timeout: 20_000 })
   const last = lines.last()
   await last.click()
-  await editor.getByRole('textbox').fill('A line changed under the box')
-  await editor.getByRole('textbox').press('Enter')
+  await editor.getByRole('textbox', { name: 'What this line says' }).fill('A line changed under the box')
+  await editor.getByRole('textbox', { name: 'What this line says' }).press('Enter')
   await expect(editor.getByRole('button', { name: 'A line changed under the box' })).toBeVisible({ timeout: 30_000 })
   await editor.getByRole('button', { name: 'Done' }).click()
   const out = (await app.exportPdf()).bytes
