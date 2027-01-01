@@ -38,7 +38,8 @@ export default function Tools() {
   if (tool === 'preview') return <Preview />
   if (tool === 'sign') return <FillSign />
   if (tool === 'edit') return <EditText />
-  if (tool === 'form') return <FormMaker />
+  if (tool === 'form') return <FormMaker key="form" />
+  if (tool === 'ask') return <FormMaker key="ask" asking />
   if (tool === 'images') return <ImagesPanel />
   if (tool === 'word' || tool === 'excel' || tool === 'powerpoint') return <OfficePanel key={tool} kind={tool} />
   if (tool === 'archive') return <ArchivePanel />

@@ -1,6 +1,6 @@
 // Saving pages as images or text, and exporting with page numbers or a watermark. Loaded with the tool panels.
 import { zipSync } from 'fflate'
-import { baseName, download, message, targets } from './actions'
+import { baseName, download, message, saveAndSay, targets } from './actions'
 import { throwIfCancelled } from './cancel'
 import { runJob, marksOf } from './engine'
 import { checkZipBudget } from './exportBudget'
@@ -38,8 +38,7 @@ export async function saveImages(format: 'jpg' | 'png', dpi: number) {
     }
     const names = Object.keys(files)
     if (names.length === 1) {
-      download(files[names[0]], names[0], type)
-      return st.notify(`Saved ${names[0]}`)
+      return saveAndSay(files[names[0]], names[0], type, `Saved ${names[0]}`)
     }
     const zipName = `${base}-images.zip`
     download(zipSync(files, { level: 0 }), zipName, 'application/zip') // images are already compressed
@@ -165,8 +164,7 @@ export async function exportProtected(options: ProtectOptions) {
     const [file] = (await runJob('merge', list, name)).files
     st.setBusy('Locking with the password')
     const { protectPdf } = await import('./protect')
-    download(await protectPdf(file.bytes, options), name, 'application/pdf')
-    st.notify(`Exported ${name}, locked with your password`)
+    saveAndSay(await protectPdf(file.bytes, options), name, 'application/pdf', `Exported ${name}, locked with your password`)
     return true
   } catch (e) {
     st.notify(`Couldn’t lock the file: ${message(e)}`, { tone: 'error' })
@@ -186,8 +184,7 @@ export async function exportStamped(stamps: Stamps) {
   st.setBusy('Exporting')
   try {
     const [file] = (await runJob('stamp', list, name, { stamps })).files
-    download(file.bytes, file.name, 'application/pdf')
-    st.notify(`Exported ${file.name}`)
+    saveAndSay(file.bytes, file.name, 'application/pdf', `Exported ${file.name}`)
   } catch (e) {
     st.notify(`Export failed: ${message(e)}`, { tone: 'error' })
   } finally {

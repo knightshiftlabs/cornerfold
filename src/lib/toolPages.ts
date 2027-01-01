@@ -97,6 +97,15 @@ export const TOOL_PAGES: ToolPage[] = [
     hint: 'Choose a file, then draw or type your signature.',
   },
   {
+    path: '/request-signatures',
+    name: 'Ask for signatures',
+    blurb: 'Mark where each person signs, then send them the file your own way.',
+    group: 'Edit and sign',
+    heading: 'Get a PDF signed by others without uploading it.',
+    title: 'Ask others to sign a PDF, with no account and no upload',
+    hint: 'Choose a PDF, say who signs, and click on the page where they should.',
+  },
+  {
     path: '/digital-signature',
     name: 'Digital signature',
     blurb: 'Sign with your own certificate (.p12 or .pfx), so that any later change shows.',

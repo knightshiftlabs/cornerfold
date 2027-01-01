@@ -47,7 +47,12 @@ import {
   Sheets,
   Slides,
   Type,
-  X, Seal, SealCheck, TextShapes } from './icons'
+  X,
+  AskSign,
+  Seal,
+  SealCheck,
+  TextShapes,
+} from './icons'
 
 export const ROUTE_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   '/merge': Merge,
@@ -58,6 +63,7 @@ export const ROUTE_ICONS: Record<string, ComponentType<{ className?: string }>> 
   '/crop': Crop,
   '/pages-per-sheet': Sheets,
   '/sign': Signature,
+  '/request-signatures': AskSign,
   '/digital-signature': Seal,
   '/redact': Redact,
   '/mask-aadhaar': Mask,

@@ -48,7 +48,11 @@ import {
   SquareSplitHorizontal,
   Tag,
   Type,
-Seal, SealCheck, TextShapes } from './icons'
+  AskSign,
+  Seal,
+  SealCheck,
+  TextShapes,
+} from './icons'
 
 export interface ToolItem {
   icon: ComponentType<{ className?: string }>
@@ -88,6 +92,7 @@ export function useToolGroups(): ToolGroup[] {
       color: GROUP_COLOR['Edit and sign'],
       items: [
         { icon: Signature, label: 'Fill and sign…', hint: 'Forms, signatures, text and ticks', keywords: 'signature form write date', run: openSign },
+        { icon: AskSign, label: 'Ask for signatures…', hint: 'Places for each person to sign', keywords: 'request signature send sign others several people signers esign contract initials recipient', run: () => routeFor('/request-signatures')?.open?.() },
         { icon: Seal, label: 'Digital signature…', hint: 'With your certificate (.p12, .pfx)', keywords: 'certificate certified digital sign p12 pfx dsc pkcs cryptographic esign pades seal e-signature', run: () => openTool('certify') },
         { icon: EditText, label: 'Edit text…', hint: 'Change, move or restyle the words on a page', keywords: 'change correct fix typo existing words rewrite edit pdf date name amount replace move font size colour color bold italic delete line paragraph', run: () => routeFor('/edit-text')?.open?.() },
         { icon: FormFields, label: 'Make a form…', hint: 'Boxes others can type in, tick and sign', keywords: 'fillable form field fields text box checkbox radio dropdown create acroform blanks interactive', run: () => routeFor('/make-form')?.open?.() },

@@ -4,6 +4,7 @@ import { runJob } from './engine'
 import { ingestFiles } from './ingest'
 import { plain } from './bytes'
 import { hasRedactions } from './marks'
+import { canShare, share } from './share'
 
 /** Actions apply to the selection, or to everything when nothing is selected. */
 export function targets() {
@@ -40,6 +41,14 @@ export function download(bytes: Uint8Array, name: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }
 
+/** Saves a file and says so, with a button to hand it on to another app where the device has a way to do that. */
+export function saveAndSay(bytes: Uint8Array, name: string, type: string, text: string) {
+  download(bytes, name, type)
+  const { notify } = useStore.getState()
+  const pass = () => share(bytes, name, type).catch(() => notify('This device didn’t take the file. It is saved, so you can send it from there.', { tone: 'error' }))
+  notify(text, canShare(name, type) ? { action: { label: 'Share', run: () => void pass() } } : undefined)
+}
+
 export const message = (e: unknown) => {
   const text = e instanceof Error ? e.message : String(e)
   // What the PDF engine says about a file it can't follow is no use to anyone; say what it means.
@@ -57,8 +66,7 @@ export async function exportPdf() {
   useStore.setState({ exporting: 0 })
   try {
     const [file] = (await runJob('merge', list, name, undefined, (exporting) => useStore.setState({ exporting }))).files
-    download(file.bytes, file.name, 'application/pdf')
-    st.notify(`Exported ${file.name}`)
+    saveAndSay(file.bytes, file.name, 'application/pdf', `Exported ${file.name}`)
     useStore.setState({ exporting: 'saved' })
     setTimeout(() => useStore.getState().exporting === 'saved' && useStore.setState({ exporting: null }), 1800)
   } catch (e) {

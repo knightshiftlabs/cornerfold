@@ -35,6 +35,8 @@ export interface FieldMark {
   type: FieldType
   /** What it is for, in words: shown to whoever fills it in and read out by screen readers. Choices with the same name are one question. */
   name: string
+  /** Whose it is to fill in, by name, when several people are asked (lib/people.ts). */
+  who?: string
   /** For a choice, which answer this button stands for. */
   option?: string
   /** For a list, the answers to choose from. */

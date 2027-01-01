@@ -34,7 +34,7 @@ export interface Page {
 }
 
 /** The tools that open a panel of their own. */
-export type Tool = 'select' | 'split' | 'paper' | 'preview' | 'images' | 'text' | 'numbers' | 'bands' | 'watermark' | 'sign' | 'protect' | 'details' | 'layout' | 'pictures' | 'compare' | 'ocr' | 'clean' | 'flatten' | 'sheets' | 'word' | 'excel' | 'powerpoint' | 'scan' | 'form' | 'edit' | 'archive' | 'certify' | 'signatures'
+export type Tool = 'select' | 'split' | 'paper' | 'preview' | 'images' | 'text' | 'numbers' | 'bands' | 'watermark' | 'sign' | 'protect' | 'details' | 'layout' | 'pictures' | 'compare' | 'ocr' | 'clean' | 'flatten' | 'sheets' | 'word' | 'excel' | 'powerpoint' | 'scan' | 'form' | 'ask' | 'edit' | 'archive' | 'certify' | 'signatures'
 
 export const newId = () => crypto.randomUUID()
 
@@ -83,6 +83,8 @@ interface State {
   setMarks: (pageId: string, marks: Mark[]) => void
   /** Adds marks to several pages as one undoable step. */
   addMarks: (added: Record<string, Mark[]>) => void
+  /** Puts other marks in place of those on several pages as one undoable step. */
+  replaceMarks: (marks: Record<string, Mark[]>) => void
 
   addPages: (sources: Source[], pages: Page[]) => void
   /** Adds pages right after the given page, or at the end. */
@@ -212,6 +214,7 @@ export const useStore = create<State>((set, get) => {
     setDetails: (details) => set({ details }),
     setMarks: (pageId, marks) => commit(get().pages.map((p) => (p.id === pageId ? { ...p, marks } : p))),
     addMarks: (added) => commit(get().pages.map((p) => (added[p.id]?.length ? { ...p, marks: [...(p.marks ?? []), ...added[p.id]] } : p))),
+    replaceMarks: (marks) => commit(get().pages.map((p) => (marks[p.id] ? { ...p, marks: marks[p.id] } : p))),
 
     addPages: (sources, pages) => {
       set((s) => ({ sources: { ...s.sources, ...Object.fromEntries(sources.map((x) => [x.id, x])) } }))

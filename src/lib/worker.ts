@@ -10,6 +10,7 @@ import { DEFAULT_PAPER, placeImage, type Paper } from './paper'
 import { applyStamps, type Stamps } from './stamp'
 import { addNotes, drawMarks, markContext } from './markDraw'
 import { addFields, type FieldPlace } from './formMake'
+import { boxOnPage, settle } from './settle'
 import type { FieldValue, Mark, MarkImage } from './marks'
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFObjectCopier, PDFRef, PDFString, degrees, type PDFImage, type PDFPage, PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList } from '@cantoo/pdf-lib'
 import { zipSync } from 'fflate'
@@ -176,6 +177,7 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
   const drawn: Drawn[] = []
   const fields: FieldPlace[] = []
   const notes: MadeField[] = []
+  const signed: { page: PDFPage; box: ReturnType<typeof boxOnPage> }[] = []
   for (const [i, p] of pages.entries()) {
     tell(0.5 + (i / pages.length) * 0.3)
     const s = sources.get(p.sourceId)!
@@ -205,6 +207,7 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
           if (d) drawn.push(d)
         }
       } else await drawMarks(page, marks, ctx())
+      for (const m of marks) if (m.kind === 'image' && markImages.get(m.imageId)?.what !== 'stamp') signed.push({ page, box: boxOnPage(page, m) })
       notes.push(...addNotes(page, marks))
     }
     if (normalize(p.rotation)) page.setRotation(degrees(normalize(page.getRotation().angle + p.rotation)))
@@ -213,8 +216,9 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
   // as a picture (lib/redact.ts); bookmark titles and attachments could hold what it covered, so then neither is kept.
   carryStructure(out, placed, { redacted: pages.some((p) => p.sourceId.startsWith('redacted-')) })
   await rebuildForm(out, [...wanted.keys()])
+  const settled = await settle(out, signed, !!recipe.flatten, taggable ? drawn : null)
   pruneFields(out)
-  if (recipe.flatten) out.getForm().flatten()
+  if (!settled) out.getForm().flatten()
   // Fields made here come last: locking the answers above is not meant for the blanks someone else will fill in, and
   // none of the fields the pages brought is renamed to make room for them.
   const made = fields.length ? await addFields(out, fields) : []

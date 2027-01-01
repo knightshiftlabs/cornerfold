@@ -18,13 +18,13 @@ const last = { name: '', initials: '', ink: INK, hand: 'plain' as Hand, stamp: {
 const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
 /** Making a signature, initials or a stamp: drawn with a finger, mouse or pen, typed, or from a photo of one on paper. */
-export function SignatureMaker({ onClose, onMade, only }: { onClose: () => void; onMade: (img: MarkImage) => void; /** A signature and nothing else. */ only?: boolean }) {
-  const [what, setWhat] = useState<Making>('signature')
+export function SignatureMaker({ onClose, onMade, only, start = 'signature', who = '' }: { onClose: () => void; onMade: (img: MarkImage) => void; /** A signature and nothing else. */ only?: boolean; start?: Making; /** The name of the person, where the document says it. */ who?: string }) {
+  const [what, setWhat] = useState<Making>(start)
   const [way, setWay] = useState<Way>('draw')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const [name, setName] = useState(last.name)
-  const [initials, setInitials] = useState(last.initials)
+  const [name, setName] = useState(last.name || who)
+  const [initials, setInitials] = useState(last.initials || initialsOf(who))
   const [hand, setHand] = useState<Hand>(last.hand)
   const [ink, setInk] = useState(last.ink)
   const [stamp, setStamp] = useState<StampText>(() => ({ ...last.stamp, bottom: last.stamp.bottom || today() }))

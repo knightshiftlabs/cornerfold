@@ -4,6 +4,7 @@ import { NOTE_SIZE, areaBetween, clamp01, penStroke, type Mark, type MarkImage }
 import type { FormField } from '../../lib/pdf'
 import { usePageView } from './usePageView'
 import { Zoom, useStage } from './useStage'
+import { placeKey, usePlaces, type Place } from './usePlaces'
 import { newId, useStore } from '../../lib/store'
 import { Button } from '../ui'
 import { SignatureMaker } from './SignatureMaker'
@@ -19,6 +20,7 @@ import { takeRedactIntent, type Finding } from '../../lib/routes'
 import { REDACT_NOTE } from '../../lib/redactNote'
 import { plain } from '../../lib/bytes'
 import { own } from '../../lib/fileTrouble'
+import { INITIALS, NAMELESS, personColor, standsIn, whose } from '../../lib/people'
 
 /** A mark before it has an id and a place. (Omit over each kind separately, so each keeps its own fields.) */
 type NewMark = Mark extends infer M ? (M extends Mark ? Omit<M, 'id' | 'x' | 'y'> & { x?: number; y?: number } : never) : never
@@ -52,6 +54,14 @@ export default function FillSign() {
   const at = Math.max(0, pages.findIndex((p) => p.id === pageId))
   const page = pages[at]
   const { view, fields } = usePageView(page)
+  const fieldValues = useStore((s) => s.fieldValues)
+  /** Who is signing, when the document asks several people by name; null is anyone. */
+  const [me, setMe] = useState<string | null>(null)
+  const { places, people } = usePlaces(pages)
+  /** The place gone to last, and the one to go to once its page is there. */
+  const [spotAt, setSpotAt] = useState<string | null>(null)
+  const goingTo = useRef<Place | null>(null)
+  const last = useRef(-1)
   const [selected, setSelected] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [making, setMaking] = useState(false)
@@ -209,6 +219,43 @@ export default function FillSign() {
     add({ kind: 'image', imageId: img.id, w, h: w * shape, x: 0.55, y: Math.min(1 - w * shape, 0.75) })
   }
 
+  const signedOn = (pageId: string, f: FormField) => !!pages.find((p) => p.id === pageId)?.marks?.some((m) => m.kind === 'image' && markImages[m.imageId]?.what !== 'stamp' && standsIn(m, f))
+  const filledIn = ({ pageId, sourceId, field: f }: Place) => (f.kind === 'sign' ? signedOn(pageId, f) : ((v) => v !== '' && v !== false)(own(fieldValues[sourceId], f.name) ?? f.value))
+  // What has to be done: signatures, what the form calls required, and all else that people are asked for by name.
+  const due = places.filter((p) => (p.field.kind === 'sign' || p.field.required || (p.who && p.field.kind !== 'checkbox')) && (!me || p.who === me))
+  const left = due.filter((p) => !filledIn(p))
+  const nextPlace = () => {
+    const next = left.find((p) => places.indexOf(p) > last.current) ?? left[0]
+    if (!next) return
+    last.current = places.indexOf(next)
+    setSelected(null)
+    setEditing(null)
+    setArmed(null)
+    goingTo.current = next
+    if (next.pageId !== page.id) setPageId(next.pageId)
+    else goThere()
+  }
+  const goThere = () => {
+    const key = goingTo.current && placeKey(goingTo.current.field)
+    const there = key && stage.current?.querySelector<HTMLElement>(`[data-place="${CSS.escape(key)}"]`)
+    if (!there) return
+    goingTo.current = null
+    setSpotAt(key)
+    there.focus()
+    there.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+  // The page a place is on has been drawn, with its fields.
+  useEffect(() => void (goingTo.current?.pageId === page?.id && goThere()), [fields, page?.id])
+
+  /** Signs in a place of the form's own: with what was made before for it, or else with something new. */
+  const signHere = (f: FormField) => {
+    spot.current = f
+    const small = INITIALS.test(whose(f.label, people).what)
+    const ready = Object.values(markImages).filter((i) => !i.picture && (small ? i.what === 'initials' : !i.what)).at(-1)
+    if (ready) addSignature(ready)
+    else setMaking(true)
+  }
+
   const addPicture = async (file: File | undefined) => {
     if (!file || !view) return
     setProblem(null)
@@ -347,6 +394,7 @@ export default function FillSign() {
   })
 
   if (!page) return null
+  const asked = spot.current && whose(spot.current.label, people)
 
   /** After a finder has placed its boxes: goes to the first page that got one, so they can be looked over. */
   const showFound = (firstPageId: string) => {
@@ -452,7 +500,37 @@ export default function FillSign() {
       ) : (
         // Always there, so that the page doesn't move when something is picked.
         <div className="flex min-h-[3.0625rem] shrink-0 items-center justify-between gap-3 border-b border-line bg-desk px-3 py-1.5 text-xs text-muted sm:px-6">
-          <p>Pick a tool, then click on the page. Click anything you’ve added to change how it looks.</p>
+          {due.length || me ? (
+            <div role="group" aria-label="What is asked of you" className="flex min-w-0 items-center gap-2">
+              {people.length > 1 && (
+                <select
+                  aria-label="Who is signing"
+                  className="h-9 min-w-0 max-w-40 rounded-lg border border-line bg-desk px-2 text-base text-fg outline-none focus:ring-2 focus:ring-ink sm:text-sm"
+                  value={me ?? ''}
+                  onChange={(e) => {
+                    setMe(e.currentTarget.value || null)
+                    last.current = -1
+                  }}
+                >
+                  <option value="">Who are you?</option>
+                  {people.map((p) => (
+                    <option key={p}>{p}</option>
+                  ))}
+                </select>
+              )}
+              <p role="status" className="min-w-0 truncate text-sm font-medium text-fg">
+                {left.length ? `${left.length} ${left.length === 1 ? 'place' : 'places'} left` : 'All done. Choose Done, then export the file.'}
+              </p>
+              {left.length > 0 && (
+                <Button className="!h-9 shrink-0 border border-line !px-3 !text-xs" onClick={nextPlace}>
+                  Next place
+                  <ChevronRight />
+                </Button>
+              )}
+            </div>
+          ) : (
+            <p>Pick a tool, then click on the page. Click anything you’ve added to change how it looks.</p>
+          )}
           {marks.filter(notField).length > 1 && (
             <Button className="!h-9 border border-line !px-3 !text-xs" onClick={() => save(marks.filter((m) => m.kind === 'field'))}>
               Remove all from this page
@@ -477,31 +555,29 @@ export default function FillSign() {
               )}
               {armed && <div className="absolute inset-0 z-20" aria-hidden="true" />}
               {fields
-                .filter((f) => f.kind === 'sign')
+                .filter((f) => f.kind === 'sign' && !signedOn(page.id, f))
                 .map((f) => {
-                  const done = marks.some((m) => m.kind === 'image' && m.x < f.x + f.w && m.x + m.w > f.x && m.y < f.y + f.h && m.y + m.h > f.y)
+                  const { who, what } = whose(f.label, people)
+                  const small = INITIALS.test(what)
+                  const others = !!me && !!who && who !== me
+                  const color = who && people.length > 1 ? personColor(people.indexOf(who)) : undefined
                   return (
-                    !done && (
-                      <button
-                        key={`${f.name}:${f.x}`}
-                        type="button"
-                        className="absolute grid place-items-center overflow-hidden rounded-[2px] bg-[rgb(219_234_254/0.75)] text-xs font-medium text-[#1e3a5f] outline-none focus-visible:ring-2 focus-visible:ring-ink"
-                        style={{ left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.w * 100}%`, height: `${f.h * 100}%` }}
-                        aria-label={`Sign here: ${f.label}`}
-                        onClick={() => {
-                          spot.current = f
-                          const ready = Object.values(markImages).at(-1)
-                          if (ready) addSignature(ready)
-                          else setMaking(true)
-                        }}
-                      >
-                        Sign here
-                      </button>
-                    )
+                    <button
+                      key={placeKey(f)}
+                      data-place={placeKey(f)}
+                      type="button"
+                      disabled={others}
+                      className={`absolute grid place-items-center overflow-hidden rounded-[2px] border border-transparent bg-[rgb(219_234_254/0.75)] px-1 text-xs font-medium text-[#1e3a5f] outline-none focus-visible:ring-2 focus-visible:ring-ink disabled:opacity-60 ${spotAt === placeKey(f) ? 'z-10 ring-2 ring-ink ring-offset-1' : ''}`}
+                      style={{ left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.w * 100}%`, height: `${f.h * 100}%`, ...(color ? { background: `color-mix(in srgb, ${color} 18%, #ffffffd0)`, borderColor: color } : {}) }}
+                      aria-label={`${small ? 'Initials here' : 'Sign here'}: ${f.label}`}
+                      onClick={() => signHere(f)}
+                    >
+                      <span className="max-w-full truncate">{who && who !== me && people.length > 1 ? (small ? `${who}, initials` : `${who} signs here`) : small ? 'Initials' : 'Sign here'}</span>
+                    </button>
                   )
                 })}
               {fields.filter((f) => f.kind !== 'sign').map((f) => (
-                <FieldInput key={`${f.name}:${f.option ?? ''}:${f.x}`} field={f} sourceId={page.sourceId} heightPx={f.h * box[1]} onProblem={setProblem} />
+                <FieldInput key={`${f.name}:${f.option ?? ''}:${f.x}`} field={f} sourceId={page.sourceId} heightPx={f.h * box[1]} onProblem={setProblem} asked={whose(f.label, people)} me={me} />
               ))}
               {shown.map((m) => (
                 <MarkView
@@ -574,6 +650,8 @@ export default function FillSign() {
       {finding === 'numbers' && <HidePersonal onSwitch={setFinding} onClose={() => setFinding(null)} onAdded={showFound} />}
       {making && (
         <SignatureMaker
+          start={asked && INITIALS.test(asked.what) ? 'initials' : 'signature'}
+          who={NAMELESS.test(asked?.who ?? '') ? undefined : asked?.who}
           onClose={() => {
             spot.current = null
             setMaking(false)
@@ -589,20 +667,23 @@ export default function FillSign() {
   )
 }
 
-function FieldInput({ field: f, sourceId, heightPx, onProblem }: { field: FormField; sourceId: string; heightPx: number; onProblem: (p: string | null) => void }) {
-  const stored = useStore((s) => own(s.fieldValues[sourceId], f.name))
+function FieldInput({ field, sourceId, heightPx, onProblem, asked: { who, what }, me }: { field: FormField; sourceId: string; heightPx: number; onProblem: (p: string | null) => void; asked: { who?: string; what: string }; me: string | null }) {
+  const stored = useStore((s) => own(s.fieldValues[sourceId], field.name))
   const setField = useStore((s) => s.setField)
-  const value = stored ?? f.value
+  const value = stored ?? field.value
+  // Someone else's to fill in, once it is said who is signing.
+  const f = { ...field, readOnly: field.readOnly || (!!me && !!who && who !== me) }
+  const place = { 'data-place': placeKey(field) }
   const style = { left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.w * 100}%`, height: `${f.h * 100}%` }
   const base = 'absolute rounded-[2px] bg-[rgb(219_234_254/0.75)] outline-none focus:ring-2 focus:ring-ink disabled:opacity-60'
   const font = Math.max(9, Math.min(16, heightPx * 0.62))
   if (f.kind === 'checkbox')
-    return <input type="checkbox" aria-label={f.label} disabled={f.readOnly} checked={value === true} onChange={(e) => setField(sourceId, f.name, e.currentTarget.checked)} className={`${base} m-0 accent-[var(--ink)]`} style={style} />
+    return <input {...place} type="checkbox" aria-label={f.label} disabled={f.readOnly} checked={value === true} onChange={(e) => setField(sourceId, f.name, e.currentTarget.checked)} className={`${base} m-0 accent-[var(--ink)]`} style={style} />
   if (f.kind === 'radio')
-    return <input type="radio" name={`${sourceId}:${f.name}`} aria-label={f.label} disabled={f.readOnly} checked={value === f.option} onChange={() => setField(sourceId, f.name, f.option!)} className={`${base} m-0 accent-[var(--ink)]`} style={style} />
+    return <input {...place} type="radio" name={`${sourceId}:${f.name}`} aria-label={f.label} disabled={f.readOnly} checked={value === f.option} onChange={() => setField(sourceId, f.name, f.option!)} className={`${base} m-0 accent-[var(--ink)]`} style={style} />
   if (f.kind === 'choice')
     return (
-      <select aria-label={f.label} disabled={f.readOnly} value={String(value)} onChange={(e) => setField(sourceId, f.name, e.currentTarget.value)} className={base} style={{ ...style, fontSize: font }}>
+      <select {...place} aria-label={f.label} disabled={f.readOnly} value={String(value)} onChange={(e) => setField(sourceId, f.name, e.currentTarget.value)} className={base} style={{ ...style, fontSize: font }}>
         <option value="">—</option>
         {f.options?.map((o) => (
           <option key={o.value} value={o.value}>
@@ -614,6 +695,14 @@ function FieldInput({ field: f, sourceId, heightPx, onProblem }: { field: FormFi
   const Tag = f.multiline ? 'textarea' : 'input'
   return (
     <Tag
+      {...place}
+      // What can be known is filled in as the place is opened, and can be changed.
+      onFocus={() => {
+        if (who && !value) {
+          if (/^Date signed\b/.test(what)) setField(sourceId, f.name, today())
+          else if (/^Full name\b/.test(what) && !NAMELESS.test(who)) setField(sourceId, f.name, who)
+        }
+      }}
       aria-label={f.label}
       disabled={f.readOnly}
       value={String(value)}

@@ -588,6 +588,15 @@ export interface FormField {
   options?: { value: string; label: string }[]
   multiline?: boolean
   readOnly?: boolean
+  required?: boolean
+}
+
+/** Which pages of a file have form fields on them, without reading every page. */
+export async function pagesWithFields(source: Source): Promise<Set<number>> {
+  const doc = source.kind === 'pdf' ? await docs.get(source.id) : undefined
+  const found: unknown = await doc?.getFieldObjects()
+  const lists = found instanceof Map ? [...found.values()] : Object.values(found ?? {})
+  return new Set(lists.flat().map((f) => (f as { page?: unknown }).page).filter((n): n is number => Number.isInteger(n)))
 }
 
 /** The form fields on one page, read by pdf.js. Pages without a form have none. */
@@ -604,7 +613,7 @@ export async function pageFields(source: Source, index: number): Promise<FormFie
     const [x2, y2] = vp.convertToViewportPoint(a.rect[2], a.rect[3])
     const tidy = String(a.fieldName).split('.').pop()!.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim()
     const label = String(a.alternativeText || tidy || a.fieldName)
-    const box = { name: a.fieldName as string, label, x: Math.min(x1, x2) / vp.width, y: Math.min(y1, y2) / vp.height, w: Math.abs(x2 - x1) / vp.width, h: Math.abs(y2 - y1) / vp.height, readOnly: !!a.readOnly }
+    const box = { name: a.fieldName as string, label, x: Math.min(x1, x2) / vp.width, y: Math.min(y1, y2) / vp.height, w: Math.abs(x2 - x1) / vp.width, h: Math.abs(y2 - y1) / vp.height, readOnly: !!a.readOnly, required: !!a.required }
     if (a.fieldType === 'Sig') return a.readOnly || a.fieldValue ? [] : [{ ...box, kind: 'sign', value: '' }]
     if (a.fieldType === 'Tx') return [{ ...box, kind: 'text', value: String(a.fieldValue ?? ''), multiline: !!a.multiLine }]
     if (a.fieldType === 'Btn' && a.checkBox) return [{ ...box, kind: 'checkbox', value: !!a.fieldValue && a.fieldValue !== 'Off' }]

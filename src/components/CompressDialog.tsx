@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDownToLine, Check, LoaderCircle, X } from './icons'
 import { useStore } from '../lib/store'
 import { runJob, type JobOptions } from '../lib/engine'
-import { baseName, download, formatBytes, parseSize, targets } from '../lib/actions'
+import { baseName, formatBytes, parseSize, saveAndSay, targets } from '../lib/actions'
 import { stopAll } from '../lib/cancel'
 import { Button, IconButton } from './ui'
 
@@ -96,8 +96,7 @@ function Panel() {
 
   const save = () => {
     if (!ready) return
-    download(picked.bytes, `${stem}-compressed.pdf`, 'application/pdf')
-    useStore.getState().notify(`Compressed to ${formatBytes(picked.size)}`)
+    saveAndSay(picked.bytes, `${stem}-compressed.pdf`, 'application/pdf', `Compressed to ${formatBytes(picked.size)}`)
     close()
   }
 
