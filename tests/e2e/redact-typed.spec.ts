@@ -48,12 +48,23 @@ test('the box for new text has the keyboard at once, so the first letter typed i
     let drawn = false
     requestAnimationFrame(() => (drawn = true))
     const where = { clientX: r.left + r.width * 0.6, clientY: r.top + r.height * 0.9, bubbles: true, cancelable: true }
-    el.dispatchEvent(new PointerEvent('pointerdown', { ...where, pointerType: 'mouse', pointerId: 1 }))
-    for (let i = 0; i < 10; i++) await Promise.resolve()
-    const beside = el.dispatchEvent(new MouseEvent('mousedown', where)) // the rest of the click, landing beside the box
-    return { focused: document.activeElement?.getAttribute('aria-label'), drawn, beside }
+    const settle = async () => {
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    }
+    const focused = () => document.activeElement?.getAttribute('aria-label')
+    for (const kind of ['down', 'up']) {
+      el.dispatchEvent(new PointerEvent(`pointer${kind}`, { ...where, pointerType: 'mouse', pointerId: 1 }))
+      await settle()
+      el.dispatchEvent(new MouseEvent(`mouse${kind}`, where))
+      await settle()
+    }
+    const before = focused() // no box yet: a browser would take the keyboard away from it as the button goes down or up
+    el.dispatchEvent(new MouseEvent('click', { ...where, detail: 1 }))
+    await settle()
+    return { before, focused: focused(), drawn }
   })
-  expect(at).toEqual({ focused: 'Text to add', drawn: false, beside: false })
+  expect(at).toMatchObject({ focused: 'Text to add', drawn: false })
+  expect(at.before).not.toBe('Text to add')
 })
 
 test('answers in a form on a redacted page are kept, except the ones covered', async ({ app }) => {

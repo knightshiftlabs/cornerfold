@@ -64,8 +64,6 @@ export function MarkView(props: {
   onFocus: () => void
   onEdit: () => void
   onDone: (text: string) => void
-  /** The click that opened this box is still going on: it does not end the typing. */
-  opening: () => boolean
 }) {
   const { mark: m, pt, selected, editing, box } = props
   const said = m.kind === 'text' || m.kind === 'note' ? m.text : ''
@@ -96,12 +94,7 @@ export function MarkView(props: {
     ref: area,
     value: text,
     onChange: (e: { currentTarget: { value: string } }) => setText(e.currentTarget.value),
-    onBlur: () => {
-      if (!props.opening()) return props.onDone(text)
-      const back = () => area.current?.focus()
-      queueMicrotask(back)
-      setTimeout(back) // Safari takes it once more after that
-    },
+    onBlur: () => props.onDone(text),
     onKeyDown: (e: KeyboardEvent) => {
       if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
         e.preventDefault()

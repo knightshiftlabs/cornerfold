@@ -36,6 +36,8 @@ const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', mon
 const notField = (m: Mark): m is InkMark => m.kind !== 'field'
 const PEN = { kind: 'pen' as const, w: 0, h: 0, points: [] as [number, number][] }
 const TOOL = 'border border-line max-lg:!px-2.5'
+/** Marks that are typed into as soon as they are on the page. */
+const WRITTEN: ReadonlySet<Mark['kind']> = new Set(['text', 'note'])
 
 export default function FillSign() {
   const pages = useStore((s) => s.pages)
@@ -131,39 +133,23 @@ export default function FillSign() {
       stage.current.setPointerCapture(e.pointerId)
       return setSketch([[(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]])
     }
-    let x = (e.clientX - r.left) / r.width
-    let y = (e.clientY - r.top) / r.height
-    if (armed.kind === 'tick' || armed.kind === 'cross') {
-      x -= (armed.size * pt) / 2 / r.width
-      y -= (armed.size * pt) / 2 / r.height
-    } else if (armed.kind === 'text') y -= (armed.size * pt * 0.6) / r.height
-    else if (armed.kind === 'note') {
-      x = Math.min(x, 1 - (NOTE_SIZE * pt) / r.width)
-      y = Math.min(y, 1 - (NOTE_SIZE * pt) / r.height)
-    }
-    if (armed.kind === 'text' || armed.kind === 'note') opening.current = Infinity
-    add({ ...armed, x: clamp01(x), y: clamp01(y) } as NewMark)
+    if (WRITTEN.has(armed.kind)) return // put there by the click: see write
+    const mark = armed as Armed & { kind: 'tick'; size: number }
+    const half = (mark.size * pt) / 2
+    add({ ...armed, x: clamp01((e.clientX - r.left - half) / r.width), y: clamp01((e.clientY - r.top - half) / r.height) } as NewMark)
     setArmed(null)
   }
-  // The box for the text takes the keyboard at once, while the click that opened it is still going on. The rest of that
-  // click must not take it away again, or the box, still empty, would close: it does where it lands beside the box, and
-  // in Safari anywhere. Until this time (none while the button is down, and a moment longer for what a tap sends after
-  // it) the box holds on to the keyboard; the next press ends it.
-  const opening = useRef(0)
-  useEffect(() => {
-    const down = () => (opening.current = 0)
-    const up = () => (opening.current &&= Math.min(opening.current, performance.now() + 400))
-    window.addEventListener('pointerdown', down, true)
-    window.addEventListener('pointerup', up, true)
-    window.addEventListener('pointercancel', up, true)
-    return () => {
-      window.removeEventListener('pointerdown', down, true)
-      window.removeEventListener('pointerup', up, true)
-      window.removeEventListener('pointercancel', up, true)
-    }
-  }, [])
-  const keepFocus = (e: ReactMouseEvent) => {
-    if (performance.now() < opening.current && !(e.target as HTMLElement).closest('textarea')) e.preventDefault()
+  /**
+   * A text or a note goes where the click ends, not where it begins: its box takes the keyboard, and the click is the last
+   * thing a press of a button or a tap brings about. Before it, browsers give the keyboard to whatever was pressed.
+   */
+  const write = (e: ReactMouseEvent) => {
+    if (!armed || !WRITTEN.has(armed.kind) || !stage.current) return
+    const r = stage.current.getBoundingClientRect()
+    const [x, y] = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]
+    if (armed.kind === 'text') add({ ...armed, x: clamp01(x), y: clamp01(y - (armed.size * pt * 0.6) / r.height) } as NewMark)
+    else add({ ...armed, x: clamp01(Math.min(x, 1 - (NOTE_SIZE * pt) / r.width)), y: clamp01(Math.min(y, 1 - (NOTE_SIZE * pt) / r.height)) } as NewMark)
+    setArmed(null)
   }
 
   /** What is being drawn right now: the points the pointer has passed through, as fractions of the page. */
@@ -483,7 +469,7 @@ export default function FillSign() {
               Drawing the page…
             </div>
           ) : (
-            <div ref={stage} className={`relative bg-white shadow-[0_12px_40px_-12px_rgb(16_24_40/0.45)] ${armed ? 'cursor-crosshair touch-none' : ''}`} style={{ width: box[0], height: box[1] }} onPointerDown={place} onMouseDown={keepFocus} onPointerMove={sketch ? moveSketch : moveDrag} onPointerUp={sketch ? endSketch : endDrag} onPointerCancel={sketch ? () => setSketch(null) : endDrag}>
+            <div ref={stage} className={`relative bg-white shadow-[0_12px_40px_-12px_rgb(16_24_40/0.45)] ${armed ? 'cursor-crosshair touch-none' : ''}`} style={{ width: box[0], height: box[1] }} onPointerDown={place} onClick={write} onPointerMove={sketch ? moveSketch : moveDrag} onPointerUp={sketch ? endSketch : endDrag} onPointerCancel={sketch ? () => setSketch(null) : endDrag}>
               {view.photo ? (
                 <img src={view.url} alt={`Page ${at + 1}`} draggable={false} className="absolute" style={{ left: `${view.photo.x * 100}%`, top: `${view.photo.y * 100}%`, width: `${view.photo.w * 100}%`, height: `${view.photo.h * 100}%` }} />
               ) : (
@@ -530,7 +516,6 @@ export default function FillSign() {
                   onKeyDown={(e) => nudge(e, m)}
                   onFocus={() => setSelected(m.id)}
                   onEdit={() => setEditing(m.id)}
-                  opening={() => performance.now() < opening.current}
                   onDone={(text) => {
                     setEditing(null)
                     if (!text.trim()) remove(m.id)
