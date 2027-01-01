@@ -21,3 +21,13 @@ export function plain(b: Uint8Array | Uint8ClampedArray) {
   if (typeof SharedArrayBuffer === 'undefined' || !(b.buffer instanceof SharedArrayBuffer)) return b
   return b instanceof Uint8ClampedArray ? new Uint8ClampedArray(b) : new Uint8Array(b)
 }
+
+/** Tells one file's bytes from another's: every byte counts. Not a secret keeper, only quick. */
+export function fingerprint(b: Uint8Array): string {
+  let [one, two] = [0x811c9dc5, 0x9e3779b9]
+  for (let i = 0; i < b.length; i++) {
+    one = Math.imul(one ^ b[i], 0x01000193)
+    two = Math.imul((two << 5) ^ (two >>> 27) ^ b[i], 0x85ebca6b)
+  }
+  return `${b.length}:${one >>> 0}:${two >>> 0}`
+}

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { onRelease, useStore, type Page, type Source } from '../src/lib/store'
+import { MOST_HELD, onRelease, useStore, type Page, type Source } from '../src/lib/store'
 
 const src = (id: string): Source => ({ id, name: id, kind: 'pdf', bytes: new Uint8Array(1), pageCount: 1 })
 const page = (id: string, sourceId: string): Page => ({ id, sourceId, index: 0, rotation: 0 })
@@ -57,6 +57,22 @@ describe('freeing memory (regression: deleted files were kept forever)', () => {
     for (let i = 0; i < 101; i++) useStore.getState().rotate(new Set(['p2']), 90)
     expect(released).toEqual(['a'])
     expect(Object.keys(useStore.getState().sources)).toEqual(['b'])
+  })
+
+  it('lets go of the oldest steps once the copies only they need come to too much, and never of the last one', () => {
+    // Each change of text on a page of photos puts a new copy of it in place of the old one.
+    const heavy = (id: string, megabytes: number) => ({ ...src(id), bytes: { length: megabytes * 1024 * 1024 } as Uint8Array })
+    const swap = (n: number, megabytes: number) => useStore.getState().swapPages([heavy(`copy${n}`, megabytes)], { p1: { sourceId: `copy${n}`, index: 0 } })
+    for (let n = 1; n <= 12; n++) swap(n, 30)
+    const s = useStore.getState
+    expect(Object.keys(s().sources)).toEqual(['b', ...[6, 7, 8, 9, 10, 11, 12].map((n) => `copy${n}`)]) // six to go back to, 180 MB, and the one shown
+    expect(s().past).toHaveLength(6)
+    expect(released).toEqual(['a', 'copy1', 'copy2', 'copy3', 'copy4', 'copy5'])
+    swap(13, MOST_HELD / 1024 / 1024 + 50)
+    swap(14, 1)
+    expect(s().past).toHaveLength(1)
+    s().undo()
+    expect(s().pages[0].sourceId).toBe('copy13')
   })
 
   it('never releases a file that is still on the page', () => {

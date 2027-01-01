@@ -52,4 +52,25 @@ describe('locked Office files', () => {
     expect(endless).toContain('spinCount="9999999')
     expect(await unlockOffice(new Uint8Array(Buffer.from(endless, 'latin1')), 'x')).toEqual({ status: 'unsupported' })
   })
+
+  it('never sets aside more memory than the file is large, whatever it says of itself', async () => {
+    // Every sector is given as a list of where the others are, which are lists in turn: 128 times the file, if it were believed.
+    const size = 512
+    const sectors = 20_000
+    const b = new Uint8Array((sectors + 1) * size)
+    b.set(file('locked-2010.xlsx').subarray(0, size))
+    const v = new DataView(b.buffer)
+    for (let i = 0; i < 109; i++) v.setUint32(76 + i * 4, i, true)
+    v.setUint32(68, 1, true)
+    for (let n = 0; n < sectors; n++) for (let i = 0; i < 128; i++) v.setUint32((n + 1) * size + i * 4, i === 127 ? (n + 1) % sectors : (n * 127 + i) % sectors, true)
+    const made: number[] = []
+    const real = globalThis.Uint32Array
+    globalThis.Uint32Array = new Proxy(real, { construct: (t, [n, ...more]) => (typeof n === 'number' && made.push(n * 4), Reflect.construct(t, [n, ...more])) })
+    try {
+      expect(await unlockOffice(b, 'x')).toEqual({ status: 'unsupported' })
+    } finally {
+      globalThis.Uint32Array = real
+    }
+    expect(Math.max(0, ...made)).toBeLessThan(b.length)
+  })
 })

@@ -175,6 +175,10 @@ the old Windows drawings inside them.
 pictures, with numbers and QR codes planted in them that must be found, and rules that must hold whatever
 comes in (boxes stay on the page, every page is printed once, nothing a Markdown viewer would run).
 
+`tests/fuzz/tools.test.ts` does the same to edit text, make a form, save for archiving, locked Office files, saved web pages
+and PowerPoint. A changed line must say what it was told to with every other line where it was, or nothing may change; the
+words of a web page must come out in order, without the hidden ones; what is made must open.
+
 - `FUZZ_ITERATIONS` (default 400) and `FUZZ_SEED` (default random) control a run; a printed seed
   reproduces a run exactly.
 - `FUZZ_TRACE=1` saves every input before it is tried, so if a run dies the last one is on disk.

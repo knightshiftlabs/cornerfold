@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, LoaderCircle, Undo2 } from '../icons'
-import { cancelRequested } from '../../lib/cancel'
+import { isCancelled, stopAll } from '../../lib/cancel'
 import { editLine, linesOn, type Edited, type Lines } from '../../lib/textEditRun'
 import type { Line } from '../../lib/textLines'
 import { useStore } from '../../lib/store'
@@ -40,6 +40,8 @@ export default function EditText() {
   const [text, setText] = useState('')
   const [notice, setNotice] = useState<{ text: string; look?: boolean } | null>(null)
   const [working, setWorking] = useState(false)
+  /** Nearly every change is made at once. One that isn't can be called off. */
+  const [slow, setSlow] = useState(false)
   /** How many changes made here can be taken back. */
   const [made, setMade] = useState(0)
   const frame = useRef<HTMLDivElement>(null)
@@ -103,7 +105,7 @@ export default function EditText() {
         setChosen(null)
       }
     } catch (e) {
-      if (!cancelRequested()) setNotice({ text: `The page couldn’t be changed: ${e instanceof Error ? e.message : String(e)}`, look: true })
+      setNotice(isCancelled(e) ? { text: 'Stopped. Nothing was changed.' } : { text: `The page couldn’t be changed: ${e instanceof Error ? e.message : String(e)}`, look: true })
     } finally {
       setWorking(false)
     }
@@ -114,11 +116,18 @@ export default function EditText() {
     setChosen(null)
     setNotice({ text: 'Put back as it was.' })
   }
+  useEffect(() => {
+    setSlow(false)
+    if (!working) return
+    const t = setTimeout(() => setSlow(true), 1200)
+    return () => clearTimeout(t)
+  }, [working])
   useLayoutEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape' || working) return
+      if (e.key !== 'Escape') return
       e.preventDefault()
-      if (chosen !== null) setChosen(null)
+      if (working) stopAll()
+      else if (chosen !== null) setChosen(null)
       else close()
     }
     addEventListener('keydown', onKey)
@@ -215,6 +224,7 @@ export default function EditText() {
               {working ? <LoaderCircle className="spin" /> : <Check />}
               {text.trim() ? 'Change it' : 'Remove the line'}
             </Button>
+            {slow && <Button onClick={stopAll}>Stop</Button>}
             {notice && (
               <p role="status" className="basis-full font-medium">
                 {notice.text}
