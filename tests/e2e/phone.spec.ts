@@ -146,6 +146,32 @@ test.describe('Fill and sign on a phone', () => {
     expect(pageBox.x + pageBox.width).toBeLessThanOrEqual(width)
   })
 
+  test('Ask for signatures fits too, and a tap puts a place on the page', async ({ page }) => {
+    await page.getByRole('button', { name: 'Tools' }).tap()
+    const item = page.getByRole('menuitem', { name: /Ask for signatures/ })
+    await item.scrollIntoViewIfNeeded()
+    await item.tap()
+    const asker = page.getByRole('dialog', { name: 'Ask for signatures' })
+    const sheet = asker.getByRole('img', { name: /^Page \d$/ })
+    await expect(sheet).toBeVisible({ timeout: 20_000 })
+    expect(await overflow(page)).toBeLessThanOrEqual(0)
+    const width = page.viewportSize()!.width
+    for (const name of ['Done', 'Send…', 'Signature', 'Initials', 'Date signed', 'Tick box', 'Next page']) {
+      const b = (await asker.getByRole('button', { name, exact: true }).boundingBox())!
+      expect(b.x, name).toBeGreaterThanOrEqual(0)
+      expect(b.x + b.width, name).toBeLessThanOrEqual(width)
+      expect(b.height, name).toBeGreaterThanOrEqual(36)
+    }
+    await asker.getByRole('button', { name: 'Signature', exact: true }).tap()
+    const b = (await sheet.boundingBox())!
+    await page.touchscreen.tap(b.x + b.width * 0.2, b.y + b.height * 0.7)
+    await expect(asker.getByRole('button', { name: 'Signature: Signer 1: Signature' })).toBeVisible()
+    await asker.getByRole('button', { name: 'Send…' }).tap()
+    const sending = page.getByRole('dialog', { name: 'Send it to be signed' })
+    await expect(sending.getByRole('button', { name: 'Save the file' })).toBeEnabled({ timeout: 20_000 })
+    expect(await overflow(page)).toBeLessThanOrEqual(0)
+  })
+
   test('the signature pad fits the screen, and a finger can draw on it', async ({ page }) => {
     await page.getByRole('button', { name: 'Tools' }).tap()
     const item = page.getByRole('menuitem', { name: /Fill and sign/ })

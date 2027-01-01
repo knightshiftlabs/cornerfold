@@ -519,7 +519,13 @@ export default function FillSign() {
                 </select>
               )}
               <p role="status" className="min-w-0 truncate text-sm font-medium text-fg">
-                {left.length ? `${left.length} ${left.length === 1 ? 'place' : 'places'} left` : 'All done. Choose Done, then export the file.'}
+                {left.length ? (
+                  <>
+                    {left.length} <span className="max-sm:sr-only">{left.length === 1 ? 'place' : 'places'}</span> left
+                  </>
+                ) : (
+                  'All done. Choose Done, then export the file.'
+                )}
               </p>
               {left.length > 0 && (
                 <Button className="!h-9 shrink-0 border border-line !px-3 !text-xs" onClick={nextPlace}>
@@ -572,7 +578,7 @@ export default function FillSign() {
                       aria-label={`${small ? 'Initials here' : 'Sign here'}: ${f.label}`}
                       onClick={() => signHere(f)}
                     >
-                      <span className="max-w-full truncate">{who && who !== me && people.length > 1 ? (small ? `${who}, initials` : `${who} signs here`) : small ? 'Initials' : 'Sign here'}</span>
+                      <span className="max-w-full truncate" style={{ fontSize: Math.min(12, f.h * box[1] * 0.6) }}>{who && who !== me && people.length > 1 ? (small ? `${who}, initials` : `${who} signs here`) : small ? 'Initials' : 'Sign here'}</span>
                     </button>
                   )
                 })}
