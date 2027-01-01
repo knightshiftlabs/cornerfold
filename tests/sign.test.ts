@@ -31,6 +31,15 @@ async function signed(bytes: Uint8Array, more: Partial<SignAsk> = {}) {
   if (r.status !== 'ok') throw new Error(r.status)
   return r.bytes
 }
+const pages = async (streams: boolean, turn = 0) => {
+  const doc = await PDFDocument.create()
+  for (let i = 0; i < 2; i++) {
+    const page = doc.addPage([400, 600])
+    page.drawText(`Page ${i + 1}`, { x: 50, y: 500 })
+    page.setRotation(degrees(turn))
+  }
+  return doc.save({ useObjectStreams: streams })
+}
 beforeAll(() => installBrowserImageApis())
 
 describe('key files', () => {
@@ -83,16 +92,6 @@ describe('key files', () => {
 })
 
 describe('signing a PDF', () => {
-  const pages = async (streams: boolean, turn = 0) => {
-    const doc = await PDFDocument.create()
-    for (let i = 0; i < 2; i++) {
-      const page = doc.addPage([400, 600])
-      page.drawText(`Page ${i + 1}`, { x: 50, y: 500 })
-      page.setRotation(degrees(turn))
-    }
-    return doc.save({ useObjectStreams: streams })
-  }
-
   it.each([['with packed objects', true, 0], ['written out in full', false, 0], ['turned', true, 90]] as const)('a file %s: nothing of it is touched, and the signature is good and says whose it is', async (_, streams, turn) => {
     const before = await pages(streams, turn)
     const after = await signed(before, { reason: 'I agree', location: 'Noida', place: { page: 1, x: 0.5, y: 0.8, w: 0.4, h: 0.1 } })
@@ -178,6 +177,24 @@ describe('checking signatures', () => {
     const [range, a, b, c] = /\/ByteRange\s*\[\s*0 (\d+) (\d+) (\d+)\s*\]/.exec(good)!
     const put = (x: number, y: number, z: number) => new Uint8Array(Buffer.from(good.replace(range, `/ByteRange [0 ${x} ${y} ${z}]`.padEnd(range.length).slice(0, range.length)), 'latin1'))
     for (const [x, y, z] of [[+a - 40, +b, +c], [+a, +b + 40, +c - 40], [+a, +b, +c - 60]]) expect((await checkSignatures(put(x, y, z)))[0].verdict === 'good' && (await checkSignatures(put(x, y, z)))[0].all).toBe(false)
+  })
+
+  it('says the reason that was signed, not one put in its place since', async () => {
+    const good = await signed(await pages(false), { reason: 'I have read it', location: 'Pune' })
+    expect((await checkSignatures(good))[0]).toMatchObject({ verdict: 'good', all: true, reason: 'I have read it', location: 'Pune' })
+    const text = Buffer.from(good).toString('latin1')
+    // The same entry, added again behind the signed part, with another reason and another day.
+    const [entry, number] = /(\d+) 0 obj\s*<<(?:(?!endobj)[^])*?\/ByteRange(?:(?!endobj)[^])*?endobj/.exec(text)!
+    const prev = /startxref\s+(\d+)\s+%%EOF\s*$/.exec(text)![1]
+    const trailer = text.slice(text.lastIndexOf('trailer'))
+    const [root, size] = [/\/Root (\d+ \d+ R)/.exec(trailer)![1], /\/Size (\d+)/.exec(trailer)![1]]
+    const other = entry.replace(/\/Reason\s*(?:\([^)]*\)|<[0-9A-Fa-f]*>)/, '/Reason (I owe you a million)').replace(/\/M\s*(?:\([^)]*\)|<[0-9A-Fa-f]*>)/, '/M (D:20200101000000Z)')
+    expect(other).not.toBe(entry)
+    const at = good.length + 1
+    const more = `\n${other}\nxref\n${number} 1\n${String(at).padStart(10, '0')} 00000 n \ntrailer\n<< /Size ${size} /Root ${root} /Prev ${prev} >>\nstartxref\n${at + other.length + 1}\n%%EOF\n`
+    const [check] = await checkSignatures(new Uint8Array(Buffer.from(text + more, 'latin1')))
+    expect(check).toMatchObject({ verdict: 'good', all: false, signed: good.length, reason: 'I have read it', location: 'Pune' })
+    expect(new Date(check.time!).getUTCFullYear()).toBeGreaterThan(2020)
   })
 
   it('a certificate that only names its maker isn’t shown as vouched for', async () => {

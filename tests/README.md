@@ -43,6 +43,8 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `pptx-write.test.ts` | Slides: every part named and linked, hostile words kept as words, merged cells, and pages of odd sizes |
 | `office-lock.test.ts` | Office files locked with a password, by two programs in two ways: opened to the last byte, wrong passwords, damaged and hostile ones, and the hashes against Node's own |
 | `web-read.test.ts` | Saved web pages: the .mhtml container, letters in any encoding, what is taken from a page and what never is, and pages made to break it |
+| `sign.test.ts` | Digital signatures: key files of nine kinds opened, documents signed with them and the signatures checked, with OpenSSL's opinion where it is installed; those of another program checked; changes, gaps and later additions seen |
+| `people.test.ts` | Ask for signatures: whose place is whose, what becomes of the places once each person has signed, turned pages, and what a screen reader is told |
 | `text-edit.test.ts` | Edit text: every way a PDF shows text, spacing kept letter for letter, other lines and other pages untouched, old words gone from the file, and nothing changed when in doubt. Lines moved, coloured, resized, made bold or italic or given another font, out of any frame or turn the page has, with their tags, layers and spoken words, and nothing left behind |
 | `form.test.ts` | Make a form: the blanks of a printed form found and named, and fields that other programs can fill in |
 | `archive.test.ts` | Save for archiving: standard fonts put in the file with every letter where it was, what is taken out, and which pages must become pictures |
@@ -124,6 +126,8 @@ that installs with the other packages.
 | `office.spec.ts` | PDF to Word, Excel and PowerPoint: headings, tables, real amounts and dates, redacted pages found nowhere in any of the files, scans, Cancel, their own pages, and tables in Markdown |
 | `archive.spec.ts` | Eleven kinds of file saved for archiving; in CI, veraPDF then checks each against the PDF/A-2b standard |
 | `edit-text.spec.ts` | Edit text: a line changed, undone and changed for good, a letter the font lacks, lines that can't be changed, and scans; a line dragged, nudged with the keys and given another look; a paragraph and several lines chosen, moved, coloured and removed together |
+| `ask-sign.spec.ts` | Ask for signatures all the way round: two people are given places, sign one after the other, and each finds only their own; and the file handed to another app, with a stand-in for the share sheet |
+| `certify.spec.ts` | Digital signature and Check signatures: a certificate made and used, a wrong password, a signed file checked and a changed one found out |
 | `form.spec.ts` | Make a form, then fill in and sign the form that was made; fields placed by hand and by keyboard; answers in Hindi |
 | `web-page.spec.ts` | Saved web pages full of scripts, trackers and hidden words: read, with nothing run or fetched |
 | `hindi.spec.ts` | Hindi in PDFs from Chrome and LibreOffice: read as typed, saved as Word, and a name found, covered and gone from the export |
@@ -175,6 +179,9 @@ the old Windows drawings inside them.
 `tests/fuzz/local.test.ts` does the same to Cornerfold's own readers of text and pictures: random text and
 pictures, with numbers and QR codes planted in them that must be found, and rules that must hold whatever
 comes in (boxes stay on the page, every page is printed once, nothing a Markdown viewer would run).
+
+`tests/fuzz/signing.test.ts` changes key files and signed PDFs: each has to get an answer in time, a document that is
+signed in spite of it has to keep every byte it had, and no signature over anything but what was signed may be called good.
 
 `tests/fuzz/tools.test.ts` does the same to edit text, make a form, save for archiving, locked Office files, saved web pages
 and PowerPoint. A changed line must say what it was told to with every other line where it was, or nothing may change; the

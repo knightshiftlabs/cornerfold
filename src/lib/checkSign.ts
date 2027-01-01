@@ -1,7 +1,7 @@
 // Checks the signatures a PDF has: whether what was signed is still what the file says, and with whose certificate.
 // Whether that certificate is to be trusted, and whether it was withdrawn since, only its makers could say, on the
 // network, where Cornerfold doesn't go; it says so. Runs in the export engine, which has the PDF library.
-import { PDFArray, PDFDict, PDFHexString, PDFName, PDFNumber, PDFRef, PDFString, type PDFDocument, type PDFObject } from '@cantoo/pdf-lib'
+import { PDFArray, PDFDict, PDFHexString, PDFName, PDFNumber, PDFObjectParser, PDFRef, PDFString, type PDFDocument, type PDFObject } from '@cantoo/pdf-lib'
 import { fingerprint, madeItself, vouched } from './certificate'
 import { calledOf, type Who } from './der'
 import { loadPdf } from './loadPdf'
@@ -67,12 +67,28 @@ function signaturesIn(doc: PDFDocument): PDFDict[] {
   return [...new Set(out)]
 }
 
+/**
+ * A signature's entry as it stands in what was signed, around the gap that holds the signature. When something was added
+ * to the file since, the entry the file now has may be another one, with a reason in it that nobody signed for.
+ */
+function entryAt(doc: PDFDocument, bytes: Uint8Array, gap: number): PDFDict | undefined {
+  if (doc.context.trailerInfo.Encrypt) return undefined
+  const from = Math.max(0, gap - 65_536)
+  const before = new TextDecoder('latin1').decode(bytes.subarray(from, gap))
+  const last = [...before.matchAll(/\d\s+\d+\s+obj\b/g)].at(-1)
+  if (!last) return undefined
+  try {
+    const entry = PDFObjectParser.forBytes(bytes.subarray(from + last.index + last[0].length), doc.context).parseObject()
+    return entry instanceof PDFDict ? entry : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export async function checkSignatures(bytes: Uint8Array): Promise<SignCheck[]> {
   const doc = await loadPdf(bytes)
   const out: SignCheck[] = []
   for (const value of signaturesIn(doc)) {
-    const said = value.lookup(N('M'))
-    const about = { reason: wordsIn(value.lookup(N('Reason'))), location: wordsIn(value.lookup(N('Location'))), time: momentOf(wordsIn(said) ?? '') }
     const range = value.lookup(N('ByteRange'))
     const r = range instanceof PDFArray ? range.asArray().map((n) => (n instanceof PDFNumber ? n.asNumber() : NaN)) : []
     const contents = value.lookup(N('Contents'))
@@ -81,7 +97,10 @@ export async function checkSignatures(bytes: Uint8Array): Promise<SignCheck[]> {
     // All of the file from its first byte, but for one gap, and in the gap nothing but the signature itself: otherwise
     // something could hide there.
     const sound = r.length === 4 && r.every((n) => Number.isSafeInteger(n) && n >= 0) && a === 0 && b < c && end <= bytes.length && bytes[b] === 60 && bytes[c - 1] === 62 && bytes.subarray(b + 1, c - 1).every((v) => hexDigit(v) || v <= 32)
-    const base = { ...about, signed: end || 0, all: end === bytes.length }
+    const all = end === bytes.length
+    const entry = !sound ? undefined : all ? value : entryAt(doc, bytes, b)
+    const about = { reason: wordsIn(entry?.lookup(N('Reason'))), location: wordsIn(entry?.lookup(N('Location'))), time: momentOf(wordsIn(entry?.lookup(N('M'))) ?? '') }
+    const base = { ...about, signed: end || 0, all }
     if (!sound || !(contents instanceof PDFHexString || contents instanceof PDFString)) {
       out.push({ verdict: 'changed', ...base, all: false })
       continue

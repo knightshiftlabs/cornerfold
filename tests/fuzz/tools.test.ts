@@ -1,7 +1,7 @@
 // Fuzzing the newer tools: edit text, make a form, save for archiving, locked Office files, saved web pages and PowerPoint.
 // Saying no to a broken file is fine. Hanging, falling over, or changing what wasn't asked to be changed is not.
 import { beforeAll, expect, it } from 'vitest'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { unzipSync } from 'fflate'
 import { JSDOM } from 'jsdom'
 import { PDFDocument, degrees } from '@cantoo/pdf-lib'
@@ -26,62 +26,7 @@ import { formPdf, textPdf } from '../helpers/fixtures'
 import { classifyUnhandled } from '../helpers/fuzzErrors'
 import { linesOf } from '../helpers/lines'
 import { paperForm } from '../helpers/paperForm'
-
-const ROUNDS = Number(process.env.FUZZ_ITERATIONS ?? 400)
-const SEED = Number(process.env.FUZZ_SEED ?? Math.floor(Math.random() * 2 ** 31))
-const SLOW = 15_000
-const latin = (b: Uint8Array) => Buffer.from(b).toString('latin1')
-const bytes = (s: string) => new Uint8Array(Buffer.from(s, 'latin1'))
-
-/** Small, fast, reproducible random numbers (mulberry32). */
-function tools(seed: number) {
-  const r = () => {
-    seed = (seed + 0x6d2b79f5) | 0
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-  const int = (from: number, to: number) => from + Math.floor(r() * (to - from + 1))
-  return { r, int, pick: <T>(list: readonly T[]) => list[int(0, list.length - 1)] }
-}
-type Tools = ReturnType<typeof tools>
-
-/** Runs `body` many times, each with its own numbers; a failure says which seed it was, and keeps the file that did it. */
-async function rounds(share: number, body: (t: Tools, keep: (file: Uint8Array, type: string) => void, round: number) => Promise<void> | void) {
-  for (let i = 0; i < Math.max(5, Math.round(ROUNDS * share)); i++) {
-    const seed = (SEED + i * 7919) | 0
-    let held: [Uint8Array, string] | null = null
-    const began = performance.now()
-    // If the process dies, this shows which round did it.
-    if (process.env.FUZZ_TRACE) writeFileSync('test-results/fuzz-trace.txt', `seed ${seed} round ${i}`)
-    try {
-      await body(tools(seed), (file, type) => void (held = [file, type]), i)
-      expect(performance.now() - began, 'milliseconds taken').toBeLessThan(SLOW)
-    } catch (e) {
-      const [file, type] = held ?? [new Uint8Array(0), 'txt']
-      mkdirSync('tests/fuzz/failures', { recursive: true })
-      writeFileSync(`tests/fuzz/failures/tools-${seed}.${type}`, file)
-      throw new Error(`seed ${seed} (round ${i}): ${e instanceof Error ? e.message : String(e)}`, { cause: e })
-    }
-  }
-}
-/** Changes a file here and there: its bytes, or its words and numbers for others that could stand there. */
-function spoil(file: string, t: Tools, pieces: readonly string[]) {
-  for (let k = t.int(1, 4); k; k--) {
-    const at = t.int(0, file.length)
-    const kind = t.int(0, 4)
-    if (kind === 0) file = file.slice(0, at) + String.fromCharCode(t.int(0, 255)) + file.slice(at + 1)
-    else if (kind === 1) file = file.slice(0, at) + t.pick(pieces) + file.slice(at)
-    else if (kind === 2) file = file.slice(0, at) + file.slice(at + t.int(1, 200))
-    else if (kind === 3) file = file.slice(0, at) + file.slice(at, at + t.int(1, 400)) + file.slice(at)
-    else {
-      const all = [...file.matchAll(/-?\d+(?:\.\d+)?/g)]
-      const m = all.length ? t.pick(all) : null
-      if (m) file = file.slice(0, m.index) + t.pick(['0', '-1', '2147483648', '1e308', '99999999999', '0.00001', '']) + file.slice(m.index + m[0].length)
-    }
-  }
-  return file
-}
+import { ROUNDS, SEED, bytes, latin, rounds, spoil, type Tools } from '../helpers/rounds'
 
 let pdfs: string[] = []
 const fonts = Object.fromEntries(Object.entries(FACE_FILES).map(([f, n]) => [f, new Uint8Array(readFileSync(`node_modules/pdfjs-dist/standard_fonts/${n}`))])) as Record<Face, Uint8Array>

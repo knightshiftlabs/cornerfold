@@ -13,8 +13,14 @@ This file is the source for the public page at /changes.html, which is generated
 - Add text and shapes, a tool of its own: text in any of three fonts and any colour, pictures, boxes, circles, lines, arrows, and notes that other programs show as comments. Everything can be made larger or smaller, more or less solid, copied, put in front or behind, put on other pages, and changed again later. The same tools are in Fill and sign and in Highlight and draw.
 - Undo and redo inside the editor, also with Ctrl or Cmd and Z.
 - Zoom in the editors: with the buttons, with Ctrl and the wheel, or with two fingers.
+- Ask for signatures: say who signs, give each person their places for a signature, initials, name, date, text or a tick, and share or save the file with a message ready to send. Each person opens it in any PDF app, or in Fill and sign, which goes from one of their places to the next and fills in their name and the date. What they signed is then part of the page, and the places of the others stay open.
+- Digital signature: sign a PDF with your own certificate (.p12 or .pfx), shown on the page or not, with a reason and a place. Any later change to the file shows. Several people can sign one after another. If you have no certificate, one can be made here.
+- Check signatures: whether a signed PDF was changed since, who signed it and when, who vouches for the certificate, and the version that was signed, to save.
+- Initials and stamps in Fill and sign, next to signatures. Typed signatures come in four hands, and all of them in any ink.
+- After saving a file on a phone, or any device that can, Share hands it straight to another app.
 
 ### Changed
+- A place for a signature that is signed by hand is gone from the exported file, so that it isn't asked for again.
 - The tool finder puts the tool that is called what you typed first, so that Enter opens it.
 - Letters in the lines of a table that the page sets apart with a wide gap are no longer taken for one line in Edit text.
 
