@@ -135,6 +135,9 @@ export function planChange(line: Line, fonts: Record<string, FontLook>, to: stri
   // The gap there was between the last letter that goes and the next one stays: it is how the page spaces its letters.
   const shift = next ? startAt + wide - (p < q ? end(g[q - 1]) : startAt) : 0
 
+  /** Where each step's letters begin: they come in the order of the steps. */
+  const begins: number[] = []
+  g.forEach((l, i) => (begins[l.show] ??= i))
   const swaps: Swap[] = []
   let pen = 0
   for (let n = host.show; n < line.shows.length; n++) {
@@ -155,7 +158,11 @@ export function planChange(line: Line, fonts: Record<string, FontLook>, to: stri
         i = j + 1
       }
     }
-    const mine = (a: number, b: number, by: number) => g.slice(a, b).filter((l) => l.show === n && real(l)).map((l) => ({ l, x: l.x + by }))
+    const mine = (a: number, b: number, by: number) => {
+      const out: { l: Letter; x: number }[] = []
+      for (let i = Math.max(a, begins[n] ?? b); i < b && g[i].show === n; i++) if (real(g[i])) out.push({ l: g[i], x: g[i].x + by })
+      return out
+    }
     put(mine(0, p, 0))
     if (n === host.show && written.length) {
       go(startAt)

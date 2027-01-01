@@ -121,9 +121,14 @@ export function rewrite(content: string, swaps: readonly Swap[], shows: number, 
   }
   if (k !== shows || edits.length !== swaps.length) return null
   for (const o of silence) edits.push({ from: o.from, to: o.to, text: o.id === undefined ? `${o.tag} BMC` : `${o.tag} <</MCID ${o.id}>> BDC` })
-  let text = content
-  for (const e of edits.sort((a, b) => b.from - a.from)) text = `${text.slice(0, e.from)}${e.text}${text.slice(e.to)}`
-  return text
+  const text: string[] = []
+  let at = 0
+  for (const e of edits.sort((a, b) => a.from - b.from)) {
+    if (e.from < at) return null // two changes to one place
+    text.push(content.slice(at, e.from), e.text)
+    at = e.to
+  }
+  return text.join('') + content.slice(at)
 }
 
 /** What a page may use by name, as its own copy, so that no other page sharing it is touched. */
@@ -202,7 +207,8 @@ export async function changeText(doc: PDFDocument, index: number, change: TextCh
   // Lists that say what the old writing said, and are no longer asked for, would still be in the file.
   if (lists instanceof PDFDict) {
     const kept = lists.clone(doc.context)
-    for (const key of lists.keys()) if (says(key.decodeText()) && !next.includes(key.toString())) kept.delete(key)
+    const asked = new Set(next.match(/\/[^\s()<>[\]{}/%]+/g))
+    for (const key of lists.keys()) if (says(key.decodeText()) && !asked.has(key.toString())) kept.delete(key)
     own.set(N('Properties'), kept)
   }
   const data = new Uint8Array(next.length)

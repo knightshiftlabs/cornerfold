@@ -4,6 +4,7 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStre
 import { unzipSync } from 'fflate'
 import { installBrowserImageApis } from './helpers/canvas'
 import { createCanvas } from '@napi-rs/canvas'
+import type { WatermarkOptions } from '../src/lib/stampText'
 import { photoJpeg } from './helpers/fixtures'
 import { annotatedPdf, bookmarkedPdf, formPdf, inheritedRotationPdf, manyPagesPdf, mixedSizesPdf, photosPdf, scanPdf, textPdf } from './helpers/fixtures'
 
@@ -375,6 +376,7 @@ describe('page numbers and watermarks', () => {
     return out
   }
   const label = (page: Awaited<ReturnType<typeof seen>>[number], text: string) => page.items.find((i) => i.str === text)
+  const mark = (more: Partial<WatermarkOptions> = {}): WatermarkOptions => ({ text: 'DRAFT', look: { family: 'sans', color: '#737880' }, angle: 45, opacity: 0.2, spot: 'middle-center', size: 1, ...more })
 
   it('puts the number at the bottom centre of every page, upright, with the total', async () => {
     const s = pdf(await textPdf(3), 3)
@@ -440,7 +442,7 @@ describe('page numbers and watermarks', () => {
 
   it('draws a see-through watermark across the middle of each page, at 45 degrees as seen', async () => {
     const s = pdf(await textPdf(2), 2)
-    const m = await job('stamp', pages(s), [s], { stamps: { watermark: { text: 'CONFIDENTIAL', angle: 45, opacity: 0.2 } } })
+    const m = await job('stamp', pages(s), [s], { stamps: { watermark: mark({ text: 'CONFIDENTIAL' }) } })
     for (const p of await seen(m)) {
       const w = label(p, 'CONFIDENTIAL')!
       expect(w.angle).toBe(-45) // counter-clockwise as seen; screen y points down
@@ -449,15 +451,13 @@ describe('page numbers and watermarks', () => {
       expect(Math.abs(midX - p.w / 2)).toBeLessThan(30)
       expect(Math.abs(midY - p.h / 2)).toBeLessThan(30)
     }
-    const page = (await load(m)).getPage(0)
-    const states = page.node.Resources()!.lookup(PDFName.of('ExtGState'), PDFDict)
-    const alphas = states.keys().map((k) => Number(String((states.lookup(k, PDFDict) as PDFDict).get(PDFName.of('ca')))))
-    expect(alphas).toContain(0.2)
+    const states = (await load(m)).context.enumerateIndirectObjects().flatMap(([, o]) => (o instanceof PDFRawStream ? [o.dict.toString()] : []))
+    expect(states.filter((d) => /\/ca 0\.2\b/.test(d))).toHaveLength(1) // drawn once in the file, however many pages show it
   })
 
   it('a straight watermark on a turned page is level and centred as seen', async () => {
     const s = pdf(await mixedSizesPdf(), 4)
-    const [p] = await seen(await job('stamp', pages(s, [0], 90), [s], { stamps: { watermark: { text: 'DRAFT', angle: 0, opacity: 0.3 } } }))
+    const [p] = await seen(await job('stamp', pages(s, [0], 90), [s], { stamps: { watermark: mark({ angle: 0 }) } }))
     const w = label(p, 'DRAFT')!
     expect(w.angle).toBe(0)
     expect(Math.abs(w.x + w.width / 2 - p.w / 2)).toBeLessThan(2)
@@ -465,9 +465,50 @@ describe('page numbers and watermarks', () => {
 
   it('numbers and a watermark together', async () => {
     const s = pdf(await textPdf(2), 2)
-    const [first] = await seen(await job('stamp', pages(s), [s], { stamps: { numbers: NUMBERS, watermark: { text: 'COPY', angle: 45, opacity: 0.15 } } }))
+    const [first] = await seen(await job('stamp', pages(s), [s], { stamps: { numbers: NUMBERS, watermark: mark({ text: 'COPY' }) } }))
     expect(label(first, 'Page 1 of 2')).toBeDefined()
     expect(label(first, 'COPY')).toBeDefined()
+  })
+
+  it('puts a watermark where it was asked for, as seen, on the pages it was asked for, in the font and colour chosen', async () => {
+    const s = pdf(await textPdf(4), 4)
+    for (const turn of [0, 90, 180, 270]) {
+      const m = await job('stamp', pages(s, [0, 1, 2, 3], turn), [s], { stamps: { watermark: mark({ angle: 0, spot: 'bottom-right', size: 0.3, only: [1, 3], look: { family: 'serif', bold: true, italic: true, color: '#c81e1e' } }) } })
+      const all = await seen(m)
+      expect(all.map((p) => !!label(p, 'DRAFT'))).toEqual([false, true, false, true])
+      const w = label(all[1], 'DRAFT')!
+      expect([w.angle, all[1].w - (w.x + w.width) < 50, all[1].h - w.y < 50, w.width < all[1].w * 0.32]).toEqual([0, true, true, true])
+      const form = (await load(m)).context.enumerateIndirectObjects().flatMap(([, o]) => (o instanceof PDFRawStream && o.dict.toString().includes('/See') ? [Buffer.from(decodePDFRawStream(o).decode()).toString()] : []))
+      expect(form).toHaveLength(1)
+      expect(form[0]).toContain('0.7843 0.1176 0.1176 rg')
+      expect((await load(m)).context.enumerateIndirectObjects().some(([, o]) => o instanceof PDFDict && o.toString().includes('/Times-BoldItalic'))).toBe(true)
+    }
+  })
+
+  it('a picture as a watermark, all over the page and behind what is on it', async () => {
+    const s = pdf(await textPdf(1), 1)
+    const c = createCanvas(40, 20)
+    c.getContext('2d').fillRect(0, 0, 40, 20)
+    const logo = { bytes: new Uint8Array(c.toBuffer('image/png')), mime: 'image/png' as const, width: 40, height: 20 }
+    const m = await job('stamp', pages(s), [s], { stamps: { watermark: mark({ text: '', picture: logo, spot: 'all-over', size: 0.5, under: true }) } })
+    const page = (await load(m)).getPage(0)
+    const steps = (page.node.Contents() as PDFArray).asArray().map((r) => Buffer.from(decodePDFRawStream(page.doc.context.lookup(r) as PDFRawStream).decode()).toString('latin1'))
+    expect(steps[0].match(/\/Watermark-?\S* Do/g)!.length).toBeGreaterThan(8)
+    expect(steps[0]).toMatch(/^\/Artifact BMC/)
+    expect(steps.slice(1).join('')).not.toContain('Watermark')
+    expect((await seen(m))[0].items.length).toBe((await seen(await job('merge', pages(s), [s])))[0].items.length)
+  })
+
+  it('numbers a book: roman, in its own words, on the outer edges, and only on some pages', async () => {
+    const s = pdf(await textPdf(4), 4)
+    const on = async (more: object) => seen(await job('stamp', pages(s), [s], { stamps: { numbers: { ...NUMBERS, ...more } } }))
+    const own = await on({ format: 'words', words: '– {page} ({roman}) of {pages} –', only: [1, 2, 3], start: 8 })
+    expect(own.map((p) => p.items.map((i) => i.str).filter((t) => t.startsWith('–')))).toEqual([[], ['– 8 (viii) of 10 –'], ['– 9 (ix) of 10 –'], ['– 10 (x) of 10 –']])
+    const book = await on({ format: 'roman', position: 'bottom-right', facing: true, edge: 'far', look: { family: 'mono', color: '#1d4ed8' } })
+    const sides = book.map((p, i) => label(p, ['i', 'ii', 'iii', 'iv'][i])!).map((n, i) => (n.x > book[i].w / 2 ? 'right' : 'left'))
+    expect(sides).toEqual(['right', 'left', 'right', 'left'])
+    const [near, far] = [(await on({ format: 'n', edge: 'near' }))[0], (await on({ format: 'n', edge: 'far' }))[0]]
+    expect(near.h - label(near, '1')!.y).toBeLessThan(far.h - label(far, '1')!.y - 20)
   })
 
   it('works on photos placed on paper', async () => {

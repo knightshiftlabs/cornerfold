@@ -62,18 +62,27 @@ describe('text in any script', () => {
 })
 
 describe('watermarks, page numbers and marks in any script', () => {
+  const GREY = { family: 'sans', color: '#737880' } as const
+  /** How many different watermarks the pages show, and how many pictures those hold. */
+  async function drawnOnce(doc: PDFDocument) {
+    await doc.flush()
+    const marks = new Set(doc.getPages().map((p) => p.node.Resources()!.lookup(PDFName.of('XObject'), PDFDict).entries().find(([k]) => k.toString().startsWith('/Watermark'))![1]))
+    const pictures = [...marks].flatMap((m) => ((doc.context.lookup(m) as PDFRawStream).dict.lookup(PDFName.of('Resources'), PDFDict).lookup(PDFName.of('XObject')) as PDFDict | undefined)?.keys() ?? [])
+    return [marks.size, pictures.length]
+  }
   it('a watermark in Hindi and English is drawn on every page, and found by searching', async () => {
     const doc = await blank(2)
-    await applyStamps(doc, { watermark: { text: 'CONFIDENTIAL गोपनीय', angle: 45, opacity: 0.2 } })
-    for (const i of [0, 1]) expect(await picturesOn(doc, i)).toBe(1)
+    await applyStamps(doc, { watermark: { text: 'CONFIDENTIAL गोपनीय', look: GREY, angle: 45, opacity: 0.2, spot: 'middle-center', size: 1 } })
+    // Drawn once in the file, and shown from there on each page.
+    expect(await drawnOnce(doc)).toEqual([1, 1])
     const pages = await pdfText(await doc.save())
     for (const p of pages) expect(p).toMatch(/CONFIDENTIAL\s*गोपनीय/)
   })
 
   it('a Latin watermark stays plain text, with no picture', async () => {
     const doc = await blank()
-    await applyStamps(doc, { watermark: { text: 'DRAFT', angle: 0, opacity: 0.2 } })
-    expect(await picturesOn(doc)).toBe(0)
+    await applyStamps(doc, { watermark: { text: 'DRAFT', look: GREY, angle: 0, opacity: 0.2, spot: 'middle-center', size: 1 } })
+    expect(await drawnOnce(doc)).toEqual([1, 0])
     expect((await pdfText(await doc.save()))[0]).toContain('DRAFT')
   })
 

@@ -30,6 +30,8 @@ beforeEach(() => {
   useStore.setState({ sources: { a: { id: 'a', name: 'report', kind: 'pdf', bytes: new Uint8Array(1), pageCount: 3 } }, pages: pagesOf(3), selected: new Set(), toast: null, busy: null })
 })
 
+const WATERMARK = { text: 'DRAFT', look: { family: 'sans', color: '#737880' }, angle: 45, opacity: 0.2, spot: 'middle-center', size: 1 } as const
+
 describe('saving as images', () => {
   it('several pages become one ZIP, named in page order, at the detail chosen, with each page’s turn', async () => {
     await saveImages('jpg', 150)
@@ -117,13 +119,13 @@ describe('exporting with stamps', () => {
   })
 
   it('a watermark gets its own file name', async () => {
-    await exportStamped({ watermark: { text: 'DRAFT', angle: 45, opacity: 0.2 } })
+    await exportStamped({ watermark: WATERMARK })
     expect(download.mock.calls[0][1]).toBe('report-watermarked.pdf')
   })
 
   it('leaves the pages on the desk exactly as they were', async () => {
     const before = useStore.getState().pages
-    await exportStamped({ watermark: { text: 'DRAFT', angle: 45, opacity: 0.2 } })
+    await exportStamped({ watermark: WATERMARK })
     expect(useStore.getState().pages).toBe(before)
     expect(useStore.getState().past).toHaveLength(0)
   })
@@ -131,7 +133,7 @@ describe('exporting with stamps', () => {
   it('says so if it fails', async () => {
     // An answer the export can't use. (A mock that throws is reported by the test runner even when caught.)
     runJob.mockImplementation(async () => ({ files: [] }))
-    await exportStamped({ watermark: { text: 'DRAFT', angle: 45, opacity: 0.2 } })
+    await exportStamped({ watermark: WATERMARK })
     expect(toast()).toMatchObject({ tone: 'error' })
     expect(useStore.getState().busy).toBeNull()
   })

@@ -2,13 +2,13 @@ import { specialKind } from './pdfKind'
 import { ZipTooLargeError } from './safeZip'
 import type { UnlockResult } from './unlock'
 import { useStore, type Page, type Source } from './store'
-import { isCancelled } from './cancel'
+import { isCancelled, throwIfCancelled } from './cancel'
 import { MOST_PAGES, OFFICE_TROUBLE, TOO_LONG, type OfficeTrouble } from './fileTrouble'
 import type { Office } from './officeNotes'
 import { EngineError, openPdf, releaseSource } from './pdf'
 import { contains, plain } from './bytes'
 import { stage } from './motion'
-import { getWorker, layoutInWorker, officeInWorker, unlockInWorker, unlockOfficeInWorker } from './engine'
+import { getWorker, layoutInWorker, officeInWorker, readWebInWorker, unlockInWorker, unlockOfficeInWorker } from './engine'
 import { askRestricted, questionsFor } from './passwords'
 import { stripJpegMetadata } from './jpeg'
 import { NoDecoderError, decodePicture } from './heic'
@@ -282,13 +282,20 @@ async function convertOffice(f: File, kind: Office): Promise<{ bytes: Uint8Array
 
 /** A saved web page as a PDF to read. Nothing in it is run, and nothing it points to is fetched (webRead.ts). */
 async function convertWeb(f: File, archive: boolean): Promise<{ bytes: Uint8Array; note: string | null }> {
-  const { readWebPage, describeWebPage, NotWebError } = await part(import('./webRead'))
-  const read = await readWebPage(new Uint8Array(await f.arrayBuffer()), archive, async (bytes, type) => {
-    const p = await normalizeImage(new File([plain(bytes)], 'picture', { type: type.startsWith('image/') ? type : 'image/png' }))
-    return { bytes: p.bytes, type: p.mime, width: p.width, height: p.height }
-  }).catch((e: unknown) => {
-    throw e instanceof NotWebError ? new OfficeError(`Couldn’t find anything to read in ${f.name}. It may be empty, damaged, or a page that only works on the web.`) : e
-  })
+  const { withPictures, describeWebPage, NOT_WEB } = await part(import('./webPage'))
+  const read = await readWebInWorker(new Uint8Array(await f.arrayBuffer()), archive)
+    .then((page) =>
+      withPictures(page, async (bytes, type) => {
+        throwIfCancelled()
+        const p = await normalizeImage(new File([plain(bytes)], 'picture', { type: type.startsWith('image/') ? type : 'image/png' })).catch(() => null)
+        return p && { bytes: p.bytes, type: p.mime, width: p.width, height: p.height }
+      }),
+    )
+    .catch((e: unknown) => {
+      if (isCancelled(e) || !(e instanceof Error)) throw e
+      if (/import|module script/i.test(e.message)) throw new EngineError() // its code couldn't be fetched
+      throw e.message === NOT_WEB ? new OfficeError(`Couldn’t find anything to read in ${f.name}. It may be empty, damaged, or a page that only works on the web.`) : e
+    })
   const made = await layoutInWorker(read.blocks, read.setup).catch((e: unknown) => {
     throw e instanceof Error && e.message === TOO_LONG ? new OfficeError(`${f.name} comes to more pages than Cornerfold can open (the limit is ${MOST_PAGES.toLocaleString('en')}).`) : e
   })
@@ -403,7 +410,8 @@ function hasTransparency(bmp: ImageBitmap) {
   return false
 }
 
-async function normalizeImage(f: File) {
+/** A picture as a PNG or JPEG without hidden details, whatever it was: for pages, and for logos and pictures put on them. */
+export async function normalizeImage(f: File) {
   const buf = await f.arrayBuffer()
   // The size is in the file's header, so a picture that claims to be enormous is refused before anything is decoded,
   // and the ones that are let through take turns, so only a few million pixels are being decoded at any moment.

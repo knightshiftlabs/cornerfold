@@ -1,6 +1,7 @@
 // Files made to attack the page that opens them. Every name and every word in a file is someone else's text: it must
 // show as text, never run, and never make the page ask for anything. (The fixtures fail any test in which the page
 // makes a request it shouldn't, or logs an error.)
+import { readFileSync } from 'node:fs'
 import { strToU8, zipSync } from 'fflate'
 import { PDFDocument } from '@cantoo/pdf-lib'
 import { sampleDocx } from '../helpers/word'
@@ -101,4 +102,104 @@ test('a name that tries to climb out of a folder gives plain names inside the zi
   const names = Object.keys(unzip(out.bytes))
   expect(names).toHaveLength(2)
   for (const n of [...names, out.name]) expect(n).not.toMatch(/\.\.|[/\\]/)
+})
+
+test('a saved page made to flood the page it is opened in does no such thing, and its pictures are kept however often they come', async ({ page, app }) => {
+  await app.open()
+  // A heartbeat: how long the page on screen was ever held up.
+  await page.evaluate(() => {
+    const w = window as unknown as { __longest: number }
+    let last = performance.now()
+    w.__longest = 0
+    setInterval(() => {
+      const now = performance.now()
+      w.__longest = Math.max(w.__longest, now - last)
+      last = now
+    }, 20)
+  })
+  const flood = {
+    'cells.html': `<table>${`<tr>${'<td rowspan=1000 colspan=12>a'.repeat(3)}`.repeat(6000)}</table>`, // 200 million cells, if they were made
+    'left-open.html': Array.from({ length: 20_000 }, (_, i) => `<p><font size=${i}>w`).join(''), // 400 million elements
+    'spaces.html': `<p>a${' '.repeat(3_000_000)}b`,
+  }
+  await addFiles(page, Object.entries(flood).map(([name, text]) => ({ name, mimeType: 'text/html', buffer: Buffer.from(text) })))
+  await expect(app.notice()).toContainText('left-open.html', { timeout: 60_000 })
+  await expect(app.cards().first()).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { __longest: number }).__longest)).toBeLessThan(5000)
+  const dot = (color: string) => `<img width="80" height="40" src="data:image/svg+xml,x"><img width="80" height="40" src="data:image/png;base64,${color}">`
+  const [red, blue] = ['iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC']
+  await app.open()
+  await addFiles(page, [{ name: 'twice.html', mimeType: 'text/html', buffer: Buffer.from(`<h1>Twice</h1>${dot(red)}<p>and</p>${dot(blue)}<p>again</p>${dot(red)}`) }])
+  await expect(app.cards()).toHaveCount(1, { timeout: 30_000 })
+  const { bytes } = await app.exportPdf()
+  const drawn = (await PDFDocument.load(bytes)).getPages()[0].node.Resources()!.toString()
+  expect(drawn.match(/Picture/g)!.length).toBeGreaterThanOrEqual(3)
+})
+
+test('a file that unpacks to far more than it should is refused behind a password too', async ({ page, app }) => {
+  await app.open()
+  await addFiles(page, [{ name: 'bomb.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: readFileSync('tests/fixtures/office/locked-bomb.docx') }])
+  await app.dialog().locator('#lock-password').fill('secret123')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText(/bomb\.docx unpacks to far more/)).toBeVisible({ timeout: 30_000 })
+  await app.add('report.pdf')
+  await app.thumbnails(4)
+})
+
+/** Makes the engine swallow one kind of question, as if it were stuck, or fall over when asked. */
+const sabotage = (page: Page) =>
+  page.addInitScript(() => {
+    const w = window as unknown as { __stuck?: string; __crash?: string }
+    const send = Worker.prototype.postMessage
+    Worker.prototype.postMessage = function (this: Worker, message: unknown, transfer?: Transferable[]) {
+      const op = (message as { op?: string })?.op
+      if (op && op === w.__stuck) return
+      if (op && op === w.__crash) return void setTimeout(() => this.dispatchEvent(new ErrorEvent('error')), 50)
+      return send.call(this, message, transfer as Transferable[])
+    } as typeof Worker.prototype.postMessage
+  })
+
+test('a text change that gets stuck can be stopped, and one that fails leaves the page as it was', async ({ page, app }) => {
+  await sabotage(page)
+  await app.open()
+  await app.add('editable.pdf')
+  await app.tool(/Edit text/)
+  const editor = page.getByRole('dialog', { name: 'Edit text' })
+  const change = async (to: string) => {
+    await editor.getByRole('button', { name: 'Due on 14 March 2026', exact: true }).click()
+    await editor.getByRole('textbox').fill(to)
+    await editor.getByRole('textbox').press('Enter')
+  }
+  await page.evaluate(() => void ((window as unknown as { __stuck?: string }).__stuck = 'edit-text'))
+  await change('Due on 15 March 2026')
+  await editor.getByRole('button', { name: 'Stop' }).click()
+  await expect(editor.getByRole('status').last()).toHaveText('Stopped. Nothing was changed.')
+  await page.evaluate(() => Object.assign(window, { __stuck: undefined, __crash: 'edit-text' }))
+  await change('Due on 16 March 2026')
+  await expect(editor.getByRole('status').last()).toContainText('engine stopped')
+  await page.evaluate(() => Object.assign(window, { __crash: undefined }))
+  await change('Due on 17 March 2026')
+  await expect(editor.getByRole('button', { name: 'Due on 17 March 2026', exact: true })).toBeVisible()
+  await editor.getByRole('button', { name: 'Done' }).click()
+  const words = (await seenText((await app.exportPdf()).bytes))[0].items.map((i) => i.str).join(' ')
+  expect(words).toContain('Due on 17 March 2026')
+})
+
+test('reading a saved page, and making a PDF/A, can be cancelled while stuck, and work the next time', async ({ page, app }) => {
+  await sabotage(page)
+  await app.open()
+  await page.evaluate(() => void ((window as unknown as { __stuck?: string }).__stuck = 'read-web'))
+  const article = { name: 'tea.html', mimeType: 'text/html', buffer: Buffer.from('<h1>Tea</h1><p>It was raining.</p>') }
+  await addFiles(page, [article])
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(app.cards()).toHaveCount(0)
+  await page.evaluate(() => void ((window as unknown as { __stuck?: string }).__stuck = 'archive'))
+  await addFiles(page, [article])
+  await app.thumbnails(1)
+  await app.tool(/Save for archiving/)
+  await app.dialog().getByRole('button', { name: 'Make the PDF/A' }).click()
+  await app.dialog().getByRole('button', { name: 'Cancel' }).click()
+  await page.evaluate(() => void ((window as unknown as { __stuck?: string }).__stuck = undefined))
+  await app.dialog().getByRole('button', { name: 'Make the PDF/A' }).click()
+  await expect(app.dialog().getByRole('button', { name: 'Save the PDF/A' })).toBeVisible({ timeout: 30_000 })
 })

@@ -35,6 +35,32 @@ describe('finding the blanks', () => {
     expect(findBlanks(parts, first)).toEqual([])
   })
 
+  it('comes to an end on a table under a double line (it went round for ever)', () => {
+    const across = [100, 102.5, 130, 160].map((y) => ({ x1: 50, y1: y, x2: 350, y2: y }))
+    const down = [50, 200, 350].map((x) => ({ x1: x, y1: 100, x2: x, y2: 160 }))
+    const found = findBlanks({ width: 600, height: 800, words: [], rules: [...across, ...down], fills: [], pictures: [] })
+    expect(found.map((b) => [b.type, b.name, Math.round(b.y)])).toEqual([['text', 'Text', 104], ['text', 'Text', 104], ['text', 'Text', 131], ['text', 'Text', 131]])
+  })
+
+  it('stays quick on pages made of thousands of boxes, words and blanks', () => {
+    const grid = (nx: number, ny: number, w: number, h: number) => [...Array.from({ length: nx + 1 }, (_, i) => ({ x1: 20 + i * w, y1: 20, x2: 20 + i * w, y2: 20 + ny * h })), ...Array.from({ length: ny + 1 }, (_, i) => ({ x1: 20, y1: 20 + i * h, x2: 20 + nx * w, y2: 20 + i * h }))]
+    const word = (str: string, x: number, y: number) => ({ str, x, y, width: str.length * 4, size: 8 })
+    const words = (n: number, str: string) => Array.from({ length: n }, (_, i) => word(str, 20 + (i % 50) * 200, 20 + Math.floor(i / 50) * 12))
+    const pages = [
+      { rules: grid(60, 80, 30, 12), words: words(4000, 'Name') },
+      { rules: grid(200, 290, 30, 12), words: words(20_000, 'x') },
+      { rules: [], words: words(50_000, 'Name: ________ of') },
+      { rules: [], words: [word('☐'.repeat(50_000), 20, 50)] },
+      { rules: [], words: [word(`${'-'.repeat(200_000)}x ☐ y`, 20, 50)] },
+      { rules: Array.from({ length: 50_000 }, (_, i) => ({ x1: 20, y1: i / 10, x2: 400, y2: i / 10 })), words: words(2000, 'Name') },
+    ]
+    for (const [i, p] of pages.entries()) {
+      const t = performance.now()
+      expect(findBlanks({ width: 12_000, height: 6000, fills: [], pictures: [], ...p } as never).length).toBeLessThanOrEqual(400)
+      expect(performance.now() - t, `page ${i}`).toBeLessThan(3000)
+    }
+  })
+
   it('stays quick on a page of thousands of lines', () => {
     const rules = Array.from({ length: 6000 }, (_, i) => (i % 2 ? { x1: i / 10, y1: 0, x2: i / 10, y2: 800 } : { x1: 0, y1: i / 8, x2: 600, y2: i / 8 }))
     const t = performance.now()
