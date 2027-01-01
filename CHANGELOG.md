@@ -8,6 +8,8 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.39.0] - 2027-01-01
+
 ### Added
 - Watermarks can be a picture, such as a logo, and not only words. Put one in any of nine places or repeat it all over the page, turn it six ways, set its size and strength, choose the font and colour, place it behind what is on the page, and pick which pages get it.
 - Page numbers in your own words, or as i, ii, iii; in any of three fonts, bold or italic, in any colour; nearer to the edge or further from it; on some pages only; and on the outer edges of a book's facing pages. Headers and footers have the fonts and colours too.
