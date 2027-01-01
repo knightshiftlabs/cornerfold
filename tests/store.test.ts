@@ -82,7 +82,7 @@ describe('freeing memory (regression: deleted files were kept forever)', () => {
 })
 
 describe('letting go of signatures and form answers that nothing uses', () => {
-  const sig = (id: string) => ({ id, png: new Uint8Array(4), width: 10, height: 5 })
+  const sig = (id: string) => ({ id, bytes: new Uint8Array(4), mime: 'image/png' as const, width: 10, height: 5 })
   const mark = (imageId: string) => ({ id: `m-${imageId}`, kind: 'image' as const, x: 0.1, y: 0.1, w: 0.2, h: 0.1, imageId })
   const ids = () => Object.keys(useStore.getState().markImages).sort()
   beforeEach(() => {

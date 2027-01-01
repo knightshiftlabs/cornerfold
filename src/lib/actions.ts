@@ -2,8 +2,9 @@ import { useStore } from './store'
 import { DAMAGED } from './fileTrouble'
 import { runJob } from './engine'
 import { ingestFiles } from './ingest'
-import { plain } from './bytes'
+import { download } from './download'
 import { hasRedactions } from './marks'
+import { saveAndSay } from './share'
 
 /** Actions apply to the selection, or to everything when nothing is selected. */
 export function targets() {
@@ -29,17 +30,6 @@ export function baseName(pageList: { sourceId: string }[]) {
   return pages.some((p) => p.sourceId === id && hasRedactions(p.marks)) ? cleanName(name) : name
 }
 
-export function download(bytes: Uint8Array, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([plain(bytes)], { type }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 30_000)
-}
-
 export const message = (e: unknown) => {
   const text = e instanceof Error ? e.message : String(e)
   // What the PDF engine says about a file it can't follow is no use to anyone; say what it means.
@@ -57,8 +47,7 @@ export async function exportPdf() {
   useStore.setState({ exporting: 0 })
   try {
     const [file] = (await runJob('merge', list, name, undefined, (exporting) => useStore.setState({ exporting }))).files
-    download(file.bytes, file.name, 'application/pdf')
-    st.notify(`Exported ${file.name}`)
+    saveAndSay(file.bytes, file.name, 'application/pdf', `Exported ${file.name}`)
     useStore.setState({ exporting: 'saved' })
     setTimeout(() => useStore.getState().exporting === 'saved' && useStore.setState({ exporting: null }), 1800)
   } catch (e) {

@@ -26,6 +26,10 @@ const openForm = () => {
   openSign()
   useStore.setState({ tool: 'form' })
 }
+const openAsk = () => {
+  openSign()
+  useStore.setState({ tool: 'ask' })
+}
 const openEdit = () => {
   openSign()
   useStore.setState({ tool: 'edit' })
@@ -65,9 +69,13 @@ const OPENERS: Record<string, () => void> = {
   },
   '/page-numbers': tool('numbers'),
   '/header-footer': tool('bands'),
+  '/add-text': openSign,
+  '/digital-signature': tool('certify'),
+  '/check-signatures': tool('signatures'),
   '/highlight': openSign,
   '/edit-text': openEdit,
   '/make-form': openForm,
+  '/request-signatures': openAsk,
   '/watermark': tool('watermark'),
   '/metadata': tool('details'),
   '/compress': () => useStore.getState().setCompressOpen(true),

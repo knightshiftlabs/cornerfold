@@ -134,6 +134,20 @@ What was tried against the tools added after 1.37.0, away from the live site:
   their own (parse5), which can't run or load anything. Pages with scripts, trackers, frames and redirects in them made no
   request in any browser test. Size, depth and number of parts are limited.
 
+## New tools (1 January 2027)
+
+- **Digital signature.** The key file and its password go to the export engine, which has no way to the network, and are
+  forgotten when the panel is closed. The key itself becomes one the browser keeps and won't hand out. 6,000 key files and signed PDFs changed
+  at random were opened, signed and checked: each got an answer, in time. What a key file can ask for (depth, number of
+  parts, rounds of hashing) is limited. Old ciphers can only open files, never lock one. OpenSSL, pdfsig, qpdf and pyHanko
+  found the signatures made here good.
+- **Check signatures.** Against the known ways to fake a signed PDF: a signature has to cover the whole file but for its
+  own digits, with nothing else in the gap; anything added behind it is said; and the reason, place and time shown are
+  those that were signed, not ones put in their place later. None of those 6,000 changes to what was signed passed as
+  good. It can't know whether a certificate was withdrawn, and says so; a certificate that nobody vouches for is marked.
+- **Ask for signatures.** Names of people become names of form fields. They are shown as text, never as code. A name
+  that looks like another person's can't be told apart by Cornerfold: a hand signature says who signed no more than ink does.
+
 ## Looked at and left as it is
 
 - **Cross-origin isolation** (`Cross-Origin-Embedder-Policy`). It would give the page more, not less: shared memory and

@@ -6,7 +6,7 @@ const download = vi.fn()
 const openPdf = vi.fn(async () => ({ numPages: 1 }))
 vi.mock('../src/lib/engine', () => ({ runJob: (...a: unknown[]) => runJob(...a), getWorker: () => {} }))
 vi.mock('../src/lib/pdf', () => ({ openPdf: (...a: unknown[]) => openPdf(...(a as [])), getThumb: vi.fn(), EngineError: class extends Error {}, releaseSource: () => {} }))
-vi.mock('../src/lib/actions', async (original) => ({ ...(await original<typeof import('../src/lib/actions')>()), download: (...a: unknown[]) => download(...a) }))
+vi.mock('../src/lib/download', () => ({ download: (...a: unknown[]) => download(...a) }))
 ;(globalThis as Record<string, unknown>).matchMedia = () => ({ matches: false })
 
 const { chunks, duplicateSelected, insertBlankPage, reverseOrder, selectIndices, splitBy } = await import('../src/lib/pageTools')

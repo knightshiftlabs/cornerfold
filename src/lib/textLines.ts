@@ -1,7 +1,7 @@
 // The lines of writing on a page, letter by letter, for changing what they say (Edit text). Each letter knows which
 // drawing step wrote it, so that the engine (textEdit.ts) can change that step and leave everything else as it is. Read
 // from the list of drawing steps pdf.js makes; no browser needed.
-type Matrix = [number, number, number, number, number, number]
+export type Matrix = [number, number, number, number, number, number]
 
 export interface Letter {
   /** What it stands for: usually one letter, more for ones joined in one sign ("fi"). */
@@ -28,9 +28,17 @@ export interface Show {
   extraSpace: number
   font: string
   codes: number[]
+  /** Where the step stands in the page's own measure: its text matrix as it starts, and the one around it. */
+  tm: Matrix
+  ctm: Matrix
+  /** The letter size as the page sets it, and how much wider than usual (1). What is seen also depends on the two above. */
+  size: number
+  hscale: number
 }
 export interface FontLook {
   name: string
+  /** A step written in it, by which the engine finds what the page calls it. */
+  k: number
   serif: boolean
   mono: boolean
   /** Its letters have numbers of their own, so that even a space gets no word spacing. */
@@ -49,6 +57,11 @@ export interface Line {
   shows: Show[]
   /** The step after the last goes on where that one ended, so it must still end there. */
   followed: boolean
+  /** #rrggbb; nothing for a pattern or the like. */
+  color: string
+  /** As it looks: by its font, or because the page thickens or slants it. */
+  bold: boolean
+  italic: boolean
   /** Why it can't be changed, if it can't: `inside` is writing in a drawing the page uses as a whole. */
   fixed?: 'script' | 'turned' | 'drawn' | 'inside'
 }
@@ -59,6 +72,8 @@ export interface PageLines {
   shows: number
   /** Letters that are there but don't show, as over a scan. */
   hidden: number
+  /** Turns the page's own measure into points from the top left of it as seen. */
+  view: Matrix
 }
 
 interface PdfFont {
@@ -77,7 +92,15 @@ interface PdfFont {
 }
 type Glyph = number | { originalCharCode?: number; unicode?: string; width?: number; isSpace?: boolean; isInFont?: boolean } | null
 
-const times = (m: Matrix, n: Matrix): Matrix => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3], m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]]
+export const times = (m: Matrix, n: Matrix): Matrix => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3], m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]]
+/** The matrix that undoes another; null when that one flattens everything. */
+export function undone(m: Matrix): Matrix | null {
+  const d = m[0] * m[3] - m[1] * m[2]
+  if (!Number.isFinite(1 / d)) return null
+  return [m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, (m[2] * m[5] - m[3] * m[4]) / d, (m[1] * m[4] - m[0] * m[5]) / d]
+}
+export const isBold = (name: string) => /bold|black|heavy|demi/i.test(name)
+export const isItalic = (name: string) => /italic|oblique|slanted/i.test(name)
 /** Scripts written from the right, or whose letters join and change places: one letter can't be changed by itself. */
 const JOINING = /[\u0590-\u08ff\u0900-\u0dff\u0e00-\u109f\u1780-\u17ff\ufb1d-\ufdff\ufe70-\ufeff]/
 const MOST_SHOWS = 60_000
@@ -102,7 +125,8 @@ function knownLetters(font: PdfFont): FontLook['letters'] {
 }
 
 export function readLines(steps: { fnArray: ArrayLike<number>; argsArray: ArrayLike<unknown> }, OPS: Record<string, number>, view: readonly number[], fontOf: (id: string) => PdfFont | null): PageLines {
-  const out: PageLines = { lines: [], fonts: {}, shows: 0, hidden: 0 }
+  const out: PageLines = { lines: [], fonts: {}, shows: 0, hidden: 0, view: view.slice(0, 6) as Matrix }
+  const back = undone(out.view) ?? [1, 0, 0, 1, 0, 0]
   const looks = new Map<string, { font: PdfFont | null; unit: number }>()
   interface State {
     m: Matrix
@@ -114,14 +138,19 @@ export function readLines(steps: { fnArray: ArrayLike<number>; argsArray: ArrayL
     leading: number
     rise: number
     mode: number
+    fill: string
+    stroke: string
   }
-  let s: State = { m: view.slice(0, 6) as Matrix, size: 0, font: '', hscale: 1, charSpace: 0, wordSpace: 0, leading: 0, rise: 0, mode: 0 }
+  let s: State = { m: out.view, size: 0, font: '', hscale: 1, charSpace: 0, wordSpace: 0, leading: 0, rise: 0, mode: 0, fill: '#000000', stroke: '#000000' }
   const saved: State[] = []
   let text: Matrix = [1, 0, 0, 1, 0, 0]
   let lineAt: Matrix = text
   let placed = true
   let deep = 0
   let line: Line | null = null
+  /** The steps that go on where the one before them ended. */
+  const goingOn = new Set<number>()
+  const color = (args: unknown[]) => (typeof args[0] === 'string' ? args[0] : '')
   const move = (x: number, y: number) => {
     lineAt = times([1, 0, 0, 1, x, y], lineAt)
     text = lineAt
@@ -133,7 +162,7 @@ export function readLines(steps: { fnArray: ArrayLike<number>; argsArray: ArrayL
     if (looks.has(id)) return
     const font = fontOf(id)
     looks.set(id, { font, unit: font?.fontMatrix?.[0] ?? 0.001 })
-    out.fonts[id] = { name: font?.name ?? '', serif: !!font?.isSerifFont, mono: !!font?.isMonospace, numbered: !!font?.composite, letters: font ? knownLetters(font) : {} }
+    out.fonts[id] = { name: font?.name ?? '', k: -1, serif: !!font?.isSerifFont, mono: !!font?.isMonospace, numbered: !!font?.composite, letters: font ? knownLetters(font) : {} }
   }
 
   const show = (glyphs: Glyph[]) => {
@@ -143,11 +172,14 @@ export function readLines(steps: { fnArray: ArrayLike<number>; argsArray: ArrayL
     const across = Math.hypot(m[0], m[1])
     // Level as seen: the view turns the page upside down, so letters stand up when their own up is the page's down.
     const level = Math.abs(m[1]) < 0.02 * Math.abs(m[0]) && m[0] > 0 && m[3] * s.size < 0
-    const size = Math.abs(s.size) * Math.hypot(m[2], m[3])
+    // How tall the letters are, straight up from the line they stand on, whether they lean or not.
+    const size = across ? (Math.abs(s.size) * Math.abs(m[0] * m[3] - m[1] * m[2])) / across : 0
     const y = m[5] + s.rise * m[3]
     const start = m[4]
     const em = s.size * s.hscale * across
-    const now: Show = { k, start, end: start, placed, em, extra: s.charSpace * s.hscale * across, extraSpace: s.wordSpace * s.hscale * across, font: s.font, codes: [] }
+    const now: Show = { k, start, end: start, placed, em, extra: s.charSpace * s.hscale * across, extraSpace: s.wordSpace * s.hscale * across, font: s.font, codes: [], tm: text, ctm: times(s.m, back), size: s.size, hscale: s.hscale }
+    if (k >= 0 && !placed) goingOn.add(k)
+    if (k >= 0 && out.fonts[s.font]?.k === -1) out.fonts[s.font].k = k
     placed = false
     const letters: Letter[] = []
     let x = start
@@ -170,10 +202,12 @@ export function readLines(steps: { fnArray: ArrayLike<number>; argsArray: ArrayL
     if (!letters.length || !(size >= 1.5) || ![start, x, y, size].every(Number.isFinite)) return
     if (s.mode === 3 || s.mode === 7) return void out.hidden++
     const last = line?.shows.at(-1)
-    const gap = start - (last?.end ?? 0)
+    const gap = letters[0].x - (last?.end ?? 0)
     const goesOn = line && last && last.k === (deep ? -1 : k - 1) && level && (!line.fixed || (deep && line.fixed === 'inside')) && Math.abs(line.y - y) < Math.max(0.6, size * 0.06) && gap > -size * 0.5 && gap < size * 1.5 && Math.abs(line.size - size) < size * 0.35
     if (!goesOn) {
-      line = { text: '', x: letters[0].x, y, w: 0, size, letters: [], shows: [], followed: false }
+      const name = out.fonts[s.font]?.name ?? ''
+      // Writing that is filled and outlined is thickened so; one whose upright strokes lean is slanted so.
+      line = { text: '', x: letters[0].x, y, w: 0, size, letters: [], shows: [], followed: false, color: s.mode === 1 ? s.stroke : s.fill, bold: isBold(name) || s.mode === 2, italic: isItalic(name) || (level && Math.abs(m[2]) > 0.1 * Math.abs(m[3])) }
       out.lines.push(line)
     }
     const l = line!
@@ -185,9 +219,9 @@ export function readLines(steps: { fnArray: ArrayLike<number>; argsArray: ArrayL
       if (before && open > size * 0.17 && before.char.trim() && g.char.trim()) l.letters.push({ char: ' ', code: -1, x: before.x + before.w, w: open, show: n, at: -1 })
       l.letters.push({ ...g, show: n })
     }
-    if (!level) l.fixed = 'turned'
+    if (deep) l.fixed = 'inside'
     else if (odd) l.fixed = 'drawn'
-    else if (deep) l.fixed = 'inside'
+    else if (!level) l.fixed = 'turned'
   }
 
   const { fnArray, argsArray } = steps
@@ -207,6 +241,10 @@ export function readLines(steps: { fnArray: ArrayLike<number>; argsArray: ArrayL
       case OPS.setLeading: s.leading = -n[0]; break // prettier-ignore
       case OPS.setTextRise: s.rise = n[0]; break // prettier-ignore
       case OPS.setTextRenderingMode: s.mode = n[0]; break // prettier-ignore
+      case OPS.setFillRGBColor: s.fill = color(args); break // prettier-ignore
+      case OPS.setStrokeRGBColor: s.stroke = color(args); break // prettier-ignore
+      case OPS.setFillColorN:
+      case OPS.setFillTransparent: s.fill = ''; break // prettier-ignore
       case OPS.setFont: setFont(String(args[0]), n[1]); break // prettier-ignore
       case OPS.setGState:
         for (const [k, v] of (args[0] as [string, unknown][] | null) ?? []) if (k === 'Font' && Array.isArray(v)) setFont(String(v[0]), Number(v[1]))
@@ -234,7 +272,7 @@ export function readLines(steps: { fnArray: ArrayLike<number>; argsArray: ArrayL
         break
     }
   }
-  for (const [i, l] of out.lines.entries()) {
+  for (const l of out.lines) {
     // Letters all set wide apart: the gaps are how the line is set, not spaces, but for the ones wider still.
     const left = (g: Letter) => g.code < 0 && g.at < 0
     const gaps = l.letters.filter(left)
@@ -247,9 +285,32 @@ export function readLines(steps: { fnArray: ArrayLike<number>; argsArray: ArrayL
     l.w = last.x + last.w - l.x
     if (!l.fixed && JOINING.test(l.text)) l.fixed = 'script'
     else if (!l.fixed && l.text.includes('\ufffd')) l.fixed = 'drawn'
-    const next = out.lines[i + 1]?.shows[0]
-    l.followed = !!next && next.k === l.shows.at(-1)!.k + 1 && !next.placed
+    l.followed = goingOn.has(l.shows.at(-1)!.k + 1)
   }
   out.lines = out.lines.filter((l) => l.text.trim())
   return out
+}
+
+/** Lines whose place and look can be changed, if not always their words. */
+export const canMove = (l: Line) => !l.fixed || l.fixed === 'script' || l.fixed === 'turned'
+
+/** The paragraph a line is in, by their places: lines of its size right above and below it, one under the other. */
+export function paragraphOf(lines: readonly Line[], i: number): number[] {
+  const out = [i]
+  const from = lines[i]
+  if (!canMove(from) || from.fixed === 'turned') return out
+  for (const way of [-1, 1]) {
+    for (let at = from; ; ) {
+      let best = -1
+      for (const [n, l] of lines.entries()) {
+        const down = (l.y - at.y) * way
+        const under = Math.min(l.x + l.w, at.x + at.w) - Math.max(l.x, at.x) > 0.3 * Math.min(l.w, at.w)
+        if (canMove(l) && l.fixed !== 'turned' && down > at.size * 0.5 && down < at.size * 1.8 && under && Math.abs(l.size - from.size) < from.size * 0.08 && !out.includes(n) && (best < 0 || down < (lines[best].y - at.y) * way)) best = n
+      }
+      if (best < 0) break
+      out.push(best)
+      at = lines[best]
+    }
+  }
+  return out.sort((a, b) => a - b)
 }

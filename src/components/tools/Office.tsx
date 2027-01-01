@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { download, message } from '../../lib/actions'
+import { message } from '../../lib/actions'
+import { download } from '../../lib/download'
 import { cancelWork, isCancelled } from '../../lib/cancel'
 import { describeOffice, toOffice, TYPES, type Kind, type OfficeResult } from '../../lib/office'
 import { useStore } from '../../lib/store'

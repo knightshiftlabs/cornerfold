@@ -1,7 +1,7 @@
 // The tool panels. Loaded only when a tool is first opened, so they cost nothing on the first screen.
 import { lazy, useMemo, useState } from 'react'
 import { collectMarkdown, collectText, exportProtected, exportStamped, saveImages, savePictures } from '../../lib/exporters'
-import { download } from '../../lib/actions'
+import { download } from '../../lib/download'
 import { describePaper, placeImage, type Paper } from '../../lib/paper'
 import { chunks, selectIndices, splitBy } from '../../lib/pageTools'
 import { everyNth, formatRanges, parseGroups, parseRanges } from '../../lib/ranges'
@@ -26,6 +26,9 @@ import { BandsPanel, NumbersPanel, WatermarkPanel } from './Stamps'
 // Reading a page's structure and writing Word and Excel files is a good deal of code: it comes when it is asked for.
 const ArchivePanel = lazy(() => import('./Archive'))
 const OfficePanel = lazy(() => import('./Office'))
+// Few sign with a certificate, and what it takes is of no use to anyone else.
+const CertifyPanel = lazy(() => import('./Certify'))
+const CheckSignatures = lazy(() => import('./CheckSignatures'))
 
 export default function Tools() {
   const tool = useStore((s) => s.tool)
@@ -35,10 +38,13 @@ export default function Tools() {
   if (tool === 'preview') return <Preview />
   if (tool === 'sign') return <FillSign />
   if (tool === 'edit') return <EditText />
-  if (tool === 'form') return <FormMaker />
+  if (tool === 'form') return <FormMaker key="form" />
+  if (tool === 'ask') return <FormMaker key="ask" asking />
   if (tool === 'images') return <ImagesPanel />
   if (tool === 'word' || tool === 'excel' || tool === 'powerpoint') return <OfficePanel key={tool} kind={tool} />
   if (tool === 'archive') return <ArchivePanel />
+  if (tool === 'certify') return <CertifyPanel />
+  if (tool === 'signatures') return <CheckSignatures />
   if (tool === 'text') return <TextPanel />
   if (tool === 'numbers') return <NumbersPanel />
   if (tool === 'bands') return <BandsPanel />

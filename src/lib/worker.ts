@@ -4,12 +4,13 @@ import { drawSheets } from './sheetDraw'
 import { rebuildPdf } from './rebuild'
 import { disarm } from './disarm'
 import { carryLayers, markLayers } from './layers'
-import { allTagged, carryTags, drawTagged, type Drawn } from './tags'
+import { allTagged, carryTags, drawTagged, type Drawn, type MadeField } from './tags'
 import { unlockPdf } from './unlock'
 import { DEFAULT_PAPER, placeImage, type Paper } from './paper'
 import { applyStamps, type Stamps } from './stamp'
-import { drawMarks, markContext } from './markDraw'
+import { addNotes, drawMarks, markContext } from './markDraw'
 import { addFields, type FieldPlace } from './formMake'
+import { boxOnPage, settle } from './settle'
 import type { FieldValue, Mark, MarkImage } from './marks'
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFObjectCopier, PDFRef, PDFString, degrees, type PDFImage, type PDFPage, PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList } from '@cantoo/pdf-lib'
 import { zipSync } from 'fflate'
@@ -30,6 +31,7 @@ import { unsupportedCharacters } from './stampText'
 import { addTextLayer, writeWords } from './ocrLayer'
 import type { PlacedWord } from './placeWords'
 import { searchFont } from './scriptText'
+import type { SignAsk } from './signPdf'
 import { changeText, type TextChange } from './textEdit'
 import type { Block, Setup } from './wordRead'
 import type { OfficeKind } from './officeToPdf'
@@ -168,16 +170,14 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
 
   const images = new Map<string, PDFImage>()
   let marking: ReturnType<typeof markContext> | undefined
-  const ctx = async () => {
-    marking ??= markContext(out, markImages)
-    await marking.ready
-    return marking
-  }
+  const ctx = () => (marking ??= markContext(out, markImages))
   const placed: Placed[] = []
   // Answers locked into the page, and pages turned into pictures by a redaction, have no tags to match, so those files get none.
   const taggable = !recipe.flatten && !pages.some((p) => p.sourceId.startsWith('redacted-')) && allTagged(pages.map((p) => (docsUsed.has(p.sourceId) ? { doc: docsUsed.get(p.sourceId)!, index: p.index } : undefined)))
   const drawn: Drawn[] = []
   const fields: FieldPlace[] = []
+  const notes: MadeField[] = []
+  const signed: { page: PDFPage; box: ReturnType<typeof boxOnPage> }[] = []
   for (const [i, p] of pages.entries()) {
     tell(0.5 + (i / pages.length) * 0.3)
     const s = sources.get(p.sourceId)!
@@ -203,10 +203,12 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
     if (marks?.length) {
       if (taggable) {
         for (const m of marks) {
-          const d = await drawTagged(page, m, async () => drawMarks(page, [m], await ctx()))
+          const d = await drawTagged(page, m, () => drawMarks(page, [m], ctx()))
           if (d) drawn.push(d)
         }
-      } else await drawMarks(page, marks, await ctx())
+      } else await drawMarks(page, marks, ctx())
+      for (const m of marks) if (m.kind === 'image' && markImages.get(m.imageId)?.what !== 'stamp') signed.push({ page, box: boxOnPage(page, m) })
+      notes.push(...addNotes(page, marks))
     }
     if (normalize(p.rotation)) page.setRotation(degrees(normalize(page.getRotation().angle + p.rotation)))
   }
@@ -214,12 +216,13 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
   // as a picture (lib/redact.ts); bookmark titles and attachments could hold what it covered, so then neither is kept.
   carryStructure(out, placed, { redacted: pages.some((p) => p.sourceId.startsWith('redacted-')) })
   await rebuildForm(out, [...wanted.keys()])
+  const settled = await settle(out, signed, !!recipe.flatten, taggable ? drawn : null)
   pruneFields(out)
-  if (recipe.flatten) out.getForm().flatten()
+  if (!settled) out.getForm().flatten()
   // Fields made here come last: locking the answers above is not meant for the blanks someone else will fill in, and
   // none of the fields the pages brought is renamed to make room for them.
   const made = fields.length ? await addFields(out, fields) : []
-  carryTags(out, taggable ? placed : [], drawn, made)
+  carryTags(out, taggable ? placed : [], drawn, [...made, ...notes])
   disarm(out)
   // Nothing from a page that isn't in this file stays in it, even where nothing points to it any more.
   dropUnreachable(out)
@@ -427,6 +430,14 @@ const ASKS: Record<string, (what: any) => Promise<unknown>> = {
   rebuild: ({ bytes }: { bytes: Uint8Array }) => rebuildPdf(bytes).catch(() => null),
   layout: ({ blocks, setup }: { blocks: Block[]; setup: Setup }) => layOut(blocks, setup),
   office: async ({ kind, bytes, name }: { kind: OfficeKind; bytes: Uint8Array; name: string }) => (await import('./officeToPdf')).officeToPdf(kind, bytes, name),
+  'describe-key': async ({ bytes, password }: { bytes: Uint8Array; password: string }) => (await import('./signPdf')).describeKey(bytes, password),
+  'make-key': async ({ name, email, password }: { name: string; email: string; password: string }) => (await import('./keyFile')).makeKeyFile(name, email, password),
+  sign: async ({ bytes, ask }: { bytes: Uint8Array; ask: SignAsk }) => (await import('./signPdf')).signPdf(bytes, ask),
+  'sign-places': async ({ bytes }: { bytes: Uint8Array }) => {
+    const { empty, signed } = (await import('./signPdf')).signatureFields(await loadPdf(bytes))
+    return { empty: empty.map((f) => f.name), signed }
+  },
+  'check-signatures': async ({ bytes }: { bytes: Uint8Array }) => (await import('./checkSign')).checkSignatures(bytes),
   'read-web': async ({ bytes, archive }: { bytes: Uint8Array; archive: boolean }) => (await import('./webRead')).readWebPage(bytes, archive),
 }
 

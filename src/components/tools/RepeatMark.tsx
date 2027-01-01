@@ -7,9 +7,7 @@ import { formatRanges, parseRanges, RangeProblem } from '../../lib/ranges'
 import { describeRepeat, planRepeat, type Target } from '../../lib/repeat'
 import { newId, useStore, type Page } from '../../lib/store'
 import { Button, Sheet } from '../ui'
-
-/** What the mark is called in sentences: "the box", "the signature". */
-export const markName = (m: Mark) => (m.kind === 'redact' ? 'box' : m.kind === 'image' ? 'signature' : m.kind === 'text' ? 'text' : m.kind === 'pen' ? 'drawing' : m.kind)
+import { markName } from './MarkView'
 
 /**
  * Puts the selected mark on other pages too, in the same place: a redaction over a header that repeats on every
@@ -24,7 +22,7 @@ export function RepeatMark({ mark, from, fromSize, onClose, onDone }: { mark: Ma
   const [typed, setTyped] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const what = markName(mark)
+  const what = markName(mark, mark.kind === 'image' ? useStore.getState().markImages[mark.imageId] : undefined)
   const others = pages.length - 1
 
   const sizeOf = async (p: Page): Promise<[number, number]> => {

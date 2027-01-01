@@ -222,7 +222,7 @@ async function readFile(f: File, officeNotes: string[] = []): Promise<Read> {
     })
     atMost(id, doc)
     return {
-      source: { id, name: stem(f.name), kind: 'pdf', bytes, pageCount: doc.numPages },
+      source: { id, name: stem(f.name), kind: 'pdf', bytes, pageCount: doc.numPages, ...(bytes !== original ? { copy: repaired ? ('repaired' as const) : ('unlocked' as const) } : {}) },
       pages: Array.from({ length: doc.numPages }, (_, index) => ({ id: uid(), sourceId: id, index, rotation: 0 })),
       signed: contains(bytes, '/ByteRange'), // every digital signature records the byte range it covers
       archival: contains(bytes, 'pdfaid:part'), // how a file says it is PDF/A
