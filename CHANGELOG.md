@@ -8,6 +8,11 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+### Added
+- Watermarks can be a picture, such as a logo, and not only words. Put one in any of nine places or repeat it all over the page, turn it six ways, set its size and strength, choose the font and colour, place it behind what is on the page, and pick which pages get it.
+- Page numbers in your own words, or as i, ii, iii; in any of three fonts, bold or italic, in any colour; nearer to the edge or further from it; on some pages only; and on the outer edges of a book's facing pages. Headers and footers have the fonts and colours too.
+- The watermark, page number and header panels show your own page with the result on it before you export.
+
 ### Fixed
 - "Find the blanks" in Make a form could hang the tab for good on a page with a table under a double line. It is also quick now on drawings and sheets with thousands of lines or boxes.
 - A saved web page that shows the same picture twice couldn't be opened. Two pictures that start and end alike are no longer taken for one.
@@ -15,6 +20,7 @@ This file is the source for the public page at /changes.html, which is generated
 - A small web page or a locked Office file made to fill up the device's memory could bring the tab down. Both are refused now, or read within limits.
 
 ### Changed
+- A watermark is stored once in the file, however many pages show it.
 - Saved web pages are read away from the page on screen, so a long one no longer makes Cornerfold stutter, and Cancel stops it at once.
 - A change in Edit text that takes long can be stopped.
 - Undo lets go of its oldest steps when the copies of pages they keep come to more than 200 MB, so that editing many pages of photos doesn't fill a phone's memory.

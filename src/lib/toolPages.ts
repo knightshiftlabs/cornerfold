@@ -144,7 +144,7 @@ export const TOOL_PAGES: ToolPage[] = [
   {
     path: '/page-numbers',
     name: 'Add page numbers',
-    blurb: 'Numbers on every page, in the position and style you pick.',
+    blurb: 'Numbers where you want them, in your style or your own words.',
     group: 'Edit and sign',
     heading: 'Add page numbers to a PDF on your device.',
     title: 'Add page numbers to a PDF on your device',
@@ -162,11 +162,11 @@ export const TOOL_PAGES: ToolPage[] = [
   {
     path: '/watermark',
     name: 'Add a watermark',
-    blurb: 'Stamp text such as DRAFT or CONFIDENTIAL across the pages.',
+    blurb: 'Words such as DRAFT, or your logo, on every page.',
     group: 'Edit and sign',
     heading: 'Watermark a PDF without uploading it.',
     title: 'Watermark a PDF on your device',
-    hint: 'Choose a file, then type the watermark and place it.',
+    hint: 'Choose a file, then type the words or pick a picture, and place it.',
   },
   {
     path: '/metadata',

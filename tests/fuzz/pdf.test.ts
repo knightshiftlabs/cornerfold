@@ -158,7 +158,7 @@ it(`survives ${ITERATIONS} corrupted PDFs (seed ${SEED})`, async () => {
     const ops: [op: string, options?: object, only?: (index: number) => boolean][] = [
       ['merge', undefined],
       ['compress', { preset: 'smallest' }],
-      ['stamp', { stamps: { numbers: { position: 'bottom-center', format: 'page-n-of-total', start: 1, size: 11, skipFirst: false }, watermark: { text: 'FUZZ', angle: 45, opacity: 0.2 } } }],
+      ['stamp', { stamps: { numbers: { position: 'bottom-center', format: 'page-n-of-total', start: 1, size: 11, skipFirst: false }, watermark: { text: 'FUZZ', look: { family: 'serif', color: '#c81e1e' }, angle: 45, opacity: 0.2, spot: 'all-over', size: 0.6, under: true } } }],
       ['split', { maxBytes: 20_000 }],
       ['blank', undefined],
       // With pages left out, which goes through leftOut.ts: every other page, then the last alone; and otherViews.ts.

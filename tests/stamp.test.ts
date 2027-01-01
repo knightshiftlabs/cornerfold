@@ -1,6 +1,6 @@
 // The geometry and wording of page numbers and watermarks.
 import { describe, expect, it } from 'vitest'
-import { labelsFor, numberLabel, seenSize, toPageSpace, unsupportedCharacters, type NumberOptions } from '../src/lib/stampText'
+import { bandText, labelsFor, numberLabel, roman, seenSize, toPageSpace, unsupportedCharacters, watermarkPlaces, type NumberOptions, type Spot } from '../src/lib/stampText'
 
 const opts = (o: Partial<NumberOptions>): NumberOptions => ({ position: 'bottom-center', format: 'n', start: 1, size: 11, skipFirst: false, ...o })
 
@@ -32,6 +32,52 @@ describe('page number wording', () => {
 
   it('a one-page document with the first page skipped gets no number at all', () => {
     expect(labelsFor(1, opts({ skipFirst: true }))).toEqual([null])
+  })
+})
+
+describe('numbers in other ways', () => {
+  it('roman numerals, and plain ones where there are none', () => {
+    expect([1, 4, 9, 14, 40, 99, 1990, 2026, 3999].map(roman)).toEqual(['i', 'iv', 'ix', 'xiv', 'xl', 'xcix', 'mcmxc', 'mmxxvi', 'mmmcmxcix'])
+    expect([0, -1, 4000, 2.5].map(roman)).toEqual(['0', '-1', '4000', 'ii'])
+  })
+  it('own words, with what is filled in', () => {
+    expect(numberLabel('words', 3, 12, { words: 'Sheet {page} of {PAGES}, {roman} {date}' })).toBe('Sheet 3 of 12, iii {date}')
+    expect(bandText('{page}{pages}{roman}', 2, 5)).toBe('25ii')
+  })
+  it('only the pages asked for are numbered, and counted', () => {
+    expect(labelsFor(5, opts({ only: [1, 3, 4], start: 7, format: 'n-of-total' }))).toEqual([null, '7 / 9', null, '8 / 9', '9 / 9'])
+    expect(labelsFor(3, opts({ only: [0, 1], skipFirst: true }))).toEqual([null, '1', null])
+  })
+})
+
+describe('where a watermark goes', () => {
+  const SPOTS = ['top', 'middle', 'bottom'].flatMap((d) => ['left', 'center', 'right'].map((a) => `${d}-${a}` as Spot))
+  /** How far the mark reaches from its middle, across and up. */
+  const reach = (shape: { width: number; height: number }, angle: number, scale: number) => {
+    const t = (angle * Math.PI) / 180
+    return [(Math.abs(shape.width * Math.cos(t)) + Math.abs(shape.height * Math.sin(t))) * scale * 0.5, (Math.abs(shape.width * Math.sin(t)) + Math.abs(shape.height * Math.cos(t))) * scale * 0.5]
+  }
+  it('never off the page, whatever its shape, size, angle and place', () => {
+    for (const [w, h] of [[595, 842], [842, 595], [100, 3000], [40, 40]])
+      for (const shape of [{ width: 600, height: 72 }, { width: 100, height: 100 }, { width: 5, height: 900 }])
+        for (const angle of [0, 45, 90, 180, 270, 315, 17])
+          for (const size of [0.05, 0.5, 1])
+            for (const spot of SPOTS) {
+              const { scale, at } = watermarkPlaces(w, h, shape, { angle, spot, size })
+              const [x, y] = reach(shape, angle, scale)
+              expect(at).toHaveLength(1)
+              expect(at[0][0] - x >= -0.01 && at[0][0] + x <= w + 0.01 && at[0][1] - y >= -0.01 && at[0][1] + y <= h + 0.01, JSON.stringify({ w, h, shape, angle, size, spot, at, scale })).toBe(true)
+            }
+  })
+  it('all over the page leaves no large part bare, and never comes to thousands', () => {
+    for (const size of [0.05, 0.5, 1]) {
+      const { at, scale } = watermarkPlaces(595, 842, { width: 300, height: 72 }, { angle: 45, spot: 'all-over', size })
+      expect(at.length).toBeGreaterThan(4)
+      expect(at.length).toBeLessThan(320)
+      expect(at[0]).toEqual([297.5, 421])
+      const [x, y] = reach({ width: 300, height: 72 }, 45, scale)
+      for (const corner of [[0, 0], [595, 0], [0, 842], [595, 842]]) expect(Math.min(...at.map((p) => Math.max(Math.abs(p[0] - corner[0]) / x, Math.abs(p[1] - corner[1]) / y)))).toBeLessThan(3)
+    }
   })
 })
 

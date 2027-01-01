@@ -410,7 +410,8 @@ function hasTransparency(bmp: ImageBitmap) {
   return false
 }
 
-async function normalizeImage(f: File) {
+/** A picture as a PNG or JPEG without hidden details, whatever it was: for pages, and for logos and pictures put on them. */
+export async function normalizeImage(f: File) {
   const buf = await f.arrayBuffer()
   // The size is in the file's header, so a picture that claims to be enormous is refused before anything is decoded,
   // and the ones that are let through take turns, so only a few million pixels are being decoded at any moment.
