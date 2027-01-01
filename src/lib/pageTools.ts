@@ -1,5 +1,6 @@
 // The quick page tools in the Tools menu: selecting by number, duplicating, reversing, blank pages, splitting.
-import { baseName, deletePages, download, message, saveAndSay } from './actions'
+import { baseName, deletePages, download, message } from './actions'
+import { saveAndSay } from './share'
 import { isBlank } from './blank'
 import { runJob, type JobOptions } from './engine'
 import { getThumb, openPdf } from './pdf'

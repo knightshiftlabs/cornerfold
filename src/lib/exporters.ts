@@ -1,6 +1,7 @@
 // Saving pages as images or text, and exporting with page numbers or a watermark. Loaded with the tool panels.
 import { zipSync } from 'fflate'
-import { baseName, download, message, saveAndSay, targets } from './actions'
+import { baseName, download, message, targets } from './actions'
+import { saveAndSay } from './share'
 import { throwIfCancelled } from './cancel'
 import { runJob, marksOf } from './engine'
 import { checkZipBudget } from './exportBudget'

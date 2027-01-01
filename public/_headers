@@ -71,6 +71,8 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /add-text
   Cache-Control: public, max-age=0, must-revalidate, no-transform
+/request-signatures
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
 /digital-signature
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /check-signatures

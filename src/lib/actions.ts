@@ -4,7 +4,7 @@ import { runJob } from './engine'
 import { ingestFiles } from './ingest'
 import { plain } from './bytes'
 import { hasRedactions } from './marks'
-import { canShare, share } from './share'
+import { saveAndSay } from './share'
 
 /** Actions apply to the selection, or to everything when nothing is selected. */
 export function targets() {
@@ -39,14 +39,6 @@ export function download(bytes: Uint8Array, name: string, type: string) {
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 30_000)
-}
-
-/** Saves a file and says so, with a button to hand it on to another app where the device has a way to do that. */
-export function saveAndSay(bytes: Uint8Array, name: string, type: string, text: string) {
-  download(bytes, name, type)
-  const { notify } = useStore.getState()
-  const pass = () => share(bytes, name, type).catch(() => notify('This device didn’t take the file. It is saved, so you can send it from there.', { tone: 'error' }))
-  notify(text, canShare(name, type) ? { action: { label: 'Share', run: () => void pass() } } : undefined)
 }
 
 export const message = (e: unknown) => {

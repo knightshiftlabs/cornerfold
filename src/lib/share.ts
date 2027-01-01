@@ -1,6 +1,8 @@
 // Hands a file to another app on the device, through the device's own list of them (its share sheet): most phones have
 // one for web pages, and some computers. Nothing goes through Cornerfold, which has no server for it.
+import { download } from './actions'
 import { plain } from './bytes'
+import { useStore } from './store'
 
 const fileOf = (bytes: Uint8Array, name: string, type: string) => new File([plain(bytes)], name, { type })
 
@@ -22,4 +24,12 @@ export async function share(bytes: Uint8Array, name: string, type: string): Prom
     if (e instanceof DOMException && e.name === 'AbortError') return false
     throw e
   }
+}
+
+/** Saves a file and says so, with a button to hand it on to another app where the device has a way to do that. */
+export function saveAndSay(bytes: Uint8Array, name: string, type: string, text: string) {
+  download(bytes, name, type)
+  const { notify } = useStore.getState()
+  const pass = () => share(bytes, name, type).catch(() => notify('This device didn’t take the file. It is saved, so you can send it from there.', { tone: 'error' }))
+  notify(text, canShare(name, type) ? { action: { label: 'Share', run: () => void pass() } } : undefined)
 }

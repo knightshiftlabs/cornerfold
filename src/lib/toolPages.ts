@@ -102,7 +102,7 @@ export const TOOL_PAGES: ToolPage[] = [
     blurb: 'Mark where each person signs, then send them the file your own way.',
     group: 'Edit and sign',
     heading: 'Get a PDF signed by others without uploading it.',
-    title: 'Ask others to sign a PDF, with no account and no upload',
+    title: 'Ask others to sign a PDF, prepared on your device',
     hint: 'Choose a PDF, say who signs, and click on the page where they should.',
   },
   {
