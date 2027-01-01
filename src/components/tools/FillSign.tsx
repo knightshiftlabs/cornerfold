@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { ArrowShape, CalendarDays, Check, ChevronLeft, ChevronRight, CircleShape, EyeOff, FileImage, Highlighter, LineShape, LoaderCircle, Note, PenLine, Redo2, Search, Signature, Square, Type, Undo2, X } from '../icons'
+import { ArrowShape, CalendarDays, Check, ChevronLeft, ChevronRight, CircleShape, EditText, EyeOff, FileImage, Highlighter, LineShape, LoaderCircle, Note, PenLine, Redo2, Search, Signature, Square, Type, Undo2, X } from '../icons'
 import { NOTE_SIZE, areaBetween, clamp01, penStroke, type Mark, type MarkImage } from '../../lib/marks'
 import type { FormField } from '../../lib/pdf'
 import { usePageView } from './usePageView'
@@ -44,6 +44,7 @@ export default function FillSign() {
   const lockAnswers = useStore((s) => s.lockAnswers)
   const setLockAnswers = useStore((s) => s.setLockAnswers)
   const markImages = useStore((s) => s.markImages)
+  const sources = useStore((s) => s.sources)
   const [pageId, setPageId] = useState(startId ?? pages[0]?.id)
   const at = Math.max(0, pages.findIndex((p) => p.id === pageId))
   const page = pages[at]
@@ -404,6 +405,12 @@ export default function FillSign() {
 
       <div role="toolbar" aria-label="Add to the page" className="flex shrink-0 flex-wrap items-center gap-1 border-b border-line bg-desk px-3 py-2 sm:gap-1.5 sm:px-6">
         {tool('Text', Type, { kind: 'text', text: '', size: 12 })}
+        {sources[page.sourceId]?.kind === 'pdf' && (
+          <Button className={TOOL} aria-label="Edit the page’s own text" title="Edit the page’s own text" onClick={() => useStore.setState({ tool: 'edit', previewPage: page.id })}>
+            <EditText />
+            <span className="max-lg:hidden">Edit text</span>
+          </Button>
+        )}
         <Button className={TOOL} onClick={() => setMaking(true)}>
           <Signature />
           Signature

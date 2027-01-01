@@ -65,6 +65,7 @@ const OPENERS: Record<string, () => void> = {
   },
   '/page-numbers': tool('numbers'),
   '/header-footer': tool('bands'),
+  '/add-text': openSign,
   '/highlight': openSign,
   '/edit-text': openEdit,
   '/make-form': openForm,

@@ -48,7 +48,7 @@ import {
   SquareSplitHorizontal,
   Tag,
   Type,
-} from './icons'
+TextShapes } from './icons'
 
 export interface ToolItem {
   icon: ComponentType<{ className?: string }>
@@ -88,9 +88,10 @@ export function useToolGroups(): ToolGroup[] {
       color: GROUP_COLOR['Edit and sign'],
       items: [
         { icon: Signature, label: 'Fill and sign…', hint: 'Forms, signatures, text and ticks', keywords: 'signature form write date', run: openSign },
-        { icon: EditText, label: 'Edit text…', hint: 'Change the words already on a page', keywords: 'change correct fix typo existing words rewrite edit pdf date name amount replace', run: () => routeFor('/edit-text')?.open?.() },
+        { icon: EditText, label: 'Edit text…', hint: 'Change, move or restyle the words on a page', keywords: 'change correct fix typo existing words rewrite edit pdf date name amount replace move font size colour color bold italic delete line paragraph', run: () => routeFor('/edit-text')?.open?.() },
         { icon: FormFields, label: 'Make a form…', hint: 'Boxes others can type in, tick and sign', keywords: 'fillable form field fields text box checkbox radio dropdown create acroform blanks interactive', run: () => routeFor('/make-form')?.open?.() },
-        { icon: Highlighter, label: 'Highlight and draw…', hint: 'Mark up text, draw, outline', keywords: 'annotate annotation markup review pen highlighter comment', run: openSign },
+        { icon: TextShapes, label: 'Add text and shapes…', hint: 'Text, pictures, boxes, arrows and notes', keywords: 'edit pdf annotate insert image picture logo photo textbox rectangle circle line arrow comment note sticky draw', run: openSign },
+        { icon: Highlighter, label: 'Highlight and draw…', hint: 'Mark up text, draw, leave notes', keywords: 'annotate annotation markup review pen highlighter comment note sticky', run: openSign },
         { icon: Redact, label: 'Redact…', hint: 'Black out text and areas for good', keywords: 'black out hide remove censor', run: () => routeFor('/redact')?.open?.() },
         { icon: Mask, label: 'Hide personal numbers…', hint: 'Finds Aadhaar, PAN, phone, card numbers', keywords: 'mask aadhar aadhaar pan card uidai phone email upi account bank iban ssn passport qr privacy anonymise anonymize sensitive pii redact', run: () => routeFor('/mask-aadhaar')?.open?.() },
         { icon: Hash, label: 'Page numbers…', keywords: 'number', run: () => openTool('numbers') },

@@ -69,6 +69,8 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /make-form
   Cache-Control: public, max-age=0, must-revalidate, no-transform
+/add-text
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
 /highlight
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /header-footer

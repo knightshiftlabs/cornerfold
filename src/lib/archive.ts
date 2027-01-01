@@ -315,7 +315,8 @@ export async function toArchive(doc: PDFDocument, fonts: Partial<Record<Face, Ui
       const act = dict(a.get(N('A')))
       if (act && !/^(GoTo|GoToR|URI|Named)$/.test(name(act.get(N('S'))))) drop(a, 'A')
       if (act) drop(act, 'Next')
-      a.set(N('F'), PDFNumber.of(4))
+      // Printed; and a note's sign stays as large and as upright as it was made to.
+      a.set(N('F'), PDFNumber.of(4 | (flags & 24)))
       const looks = dict(a.get(N('AP')))
       if (kind !== 'Link') {
         let normal = at(looks?.get(N('N')))

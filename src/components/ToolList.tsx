@@ -47,8 +47,7 @@ import {
   Sheets,
   Slides,
   Type,
-  X,
-} from './icons'
+  X, TextShapes } from './icons'
 
 export const ROUTE_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   '/merge': Merge,
@@ -63,6 +62,7 @@ export const ROUTE_ICONS: Record<string, ComponentType<{ className?: string }>> 
   '/mask-aadhaar': Mask,
   '/page-numbers': Hash,
   '/header-footer': PanelTop,
+  '/add-text': TextShapes,
   '/highlight': Highlighter,
   '/edit-text': EditText,
   '/make-form': FormFields,

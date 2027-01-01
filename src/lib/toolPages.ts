@@ -99,11 +99,11 @@ export const TOOL_PAGES: ToolPage[] = [
   {
     path: '/edit-text',
     name: 'Edit text',
-    blurb: 'Correct a word, a date or an amount in the page itself, in its own font.',
+    blurb: 'Correct a word or an amount in the page itself, move lines, or change how they look.',
     group: 'Edit and sign',
     heading: 'Edit the text in a PDF without uploading it.',
     title: 'Edit PDF text on your device',
-    hint: 'Choose a PDF, then click the line to change.',
+    hint: 'Choose a PDF, then click the line to change, or drag it somewhere else.',
   },
   {
     path: '/make-form',
@@ -115,9 +115,18 @@ export const TOOL_PAGES: ToolPage[] = [
     hint: 'Choose a PDF, then find its blanks or place the fields yourself.',
   },
   {
+    path: '/add-text',
+    name: 'Add text and shapes',
+    blurb: 'Put text, pictures, boxes, arrows and notes on a page, in any colour.',
+    group: 'Edit and sign',
+    heading: 'Add text, pictures and shapes to a PDF without uploading it.',
+    title: 'Add text, pictures and shapes to a PDF on your device',
+    hint: 'Choose a file, then pick Text, Picture, Arrow or another and click on the page.',
+  },
+  {
     path: '/highlight',
     name: 'Highlight and draw',
-    blurb: 'Mark up a PDF: highlight text, draw on it, outline what matters.',
+    blurb: 'Mark up a PDF: highlight text, draw on it, point things out, leave notes.',
     group: 'Edit and sign',
     heading: 'Highlight and mark up a PDF without uploading it.',
     title: 'Highlight and draw on a PDF on your device',
