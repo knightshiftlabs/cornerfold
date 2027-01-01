@@ -4,11 +4,11 @@ import { drawSheets } from './sheetDraw'
 import { rebuildPdf } from './rebuild'
 import { disarm } from './disarm'
 import { carryLayers, markLayers } from './layers'
-import { allTagged, carryTags, drawTagged, type Drawn } from './tags'
+import { allTagged, carryTags, drawTagged, type Drawn, type MadeField } from './tags'
 import { unlockPdf } from './unlock'
 import { DEFAULT_PAPER, placeImage, type Paper } from './paper'
 import { applyStamps, type Stamps } from './stamp'
-import { drawMarks, markContext } from './markDraw'
+import { addNotes, drawMarks, markContext } from './markDraw'
 import { addFields, type FieldPlace } from './formMake'
 import type { FieldValue, Mark, MarkImage } from './marks'
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFObjectCopier, PDFRef, PDFString, degrees, type PDFImage, type PDFPage, PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList } from '@cantoo/pdf-lib'
@@ -168,16 +168,13 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
 
   const images = new Map<string, PDFImage>()
   let marking: ReturnType<typeof markContext> | undefined
-  const ctx = async () => {
-    marking ??= markContext(out, markImages)
-    await marking.ready
-    return marking
-  }
+  const ctx = () => (marking ??= markContext(out, markImages))
   const placed: Placed[] = []
   // Answers locked into the page, and pages turned into pictures by a redaction, have no tags to match, so those files get none.
   const taggable = !recipe.flatten && !pages.some((p) => p.sourceId.startsWith('redacted-')) && allTagged(pages.map((p) => (docsUsed.has(p.sourceId) ? { doc: docsUsed.get(p.sourceId)!, index: p.index } : undefined)))
   const drawn: Drawn[] = []
   const fields: FieldPlace[] = []
+  const notes: MadeField[] = []
   for (const [i, p] of pages.entries()) {
     tell(0.5 + (i / pages.length) * 0.3)
     const s = sources.get(p.sourceId)!
@@ -203,10 +200,11 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
     if (marks?.length) {
       if (taggable) {
         for (const m of marks) {
-          const d = await drawTagged(page, m, async () => drawMarks(page, [m], await ctx()))
+          const d = await drawTagged(page, m, () => drawMarks(page, [m], ctx()))
           if (d) drawn.push(d)
         }
-      } else await drawMarks(page, marks, await ctx())
+      } else await drawMarks(page, marks, ctx())
+      notes.push(...addNotes(page, marks))
     }
     if (normalize(p.rotation)) page.setRotation(degrees(normalize(page.getRotation().angle + p.rotation)))
   }
@@ -219,7 +217,7 @@ async function assemble(pages: JobPage[], recipe: Recipe) {
   // Fields made here come last: locking the answers above is not meant for the blanks someone else will fill in, and
   // none of the fields the pages brought is renamed to make room for them.
   const made = fields.length ? await addFields(out, fields) : []
-  carryTags(out, taggable ? placed : [], drawn, made)
+  carryTags(out, taggable ? placed : [], drawn, [...made, ...notes])
   disarm(out)
   // Nothing from a page that isn't in this file stays in it, even where nothing points to it any more.
   dropUnreachable(out)

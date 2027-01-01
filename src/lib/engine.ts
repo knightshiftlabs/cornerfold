@@ -81,7 +81,7 @@ function recipeFor(pages: Page[]) {
   const files = new Set(pages.map((p) => p.sourceId))
   const fields = Object.fromEntries(Object.entries(st.fieldValues).filter(([sid]) => files.has(sid)))
   const used = new Set(pages.flatMap((p) => p.marks ?? []).flatMap((m) => (m.kind === 'image' ? [m.imageId] : [])))
-  const images = [...used].flatMap((id) => (st.markImages[id] ? [{ ...st.markImages[id], png: st.markImages[id].png.slice() }] : []))
+  const images = [...used].flatMap((id) => (st.markImages[id] ? [{ ...st.markImages[id], bytes: st.markImages[id].bytes.slice() }] : []))
   return { paper: st.paper, ...(Object.keys(fields).length ? { fields } : {}), ...(st.lockAnswers ? { flatten: true } : {}), ...(images.length ? { images } : {}), ...(st.details ? { details: st.details } : {}) }
 }
 

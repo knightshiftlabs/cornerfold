@@ -28,10 +28,19 @@ const sha = async (text: string) => {
   return [...new Uint8Array(digest)].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** The places to fill in stay places to fill in. A name read off the page could be words now covered, so it isn't kept. */
-function fieldsOf(marks: Mark[] | undefined) {
-  const fields = (marks ?? []).flatMap((m) => (m.kind !== 'field' ? [] : m.read ? [{ ...m, name: 'Field', option: m.option && 'Option' }] : [m]))
-  return fields.length ? fields : undefined
+/** About how much of a page a note's sign takes up, for telling whether a box covers it. */
+const [SIGN_W, SIGN_H] = [0.035, 0.025]
+/**
+ * What is still a thing of its own on a page that became a picture. Places to fill in stay places to fill in; a name read
+ * off the page could be words now covered, so it isn't kept. Notes stay notes, but for the ones under a box.
+ */
+function keptOf(marks: Mark[] | undefined) {
+  const boxes = redactionsOf(marks)
+  const kept = (marks ?? []).flatMap((m): Mark[] => {
+    if (m.kind === 'field') return m.read ? [{ ...m, name: 'Field', option: m.option && 'Option' }] : [m]
+    return m.kind === 'note' && !boxes.some((b) => b.x < m.x + SIGN_W && b.x + b.w > m.x && b.y < m.y + SIGN_H && b.y + b.h > m.y) ? [m] : []
+  })
+  return kept.length ? kept : undefined
 }
 
 export const needsRedacting = (pages: readonly Page[]) => pages.some((p) => hasRedactions(p.marks))
@@ -39,7 +48,7 @@ export const needsRedacting = (pages: readonly Page[]) => pages.some((p) => hasR
 async function flatten(page: Page, source: Source): Promise<Source> {
   const { paper, fieldValues } = useStore.getState()
   const boxes = redactionsOf(page.marks)
-  const added = (page.marks ?? []).filter((m) => m.kind !== 'redact' && m.kind !== 'field')
+  const added = (page.marks ?? []).filter((m) => m.kind !== 'redact' && m.kind !== 'field' && m.kind !== 'note')
   const answers = source.kind === 'pdf' && Object.keys(fieldValues[source.id] ?? {}).length ? fieldValues[source.id] : null
   const key = JSON.stringify([source.id, page.index, boxes, source.kind === 'image' ? paper : null, added, answers])
   const id = `redacted-${await sha(key)}`
@@ -115,7 +124,7 @@ export async function withRedactions(pages: Page[]): Promise<{ pages: Page[]; so
     throwIfCancelled()
     const flat = await flatten(p, sources[p.sourceId])
     sources[flat.id] = flat
-    out.push({ ...p, sourceId: flat.id, index: 0, marks: fieldsOf(p.marks) })
+    out.push({ ...p, sourceId: flat.id, index: 0, marks: keptOf(p.marks) })
   }
   return { pages: out, sources }
 }

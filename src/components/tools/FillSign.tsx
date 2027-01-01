@@ -1,15 +1,18 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Check, ChevronLeft, ChevronRight, Copy, Highlighter, LoaderCircle, Minus, PenLine, Plus, CalendarDays, EyeOff, Search, Signature, Square, Trash2, Type, X } from '../icons'
-import { HIGHLIGHT, PEN_RED, PEN_WIDTH, areaBetween, clamp01, cssColor, penStroke, type FieldMark, type Mark, type MarkImage } from '../../lib/marks'
+import { ArrowShape, CalendarDays, Check, ChevronLeft, ChevronRight, CircleShape, EyeOff, FileImage, Highlighter, LineShape, LoaderCircle, Note, PenLine, Redo2, Search, Signature, Square, Type, Undo2, X } from '../icons'
+import { NOTE_SIZE, areaBetween, clamp01, penStroke, type Mark, type MarkImage } from '../../lib/marks'
 import type { FormField } from '../../lib/pdf'
 import { usePageView } from './usePageView'
 import { newId, useStore } from '../../lib/store'
 import { Button } from '../ui'
 import { SignatureMaker } from './SignatureMaker'
 import { FindRedact, HidePersonal } from './FindRedact'
-import { setNameCleaner } from '../../lib/actions'
+import { PICTURES, setNameCleaner } from '../../lib/actions'
+import { describeFileProblem, normalizeImage } from '../../lib/ingest'
 import { nameWithoutNumbers } from '../../lib/personal'
-import { RepeatMark, markName } from './RepeatMark'
+import { RepeatMark } from './RepeatMark'
+import { MarkLook, type InkMark, type Style } from './MarkLook'
+import { MarkView, Sketch, isArea, markName, type AreaKind } from './MarkView'
 import { SIGNATURE_NOTE } from '../../lib/signature'
 import { takeRedactIntent, type Finding } from '../../lib/routes'
 import { REDACT_NOTE } from '../../lib/redactNote'
@@ -18,18 +21,20 @@ import { own } from '../../lib/fileTrouble'
 
 /** A mark before it has an id and a place. (Omit over each kind separately, so each keeps its own fields.) */
 type NewMark = Mark extends infer M ? (M extends Mark ? Omit<M, 'id' | 'x' | 'y'> & { x?: number; y?: number } : never) : never
+/** One in hand; a line may have to be a straight one. */
+type Armed = NewMark & { straight?: boolean }
+/** How the last of each kind looked, for the next one. Forgotten when the page is closed. */
+const styles: Record<string, Style> = {}
+/** Lines and drawings share a look, and so do boxes and circles. */
+const styleKey = (m: { kind: Mark['kind'] }) => (m.kind === 'cross' ? 'tick' : m.kind)
 
 setNameCleaner(nameWithoutNumbers)
 
 const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-type InkMark = Exclude<Mark, FieldMark>
 /** Places to fill in, made with Make a form, are real fields only once exported; here they are left alone. */
 const notField = (m: Mark): m is InkMark => m.kind !== 'field'
-const label = (m: Mark) => (m.kind === 'text' ? `Text: ${m.text || 'empty'}` : m.kind === 'image' ? 'Signature' : m.kind === 'redact' ? 'Redaction' : m.kind === 'highlight' ? 'Highlight' : m.kind === 'outline' ? 'Outline' : m.kind === 'pen' ? 'Drawing' : m.kind === 'tick' ? 'Tick' : 'Cross')
-
-/** Marks that cover an area, and can be drawn by dragging from one corner to the other. */
-type AreaKind = 'redact' | 'highlight' | 'outline'
-const isArea = (kind: Mark['kind']): kind is AreaKind => kind === 'redact' || kind === 'highlight' || kind === 'outline'
+const PEN = { kind: 'pen' as const, w: 0, h: 0, points: [] as [number, number][] }
+const TOOL = 'border border-line max-lg:!px-2.5'
 
 export default function FillSign() {
   const pages = useStore((s) => s.pages)
@@ -54,7 +59,12 @@ export default function FillSign() {
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   /** A tool waiting for a click on the page to say where its mark goes. */
-  const [armed, setArmed] = useState<NewMark | null>(null)
+  const [armed, setArmed] = useState<Armed | null>(null)
+  /** Changes made before the editor was opened stay as they are; only those made in it are taken back here. */
+  const before = useRef(useStore.getState().past.length)
+  const canUndo = useStore((s) => s.past.length > before.current)
+  const canRedo = useStore((s) => s.future.length > 0)
+  const picking = useRef<HTMLInputElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState<[number, number]>([0, 0]) // the page's size on screen, in pixels
@@ -68,6 +78,7 @@ export default function FillSign() {
       setBox([Math.max(1, view.size[0] * scale), Math.max(1, view.size[1] * scale)])
     }
     fit()
+    // Not with every line the bars have to say: the page would jump about while it is worked on.
     addEventListener('resize', fit)
     return () => removeEventListener('resize', fit)
   }, [view])
@@ -95,17 +106,20 @@ export default function FillSign() {
     const next = { x: 0.1, y: 0.1 + step, ...mark, id } as Mark
     save([...marks, next])
     setSelected(id)
-    if (next.kind === 'text' && !next.text) setEditing(id)
+    if ((next.kind === 'text' || next.kind === 'note') && !next.text) setEditing(id)
   }
   /**
    * A toolbar button: clicked with a pointer, it waits for a click on the page; pressed with the keyboard
    * (which browsers report as a click with no pointer detail), it places the mark at once, to move with arrows.
    */
-  const offer = (mark: NewMark) => (e: { detail: number }) => {
-    if (e.detail === 0) return add(mark)
+  const offer = (plainMark: Armed) => (e: { detail: number }) => {
+    const mark = { ...plainMark, ...styles[styleKey(plainMark)] } as Armed
+    if (e.detail === 0) return add(mark.kind === 'pen' ? ({ ...mark, straight: undefined, x: 0.3, y: 0.45, w: 0.25, h: 0.06, points: [[0, 1], [1, 0]] } as NewMark) : mark)
     setSelected(null)
-    setArmed(armed && armed.kind === mark.kind && (armed.kind !== 'text' || (armed as { text: string }).text === (mark as { text?: string }).text) ? null : mark)
+    setArmed(inHand(plainMark) ? null : mark)
   }
+  /** Whether this is the one in hand. */
+  const inHand = (m: Armed) => !!armed && armed.kind === m.kind && (['text', 'round', 'arrow', 'straight'] as const).every((k) => ((armed as Record<string, unknown>)[k] ?? '') === ((m as Record<string, unknown>)[k] ?? ''))
   /** Places the waiting mark where the page was clicked: text by its top left, a tick or cross by its middle. */
   const place = (e: ReactPointerEvent) => {
     if (!armed || !stage.current) return
@@ -122,7 +136,11 @@ export default function FillSign() {
       x -= (armed.size * pt) / 2 / r.width
       y -= (armed.size * pt) / 2 / r.height
     } else if (armed.kind === 'text') y -= (armed.size * pt * 0.6) / r.height
-    if (armed.kind === 'text') opening.current = Infinity
+    else if (armed.kind === 'note') {
+      x = Math.min(x, 1 - (NOTE_SIZE * pt) / r.width)
+      y = Math.min(y, 1 - (NOTE_SIZE * pt) / r.height)
+    }
+    if (armed.kind === 'text' || armed.kind === 'note') opening.current = Infinity
     add({ ...armed, x: clamp01(x), y: clamp01(y) } as NewMark)
     setArmed(null)
   }
@@ -153,7 +171,15 @@ export default function FillSign() {
     if (!sketch || !stage.current) return
     const r = stage.current.getBoundingClientRect()
     const p: [number, number] = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]
-    if (armed?.kind !== 'pen') return setSketch([sketch[0], p])
+    if (armed?.straight && e.shiftKey) {
+      // Held to level, upright or halfway, as in drawing programs.
+      const [dx, dy] = [(p[0] - sketch[0][0]) * r.width, (p[1] - sketch[0][1]) * r.height]
+      const way = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4)
+      const long = Math.hypot(dx, dy)
+      p[0] = sketch[0][0] + (Math.cos(way) * long) / r.width
+      p[1] = sketch[0][1] + (Math.sin(way) * long) / r.height
+    }
+    if (armed?.kind !== 'pen' || armed.straight) return setSketch([sketch[0], p])
     // Points closer than a pixel or two add nothing to see, and long lines would grow without end.
     const last = sketch[sketch.length - 1]
     if (Math.hypot((p[0] - last[0]) * r.width, (p[1] - last[1]) * r.height) >= 1.5) setSketch([...sketch, p])
@@ -162,17 +188,22 @@ export default function FillSign() {
     if (!sketch || !armed) return
     setSketch(null)
     if (armed.kind === 'pen') {
-      // The pen stays in hand for the next line; Escape or the button puts it down.
-      return save([...marks, { id: newId(), kind: 'pen', ...penStroke(sketch) }])
+      const { straight, x: _x, y: _y, ...pen } = armed
+      if (!straight) return save([...marks, { ...pen, id: newId(), ...penStroke(sketch) }]) // it stays in hand for the next line; Escape or the button puts it down
+      const [from, to] = [sketch[0], sketch[sketch.length - 1]]
+      // A click with no drag gives one of the usual length, ending where the click was.
+      const short = Math.hypot((to[0] - from[0]) * box[0], (to[1] - from[1]) * box[1]) < 5
+      add({ ...pen, ...penStroke(short ? [[Math.max(0, to[0] - 0.2), Math.min(1, to[1] + 0.05)], to] : [from, to]) })
+      return setArmed(null)
     }
     if (!isArea(armed.kind)) return
-    const a = armed as { kind: AreaKind; w: number; h: number }
+    const a = armed as Armed & { kind: AreaKind; w: number; h: number }
     const drawn = areaBetween(sketch[0], sketch[sketch.length - 1])
     // A click with no drag puts one of the usual size there, with its middle where the click was.
     const clicked = drawn.w * box[0] < 5 && drawn.h * box[1] < 5
     const [cx, cy] = sketch[0]
     const where = clicked ? { w: a.w, h: a.h, x: Math.min(1 - a.w, Math.max(0, cx - a.w / 2)), y: Math.min(1 - a.h, Math.max(0, cy - a.h / 2)) } : { ...drawn, w: Math.max(0.005, drawn.w), h: Math.max(0.005, drawn.h) }
-    add({ kind: a.kind, ...where } as NewMark)
+    add({ ...a, ...where } as NewMark)
     setArmed(null)
   }
 
@@ -189,6 +220,21 @@ export default function FillSign() {
     const w = 0.3
     const h = w * shape
     add({ kind: 'image', imageId: img.id, w, h, x: 0.55, y: Math.min(0.85, 0.75) })
+  }
+
+  const addPicture = async (file: File | undefined) => {
+    if (!file || !view) return
+    setProblem(null)
+    try {
+      const { bytes, mime, width, height } = await normalizeImage(file)
+      const img: MarkImage = { id: newId(), bytes, mime, width, height, picture: true }
+      useStore.getState().addMarkImage(img)
+      const shape = (height / width) * (view.size[0] / view.size[1])
+      const w = Math.min(0.5, 0.5 / shape, (width * 0.75) / view.size[0])
+      add({ kind: 'image', imageId: img.id, w, h: w * shape, x: (1 - w) / 2, y: (1 - w * shape) / 2 })
+    } catch (e) {
+      setProblem(describeFileProblem(file, e))
+    }
   }
 
   const go = (step: number) => {
@@ -245,7 +291,7 @@ export default function FillSign() {
       '+': () => resize(m, 1),
       '=': () => resize(m, 1),
       '-': () => resize(m, -1),
-      Enter: () => m.kind === 'text' && setEditing(m.id),
+      Enter: () => (m.kind === 'text' || m.kind === 'note') && setEditing(m.id),
     }
     const run = keys[e.key]
     if (!run) return
@@ -254,6 +300,7 @@ export default function FillSign() {
     run()
   }
   const resize = (m: InkMark, dir: 1 | -1) => {
+    if (m.kind === 'note') return
     if (m.kind === 'image') {
       const w = Math.max(0.04, Math.min(1, m.w * (dir > 0 ? 1.1 : 1 / 1.1)))
       update(m.id, { w, h: m.h * (w / m.w) })
@@ -263,11 +310,40 @@ export default function FillSign() {
     } else update(m.id, { size: Math.max(6, Math.min(120, Math.round(m.size * (dir > 0 ? 1.15 : 1 / 1.15)))) })
   }
 
+  const shown = useMemo(() => marks.filter(notField).map((m) => (draft && draft.id === m.id ? (draft as InkMark) : m)), [marks, draft])
+  const current = shown.find((m) => m.id === selected)
+  const twice = (m: InkMark) => {
+    const { id: _, ...copy } = m
+    add({ ...copy, x: Math.min(0.97, m.x + 0.02), y: Math.min(0.97, m.y + 0.02) } as NewMark)
+  }
+  /** Changes how the one selected looks, or else the one in hand; the next of its kind will look the same. */
+  const restyle = (s: Style) => {
+    const m = current ?? armed
+    if (!m) return
+    styles[styleKey(m)] = { ...styles[styleKey(m)], ...s }
+    if (current) update(current.id, s as Partial<Mark>)
+    else setArmed({ ...armed!, ...s } as Armed)
+  }
+  const takeBack = () => {
+    if (!canUndo) return
+    setSelected(null)
+    setEditing(null)
+    useStore.getState().undo()
+  }
+  const putBack = () => canRedo && useStore.getState().redo()
+
   // The editor's own keys: Escape lets go of a mark, then closes; arrows outside a mark change page. A layout effect, so
   // the handler is in place the moment the editor is drawn, and always knows the current mark rather than the last one.
   useLayoutEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (making || finding || repeating) return
+      const mod = e.metaKey || e.ctrlKey
+      const typing = (e.target as Element | null)?.closest?.('input, textarea, select')
+      if (mod && !typing && /^[zyd]$/i.test(e.key)) {
+        e.preventDefault()
+        if (/d/i.test(e.key)) return void (current && twice(current))
+        return void (/y/i.test(e.key) || e.shiftKey ? putBack() : takeBack())
+      }
       if (e.key === 'Escape') {
         e.preventDefault()
         if (armed) {
@@ -281,10 +357,8 @@ export default function FillSign() {
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [editing, selected, making, finding, repeating, armed])
+  })
 
-  const shown = useMemo(() => marks.filter(notField).map((m) => (draft && draft.id === m.id ? (draft as InkMark) : m)), [marks, draft])
-  const current = shown.find((m) => m.id === selected)
   if (!page) return null
 
   /** After a finder has placed its boxes: goes to the first page that got one, so they can be looked over. */
@@ -293,6 +367,13 @@ export default function FillSign() {
     setPageId(firstPageId)
     setSelected(null)
   }
+
+  const tool = (name: string, Icon: typeof Type, mark: Armed, only?: 'icon') => (
+    <Button key={name} className={TOOL} aria-label={name} title={name} aria-pressed={inHand(mark)} onClick={offer(mark)}>
+      <Icon />
+      {!only && <span className="max-lg:hidden">{name}</span>}
+    </Button>
+  )
 
   return (
     <div role="dialog" aria-modal="true" aria-label="Fill and sign" className="fixed inset-0 z-50 flex flex-col bg-desk-2">
@@ -303,6 +384,12 @@ export default function FillSign() {
             Page {at + 1} of {pages.length}
           </div>
         </div>
+        <Button aria-label="Undo" title="Undo" onClick={takeBack} disabled={!canUndo} className="!px-2.5">
+          <Undo2 />
+        </Button>
+        <Button aria-label="Redo" title="Redo" onClick={putBack} disabled={!canRedo} className="!px-2.5">
+          <Redo2 />
+        </Button>
         <Button aria-label="Previous page" onClick={() => go(-1)} disabled={at === 0} className="!px-2.5">
           <ChevronLeft />
         </Button>
@@ -315,74 +402,70 @@ export default function FillSign() {
         </Button>
       </div>
 
-      <div role="toolbar" aria-label="Add to the page" className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-desk px-3 py-2 sm:px-6">
-        <Button className="border border-line" aria-pressed={armed?.kind === 'text' && !(armed as { text: string }).text} onClick={offer({ kind: 'text', text: '', size: 12 })}>
-          <Type />
-          Text
-        </Button>
-        <Button className="border border-line" aria-pressed={armed?.kind === 'highlight'} onClick={offer({ kind: 'highlight', w: 0.3, h: 0.022 })}>
-          <Highlighter />
-          Highlight
-        </Button>
-        <Button
-          className="border border-line"
-          aria-pressed={armed?.kind === 'pen'}
-          onClick={() => {
-            setSelected(null)
-            setArmed(armed?.kind === 'pen' ? null : { kind: 'pen', w: 0, h: 0, points: [] })
-          }}
-        >
-          <PenLine />
-          Draw
-        </Button>
-        <Button className="border border-line" aria-pressed={armed?.kind === 'outline'} onClick={offer({ kind: 'outline', w: 0.3, h: 0.06 })}>
-          <Square />
-          Outline
-        </Button>
-        <Button className="border border-line" onClick={() => setMaking(true)}>
+      <div role="toolbar" aria-label="Add to the page" className="flex shrink-0 flex-wrap items-center gap-1 border-b border-line bg-desk px-3 py-2 sm:gap-1.5 sm:px-6">
+        {tool('Text', Type, { kind: 'text', text: '', size: 12 })}
+        <Button className={TOOL} onClick={() => setMaking(true)}>
           <Signature />
           Signature
         </Button>
-        {Object.values(markImages).slice(-2).map((img, i) => (
-          <Button key={img.id} className="border border-line" onClick={() => addSignature(img)} aria-label={`Add signature ${i + 1} again`}>
-            <img src={URL.createObjectURL(new Blob([plain(img.png)], { type: 'image/png' }))} alt="" className="h-6 max-w-16 object-contain" onLoad={(e) => URL.revokeObjectURL(e.currentTarget.src)} />
+        {Object.values(markImages).filter((i) => !i.picture).slice(-2).map((img, i) => (
+          <Button key={img.id} className={TOOL} onClick={() => addSignature(img)} aria-label={`Add signature ${i + 1} again`}>
+            <img src={URL.createObjectURL(new Blob([plain(img.bytes)], { type: img.mime }))} alt="" className="h-6 max-w-16 object-contain" onLoad={(e) => URL.revokeObjectURL(e.currentTarget.src)} />
           </Button>
         ))}
-        <Button className="border border-line" aria-label="Tick" aria-pressed={armed?.kind === 'tick'} onClick={offer({ kind: 'tick', size: 16 })}>
-          <Check />
+        <input ref={picking} type="file" accept={PICTURES} aria-label="Picture to put on the page" className="sr-only" tabIndex={-1} onChange={(e) => {
+          void addPicture(e.currentTarget.files?.[0])
+          e.currentTarget.value = ''
+        }} />
+        <Button className={TOOL} aria-label="Picture" title="Picture" onClick={() => picking.current?.click()}>
+          <FileImage />
+          <span className="max-lg:hidden">Picture</span>
         </Button>
-        <Button className="border border-line" aria-label="Cross" aria-pressed={armed?.kind === 'cross'} onClick={offer({ kind: 'cross', size: 16 })}>
-          <X />
-        </Button>
-        <Button className="border border-line" aria-pressed={armed?.kind === 'text' && !!(armed as { text: string }).text} onClick={offer({ kind: 'text', text: today(), size: 12 })}>
-          <CalendarDays />
-          Date
-        </Button>
-        <Button className="border border-line" aria-pressed={armed?.kind === 'redact'} onClick={offer({ kind: 'redact', w: 0.3, h: 0.04 })}>
-          <EyeOff />
-          Redact
-        </Button>
-        <Button className="border border-line" onClick={() => setFinding('words')}>
+        {tool('Note', Note, { kind: 'note', text: '' })}
+        {tool('Highlight', Highlighter, { kind: 'highlight', w: 0.3, h: 0.022 })}
+        {tool('Draw', PenLine, PEN)}
+        {tool('Line', LineShape, { ...PEN, straight: true }, 'icon')}
+        {tool('Arrow', ArrowShape, { ...PEN, straight: true, arrow: true }, 'icon')}
+        {tool('Outline', Square, { kind: 'outline', w: 0.3, h: 0.06 }, 'icon')}
+        {tool('Circle', CircleShape, { kind: 'outline', round: true, w: 0.2, h: 0.1 }, 'icon')}
+        {tool('Tick', Check, { kind: 'tick', size: 16 }, 'icon')}
+        {tool('Cross', X, { kind: 'cross', size: 16 }, 'icon')}
+        {tool('Date', CalendarDays, { kind: 'text', text: today(), size: 12 })}
+        {tool('Redact', EyeOff, { kind: 'redact', w: 0.3, h: 0.04 })}
+        <Button className={TOOL} aria-label="Find and redact" title="Find and redact" onClick={() => setFinding('words')}>
           <Search />
-          Find and redact
+          <span className="max-lg:hidden">Find and redact</span>
         </Button>
-        {current && (
-          <span className="ml-auto flex items-center gap-1" aria-label="Selected item">
-            <Button aria-label="Smaller" className="!px-2.5" onClick={() => resize(current, -1)}>
-              <Minus />
-            </Button>
-            <Button aria-label="Larger" className="!px-2.5" onClick={() => resize(current, 1)}>
-              <Plus />
-            </Button>
-            <Button aria-label={`Put this ${markName(current)} on other pages`} title="Put on other pages" className="!px-2.5" onClick={() => setRepeating(true)} disabled={pages.length < 2 || !view}>
-              <Copy />
-            </Button>
-            <Button aria-label="Remove" className="!px-2.5" onClick={() => remove(current.id)}>
-              <Trash2 />
-            </Button>
-          </span>
-        )}
       </div>
+      {current ?? (armed && armed.kind !== 'field' ? armed : null) ? (
+        <MarkLook
+          mark={(current ?? armed) as InkMark}
+          name={markName((current ?? armed) as Mark, current?.kind === 'image' ? markImages[current.imageId] : undefined)}
+          onStyle={restyle}
+          actions={
+            current && {
+              smaller: () => resize(current, -1),
+              larger: () => resize(current, 1),
+              front: () => save([...marks.filter((m) => m.id !== current.id), current]),
+              back: () => save([current, ...marks.filter((m) => m.id !== current.id)]),
+              twice: () => twice(current),
+              others: pages.length > 1 && view ? () => setRepeating(true) : undefined,
+              remove: () => remove(current.id),
+              edit: current.kind === 'note' || current.kind === 'text' ? () => setEditing(current.id) : undefined,
+            }
+          }
+        />
+      ) : (
+        // Always there, so that the page doesn't move when something is picked.
+        <div className="flex min-h-[3.0625rem] shrink-0 items-center justify-between gap-3 border-b border-line bg-desk px-3 py-1.5 text-xs text-muted sm:px-6">
+          <p>Pick a tool, then click on the page. Click anything you’ve added to change how it looks.</p>
+          {marks.filter(notField).length > 1 && (
+            <Button className="!h-9 border border-line !px-3 !text-xs" onClick={() => save(marks.filter((m) => m.kind === 'field'))}>
+              Remove all from this page
+            </Button>
+          )}
+        </div>
+      )}
 
       <div ref={frame} className="relative min-h-0 flex-1 overflow-auto" onPointerDown={() => editing === null && setSelected(null)}>
         <div className="grid min-h-full place-items-center p-3">
@@ -439,10 +522,6 @@ export default function FillSign() {
                   onKeyDown={(e) => nudge(e, m)}
                   onFocus={() => setSelected(m.id)}
                   onEdit={() => setEditing(m.id)}
-                  onText={() => {
-                    setProblem(null)
-                    return true
-                  }}
                   opening={() => performance.now() < opening.current}
                   onDone={(text) => {
                     setEditing(null)
@@ -451,16 +530,16 @@ export default function FillSign() {
                   }}
                 />
               ))}
-              {sketch && armed && <Sketch kind={armed.kind} path={sketch} box={box} pt={pt} />}
+              {sketch && armed && <Sketch mark={armed} path={sketch} box={box} pt={pt} />}
             </div>
           )}
         </div>
       </div>
 
-      <div className="shrink-0 border-t border-line bg-desk px-3 py-2 text-xs text-muted sm:px-6">
+      <div className="flex min-h-10 shrink-0 items-center border-t border-line bg-desk px-3 py-2 text-xs text-muted sm:px-6">
         {armed ? (
           <p role="status" className="font-medium text-fg">
-            {armed.kind === 'pen' ? 'Draw on the page. Press Escape, or Draw again, when you’re done.' : isArea(armed.kind) ? 'Drag across the area, or click where it should go. Press Escape to cancel.' : 'Click on the page where it should go. Press Escape to cancel.'}
+            {armed.straight ? 'Drag from one end to the other. Hold Shift to keep it level or upright. Press Escape to cancel.' : armed.kind === 'pen' ? 'Draw on the page. Press Escape, or Draw again, when you’re done.' : isArea(armed.kind) ? 'Drag across the area, or click where it should go. Press Escape to cancel.' : 'Click on the page where it should go. Press Escape to cancel.'}
           </p>
         ) : notice ? (
           <p role="status" className="font-medium text-fg">
@@ -474,7 +553,7 @@ export default function FillSign() {
         ) : (
           <p>
             Drag to move, or use the arrow keys. Changes are added to the pages here, and appear in everything you export.{' '}
-            {marks.some((m) => m.kind === 'image') && <span className="block">{SIGNATURE_NOTE}</span>}
+            {marks.some((m) => m.kind === 'image' && !markImages[m.imageId]?.picture) && <span className="block">{SIGNATURE_NOTE}</span>}
             {marks.some((m) => m.kind === 'redact') && <span className="block font-medium text-fg">{REDACT_NOTE}</span>}
             {fields.some((f) => f.kind !== 'sign') && (
               <label className="ml-1 inline-flex items-center gap-1.5 font-medium text-fg">
@@ -517,20 +596,6 @@ export default function FillSign() {
   )
 }
 
-/** What is being drawn, before the pointer lets go. */
-function Sketch({ kind, path, box, pt }: { kind: Mark['kind']; path: [number, number][]; box: [number, number]; pt: number }) {
-  if (kind === 'pen')
-    return (
-      <svg viewBox={`0 0 ${box[0]} ${box[1]}`} className="pointer-events-none absolute inset-0 z-20 size-full" aria-hidden="true">
-        <polyline points={path.map(([x, y]) => `${x * box[0]},${y * box[1]}`).join(' ')} fill="none" stroke={cssColor(PEN_RED)} strokeWidth={PEN_WIDTH * pt} strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    )
-  const a = areaBetween(path[0], path[path.length - 1])
-  return <div aria-hidden="true" className={`pointer-events-none absolute z-20 ${areaClass(kind)}`} style={{ left: `${a.x * 100}%`, top: `${a.y * 100}%`, width: `${a.w * 100}%`, height: `${a.h * 100}%`, ...areaStyle(kind, pt) }} />
-}
-const areaClass = (kind: Mark['kind']) => (kind === 'redact' ? 'bg-black/85' : kind === 'highlight' ? 'mix-blend-multiply' : '')
-const areaStyle = (kind: Mark['kind'], pt: number) => (kind === 'highlight' ? { background: cssColor(HIGHLIGHT) } : kind === 'outline' ? { boxShadow: `0 0 0 ${(PEN_WIDTH * pt) / 2}px ${cssColor(PEN_RED)}, inset 0 0 0 ${(PEN_WIDTH * pt) / 2}px ${cssColor(PEN_RED)}` } : {})
-
 function FieldInput({ field: f, sourceId, heightPx, onProblem }: { field: FormField; sourceId: string; heightPx: number; onProblem: (p: string | null) => void }) {
   const stored = useStore((s) => own(s.fieldValues[sourceId], f.name))
   const setField = useStore((s) => s.setField)
@@ -567,116 +632,5 @@ function FieldInput({ field: f, sourceId, heightPx, onProblem }: { field: FormFi
       className={`${base} resize-none px-1`}
       style={{ ...style, fontSize: font }}
     />
-  )
-}
-
-function MarkView(props: {
-  mark: InkMark
-  pt: number
-  box: [number, number]
-  selected: boolean
-  editing: boolean
-  image?: MarkImage
-  onPointerDown: (e: ReactPointerEvent, mode: 'move' | 'resize') => void
-  onKeyDown: (e: KeyboardEvent) => void
-  onFocus: () => void
-  onEdit: () => void
-  onText: (text: string) => boolean
-  onDone: (text: string) => void
-  /** The click that opened this box is still going on: it does not end the typing. */
-  opening: () => boolean
-}) {
-  const { mark: m, pt, selected, editing } = props
-  const [text, setText] = useState(m.kind === 'text' ? m.text : '')
-  const area = useRef<HTMLTextAreaElement>(null)
-  // Before the page is next drawn, not after: whatever is typed straight after the click belongs in the box. (An ordinary
-  // effect waits for the drawing, and the first letter typed could be lost.)
-  useLayoutEffect(() => {
-    if (editing) area.current?.focus()
-  }, [editing])
-  const url = useMemo(() => (props.image ? URL.createObjectURL(new Blob([plain(props.image.png)], { type: 'image/png' })) : ''), [props.image])
-  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url])
-
-  const ring = selected ? 'outline outline-2 outline-offset-2 outline-ink' : 'hover:outline hover:outline-1 hover:outline-dashed hover:outline-ink/60'
-  const pos = { left: `${m.x * 100}%`, top: `${m.y * 100}%` }
-  const common = {
-    role: 'button',
-    tabIndex: 0,
-    'aria-label': `${label(m)}. Arrow keys move it, plus and minus resize it, Delete removes it.`,
-    'aria-pressed': selected,
-    onPointerDown: (e: ReactPointerEvent) => props.onPointerDown(e, 'move'),
-    onKeyDown: props.onKeyDown,
-    onFocus: props.onFocus,
-  } as const
-
-  if (m.kind === 'text') {
-    const size = m.size * pt
-    if (editing)
-      return (
-        <textarea
-          ref={area}
-          aria-label="Text to add"
-          value={text}
-          rows={Math.max(1, text.split('\n').length)}
-          onChange={(e) => props.onText(e.currentTarget.value) && setText(e.currentTarget.value)}
-          onBlur={() => {
-            if (!props.opening()) return props.onDone(text)
-            const back = () => area.current?.focus()
-            queueMicrotask(back)
-            setTimeout(back) // Safari takes it once more after that
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
-              e.preventDefault()
-              e.stopPropagation()
-              props.onDone(text)
-            }
-          }}
-          onPointerDown={(e) => e.stopPropagation()}
-          placeholder="Type here"
-          className="absolute z-10 min-w-24 resize-none overflow-hidden rounded-[2px] border border-ink bg-white/90 p-0 font-[Helvetica,Arial,sans-serif] leading-[1.25] text-[#0d1a40] outline-none"
-          style={{ ...pos, fontSize: size, width: `${Math.max(8, Math.min(90, Math.max(...text.split('\n').map((l) => l.length), 10) * 0.6 * size + 8))}px` }}
-        />
-      )
-    return (
-      <div {...common} onDoubleClick={props.onEdit} className={`absolute cursor-move select-none whitespace-pre font-[Helvetica,Arial,sans-serif] leading-[1.25] text-[#0d1a40] ${ring}`} style={{ ...pos, fontSize: size }}>
-        {m.text}
-      </div>
-    )
-  }
-  if (m.kind === 'image')
-    return (
-      <div {...common} className={`absolute cursor-move ${ring}`} style={{ ...pos, width: `${m.w * 100}%`, height: `${m.h * 100}%` }}>
-        {url && <img src={url} alt="" draggable={false} className="pointer-events-none size-full" />}
-        {selected && <span aria-hidden="true" onPointerDown={(e) => props.onPointerDown(e, 'resize')} className="absolute -bottom-2 -right-2 size-4 cursor-nwse-resize rounded-full border-2 border-white bg-ink" />}
-      </div>
-    )
-  if (m.kind === 'pen')
-    return (
-      <div {...common} className={`absolute cursor-move ${ring}`} style={{ ...pos, width: `${m.w * 100}%`, height: `${m.h * 100}%` }}>
-        <svg viewBox={`0 0 ${m.w * props.box[0]} ${m.h * props.box[1]}`} className="pointer-events-none size-full overflow-visible" aria-hidden="true">
-          <polyline points={(m.points.length > 1 ? m.points : [...m.points, ...m.points]).map(([x, y]) => `${x * m.w * props.box[0]},${y * m.h * props.box[1]}`).join(' ')} fill="none" stroke={cssColor(PEN_RED)} strokeWidth={PEN_WIDTH * pt} strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-        {selected && <span aria-hidden="true" onPointerDown={(e) => props.onPointerDown(e, 'resize')} className="absolute -bottom-2 -right-2 size-4 cursor-nwse-resize rounded-full border-2 border-white bg-ink" />}
-      </div>
-    )
-  if (m.kind === 'redact' || m.kind === 'highlight' || m.kind === 'outline')
-    return (
-      <div {...common} className={`absolute cursor-move ${areaClass(m.kind)} ${ring}`} style={{ ...pos, width: `${m.w * 100}%`, height: `${m.h * 100}%`, ...areaStyle(m.kind, pt) }}>
-        {selected && <span aria-hidden="true" onPointerDown={(e) => props.onPointerDown(e, 'resize')} className="absolute -bottom-2 -right-2 size-4 cursor-nwse-resize rounded-full border-2 border-white bg-ink" />}
-      </div>
-    )
-  const s = m.size * pt
-  return (
-    <div {...common} className={`absolute cursor-move ${ring}`} style={{ ...pos, width: s, height: s }}>
-      <svg viewBox="0 0 1 1" className="pointer-events-none size-full" aria-hidden="true">
-        {m.kind === 'tick' ? (
-          <polyline points="0.1,0.55 0.4,0.85 0.92,0.12" fill="none" stroke="#0d1a40" strokeWidth="0.12" strokeLinecap="round" strokeLinejoin="round" />
-        ) : (
-          <path d="M0.15,0.15 L0.85,0.85 M0.85,0.15 L0.15,0.85" stroke="#0d1a40" strokeWidth="0.12" strokeLinecap="round" />
-        )}
-      </svg>
-      {selected && <span aria-hidden="true" onPointerDown={(e) => props.onPointerDown(e, 'resize')} className="absolute -bottom-2 -right-2 size-4 cursor-nwse-resize rounded-full border-2 border-white bg-ink" />}
-    </div>
   )
 }

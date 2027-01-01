@@ -19,7 +19,7 @@ export function SignatureMaker({ onClose, onMade }: { onClose: () => void; onMad
   const [photo, setPhoto] = useState<MarkImage | null>(null)
   const [drawn, setDrawn] = useState(false)
   // One address per photo, made once and given back when the photo changes or the sheet closes.
-  const photoUrl = useMemo(() => (photo ? URL.createObjectURL(new Blob([plain(photo.png)], { type: 'image/png' })) : ''), [photo])
+  const photoUrl = useMemo(() => (photo ? URL.createObjectURL(new Blob([plain(photo.bytes)], { type: 'image/png' })) : ''), [photo])
   useEffect(() => () => void (photoUrl && URL.revokeObjectURL(photoUrl)), [photoUrl])
   const canvas = useRef<HTMLCanvasElement>(null)
 
@@ -174,7 +174,7 @@ export function SignatureMaker({ onClose, onMade }: { onClose: () => void; onMad
         )}
         {way !== 'photo' && (
           <div className="rounded-2xl border border-line p-3.5 text-sm">
-            <Button className="border border-line" disabled={!ready} onClick={() => make((img) => download(img.png, SIGNATURE_FILE, 'image/png'))}>
+            <Button className="border border-line" disabled={!ready} onClick={() => make((img) => download(img.bytes, SIGNATURE_FILE, 'image/png'))}>
               <ArrowDownToLine />
               Save as a file
             </Button>

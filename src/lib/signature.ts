@@ -39,7 +39,7 @@ export async function inkToImage(canvas: HTMLCanvasElement): Promise<MarkImage |
   out.height = box.h
   out.getContext('2d')!.drawImage(canvas, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h)
   const blob = await new Promise<Blob>((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error('Encode failed'))), 'image/png'))
-  return { id: newId(), png: new Uint8Array(await blob.arrayBuffer()), width: box.w, height: box.h }
+  return { id: newId(), bytes: new Uint8Array(await blob.arrayBuffer()), mime: 'image/png', width: box.w, height: box.h }
 }
 
 let fontReady: Promise<void> | null = null
