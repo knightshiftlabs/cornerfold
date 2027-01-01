@@ -9,6 +9,7 @@ import { useStore } from '../../lib/store'
 import { Button } from '../ui'
 import { BAR, FEW, Gap, Swatches, select, toggle } from './MarkLook'
 import { usePageView } from './usePageView'
+import { Zoom, useStage } from './useStage'
 
 const list = (letters: string[]) => letters.map((c) => `“${c}”`).join(letters.length === 2 ? ' and ' : ', ')
 const WHY: Record<NonNullable<Line['fixed']>, string> = {
@@ -93,20 +94,11 @@ export default function EditText() {
   const frame = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLInputElement>(null)
-  const [size, setSize] = useState<[number, number]>([0, 0])
-
-  useLayoutEffect(() => {
-    const fit = () => {
-      if (!frame.current || !view) return
-      const [fw, fh] = [frame.current.clientWidth - 24, frame.current.clientHeight - 24]
-      // Large enough to read and to hit a line with a finger: on a phone the page is moved about under it.
-      const scale = Math.max(Math.min(fw / view.size[0], fh / view.size[1]), Math.min(fw / view.size[0], 1.2), innerWidth < 640 ? 1 : 0)
-      setSize([Math.max(1, view.size[0] * scale), Math.max(1, view.size[1] * scale)])
-    }
-    fit()
-    addEventListener('resize', fit)
-    return () => removeEventListener('resize', fit)
-  }, [view?.size.join()])
+  const { box: size, zoom, zoomTo } = useStage(frame, sheet, view?.size, page?.id, {
+    // Large enough to read and to hit a line with a finger: on a phone the page is moved about under it.
+    scale: (whole, wide) => Math.max(whole, Math.min(wide, 1.2), innerWidth < 640 ? 1 : 0),
+    onPinch: () => letGo(),
+  })
   useEffect(() => {
     if (!page) close()
   }, [page])
@@ -370,6 +362,7 @@ export default function EditText() {
             <span className="max-sm:sr-only">Undo</span>
           </Button>
         )}
+        <Zoom zoom={zoom} zoomTo={zoomTo} />
         <Button aria-label="Previous page" onClick={() => go(-1)} disabled={at === 0 || working} className="!px-2.5">
           <ChevronLeft />
         </Button>

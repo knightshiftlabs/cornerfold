@@ -12,6 +12,7 @@ This file is the source for the public page at /changes.html, which is generated
 - Edit text can now move a line, not only change what it says. Drag it, or use the arrow keys; double-click for the whole paragraph, or choose several lines at once. Give lines another size, colour or font, make them bold or italic, or take them out. Underlines, highlights and links go along with their words, and a screen reader still reads a moved line in its paragraph.
 - Add text and shapes, a tool of its own: text in any of three fonts and any colour, pictures, boxes, circles, lines, arrows, and notes that other programs show as comments. Everything can be made larger or smaller, more or less solid, copied, put in front or behind, put on other pages, and changed again later. The same tools are in Fill and sign and in Highlight and draw.
 - Undo and redo inside the editor, also with Ctrl or Cmd and Z.
+- Zoom in the editors: with the buttons, with Ctrl and the wheel, or with two fingers.
 
 ### Changed
 - The tool finder puts the tool that is called what you typed first, so that Enter opens it.

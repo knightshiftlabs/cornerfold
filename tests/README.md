@@ -139,6 +139,7 @@ that installs with the other packages.
 | `unlock.spec.ts` | Locked and restricted PDFs, wrong passwords, and that the password is left nowhere in the browser |
 | `tools.spec.ts` | Each tool in the Tools menu through its real panel, with every file it makes checked |
 | `sign.spec.ts` | Fill and sign: every kind of form field, locked answers, text placed by clicking or by keyboard, drawn and typed signatures, ticks and crosses, refused characters, undo, and that a signature is stored nowhere. Placement is checked by drawing the exported page |
+| `zoom.spec.ts`, `zoom-phone.spec.ts` | The page made larger in the editors: with the buttons, with Ctrl and the wheel around the pointer, and with two fingers; what is placed then lands where it was clicked |
 | `bad-network.spec.ts` | A network that answers with a page of its own: nothing wrong is kept offline, and the next visit mends it; every file in the offline copy has a fingerprint |
 | `offline.spec.ts` | After one visit, the app reopens, adds a file and exports with the network switched off |
 | `phone.spec.ts` | Screens from 320 pixels wide: nothing wider than the screen, labels on one line, every tool reachable |

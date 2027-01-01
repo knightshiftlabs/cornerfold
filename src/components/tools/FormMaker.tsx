@@ -5,6 +5,7 @@ import { blanksOn, describeBlanks, nameNear } from '../../lib/formFindRun'
 import { newId, useStore } from '../../lib/store'
 import { Button } from '../ui'
 import { usePageView } from './usePageView'
+import { Zoom, useStage } from './useStage'
 
 const KINDS: { type: FieldType; label: string; icon: typeof Type; size: [number, number] }[] = [
   { type: 'text', label: 'Text', icon: Type, size: [170, 20] },
@@ -35,20 +36,15 @@ export default function FormMaker() {
   const frame = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const nameBox = useRef<HTMLInputElement>(null)
-  const [box, setBox] = useState<[number, number]>([0, 0])
-
-  useLayoutEffect(() => {
-    const fit = () => {
-      if (!frame.current || !view) return
-      const [fw, fh] = [frame.current.clientWidth - 24, frame.current.clientHeight - 24]
-      // Wide enough to work on: a phone scrolls the page up and down rather than showing all of it tiny.
-      const scale = Math.max(Math.min(fw / view.size[0], fh / view.size[1]), Math.min(fw / view.size[0], 1))
-      setBox([Math.max(1, view.size[0] * scale), Math.max(1, view.size[1] * scale)])
-    }
-    fit()
-    addEventListener('resize', fit)
-    return () => removeEventListener('resize', fit)
-  }, [view])
+  const { box, zoom, zoomTo } = useStage(frame, stage, view?.size, page?.id, {
+    // Wide enough to work on: a phone scrolls the page up and down rather than showing all of it tiny.
+    scale: (whole, wide) => Math.max(whole, Math.min(wide, 1)),
+    onPinch: () => {
+      setSketch(null)
+      setDraft(null)
+      drag.current = null
+    },
+  })
   useEffect(() => {
     if (!page) close()
   }, [page])
@@ -220,6 +216,7 @@ export default function FormMaker() {
             Page {at + 1} of {pages.length}
           </div>
         </div>
+        <Zoom zoom={zoom} zoomTo={zoomTo} />
         <Button aria-label="Previous page" onClick={() => go(-1)} disabled={at === 0} className="!px-2.5">
           <ChevronLeft />
         </Button>
@@ -256,7 +253,7 @@ export default function FormMaker() {
       </div>
 
       <div ref={frame} className="relative min-h-0 flex-1 overflow-auto">
-        <div className="grid min-h-full place-items-center p-3">
+        <div className="grid min-h-full w-max min-w-full place-items-center p-3">
           {!view ? (
             <div role="status" className="flex items-center gap-2 text-sm text-muted">
               <LoaderCircle className="spin size-5" aria-hidden="true" />

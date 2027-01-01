@@ -3,6 +3,7 @@ import { ArrowShape, CalendarDays, Check, ChevronLeft, ChevronRight, CircleShape
 import { NOTE_SIZE, areaBetween, clamp01, penStroke, type Mark, type MarkImage } from '../../lib/marks'
 import type { FormField } from '../../lib/pdf'
 import { usePageView } from './usePageView'
+import { Zoom, useStage } from './useStage'
 import { newId, useStore } from '../../lib/store'
 import { Button } from '../ui'
 import { SignatureMaker } from './SignatureMaker'
@@ -68,21 +69,14 @@ export default function FillSign() {
   const picking = useRef<HTMLInputElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
-  const [box, setBox] = useState<[number, number]>([0, 0]) // the page's size on screen, in pixels
-
-  // Fit the page into the space available.
-  useLayoutEffect(() => {
-    const fit = () => {
-      if (!frame.current || !view) return
-      const [fw, fh] = [frame.current.clientWidth - 24, frame.current.clientHeight - 24]
-      const scale = Math.min(fw / view.size[0], fh / view.size[1])
-      setBox([Math.max(1, view.size[0] * scale), Math.max(1, view.size[1] * scale)])
-    }
-    fit()
-    // Not with every line the bars have to say: the page would jump about while it is worked on.
-    addEventListener('resize', fit)
-    return () => removeEventListener('resize', fit)
-  }, [view])
+  // The page's size on screen, in pixels.
+  const { box, zoom, zoomTo, inView } = useStage(frame, stage, view?.size, page?.id, {
+    onPinch: () => {
+      setSketch(null)
+      setDraft(null)
+      drag.current = null
+    },
+  })
 
   useEffect(() => {
     if (!page) close()
@@ -100,11 +94,17 @@ export default function FillSign() {
     setSelected(null)
   }
 
+  /** A place for something this large, so far along and down the part of the page that is in view. */
+  const inSight = (x: number, y: number, w = 0, h = 0) => {
+    const v = zoom > 1 ? inView() : { x: 0, y: 0, w: 1, h: 1 }
+    const along = (from: number, long: number, share: number, size: number) => Math.max(0, Math.min(1 - size, from + Math.max(0, Math.min(long - size, long * share))))
+    return { x: along(v.x, v.w, x, w), y: along(v.y, v.h, y, h) }
+  }
   /** Adds a mark and selects it. New marks step down the page so they don't land on top of each other. */
   const add = (mark: NewMark) => {
     const id = newId()
     const step = (marks.length % 8) * 0.04
-    const next = { x: 0.1, y: 0.1 + step, ...mark, id } as Mark
+    const next = { ...inSight(0.1, 0.1 + step), ...mark, id } as Mark
     save([...marks, next])
     setSelected(id)
     if ((next.kind === 'text' || next.kind === 'note') && !next.text) setEditing(id)
@@ -115,7 +115,7 @@ export default function FillSign() {
    */
   const offer = (plainMark: Armed) => (e: { detail: number }) => {
     const mark = { ...plainMark, ...styles[styleKey(plainMark)] } as Armed
-    if (e.detail === 0) return add(mark.kind === 'pen' ? ({ ...mark, straight: undefined, x: 0.3, y: 0.45, w: 0.25, h: 0.06, points: [[0, 1], [1, 0]] } as NewMark) : mark)
+    if (e.detail === 0) return add(mark.kind === 'pen' ? ({ ...mark, straight: undefined, ...inSight(0.3, 0.45, 0.25, 0.06), w: 0.25, h: 0.06, points: [[0, 1], [1, 0]] } as NewMark) : mark)
     setSelected(null)
     setArmed(inHand(plainMark) ? null : mark)
   }
@@ -232,7 +232,7 @@ export default function FillSign() {
       useStore.getState().addMarkImage(img)
       const shape = (height / width) * (view.size[0] / view.size[1])
       const w = Math.min(0.5, 0.5 / shape, (width * 0.75) / view.size[0])
-      add({ kind: 'image', imageId: img.id, w, h: w * shape, x: (1 - w) / 2, y: (1 - w * shape) / 2 })
+      add({ kind: 'image', imageId: img.id, w, h: w * shape, ...inSight((1 - w) / 2, (1 - w * shape) / 2, w, w * shape) })
     } catch (e) {
       setProblem(describeFileProblem(file, e))
     }
@@ -391,6 +391,7 @@ export default function FillSign() {
         <Button aria-label="Redo" title="Redo" onClick={putBack} disabled={!canRedo} className="!px-2.5">
           <Redo2 />
         </Button>
+        <Zoom zoom={zoom} zoomTo={zoomTo} />
         <Button aria-label="Previous page" onClick={() => go(-1)} disabled={at === 0} className="!px-2.5">
           <ChevronLeft />
         </Button>
@@ -475,7 +476,7 @@ export default function FillSign() {
       )}
 
       <div ref={frame} className="relative min-h-0 flex-1 overflow-auto" onPointerDown={() => editing === null && setSelected(null)}>
-        <div className="grid min-h-full place-items-center p-3">
+        <div className="grid min-h-full w-max min-w-full place-items-center p-3">
           {!view ? (
             <div role="status" className="flex items-center gap-2 text-sm text-muted">
               <LoaderCircle className="spin size-5" aria-hidden="true" />
