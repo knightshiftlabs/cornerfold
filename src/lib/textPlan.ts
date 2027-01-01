@@ -26,6 +26,8 @@ export interface Plan {
   missing: string[]
   /** How much longer the line became, in points. */
   longer: number
+  /** Where along the line it changed, and how far what follows moved: lines drawn under the words go by it. */
+  span: [from: number, to: number, shift: number]
 }
 
 const FAMILY: Record<Family, 'Helvetica' | 'Times' | 'Courier'> = { sans: 'Helvetica', serif: 'Times', mono: 'Courier' }
@@ -181,7 +183,8 @@ export function planChange(line: Line, fonts: Record<string, FontLook>, to: stri
     swaps.push({ k: s.k, codes: s.codes, parts })
   }
   const lastX = next ? end(g.at(-1)!) + shift : startAt + wide
-  return { swaps, missing, longer: lastX - end(g.at(-1)!) }
+  const ends = p < q ? end(g[q - 1]) : startAt
+  return { swaps, missing, longer: lastX - end(g.at(-1)!), span: [startAt, ends, startAt + wide - ends] }
 }
 
 /** What a line is to look like: thick, leaning, and in which of the fonts every reader has, if not the page's own. */

@@ -113,8 +113,22 @@ interface Found {
   masked: boolean
   span: Span | null
 }
+/** A straight line, or a box, that the page draws: it may be what underlines some words, or stands behind them. */
+interface Shape {
+  from: number
+  to: number
+  op: string
+  /** As the page is seen: left, top, right, bottom. */
+  box: [number, number, number, number]
+  /** A line that is drawn, and not a box that is filled. */
+  line: boolean
+  ctm: Matrix
+  look: ReadonlyMap<string, string>
+  masked: boolean
+}
 interface Survey {
   steps: Map<number, Found>
+  shapes: Shape[]
   /** What the page calls the font of some steps. */
   names: Map<number, string>
   /** Where each step begins. */
@@ -139,11 +153,34 @@ const STROKE = FILL.map((op) => op.toUpperCase())
 const SETS: Record<string, string[]> = { Tc: [], Tw: [], Tz: [], Ts: [], Tr: [], w: [], J: [], j: [], M: [], d: [], ri: [], sc: ['scn'], scn: ['sc'], SC: ['SCN'], SCN: ['SC'] }
 for (const family of [FILL, STROKE]) for (const op of family.slice(0, 4)) SETS[op] = family
 
+const PAINTS = new Set(['S', 's', 'f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'n'])
+const MOST_SHAPES = 20_000
+
 /** Goes through the page's steps once and notes all about the ones asked for; null when they aren't where they should be. */
-export function survey(content: string, wanted: ReadonlyMap<number, readonly number[]>, fonts: ReadonlySet<number>, named: Named): Survey | null {
-  const out: Survey = { steps: new Map(), names: new Map(), places: [], depth: 0, text: false, open: 0, idle: [], topId: -1 }
+export function survey(content: string, wanted: ReadonlyMap<number, readonly number[]>, fonts: ReadonlySet<number>, named: Named, view: Matrix): Survey | null {
+  const out: Survey = { steps: new Map(), shapes: [], names: new Map(), places: [], depth: 0, text: false, open: 0, idle: [], topId: -1 }
   let args: { text: string; from: number; to: number; kind: string }[] = []
-  let now: { font: Found['font']; look: Map<string, string>; masked: boolean } = { font: null, look: new Map(), masked: false }
+  let now: { font: Found['font']; look: Map<string, string>; masked: boolean; ctm: Matrix } = { font: null, look: new Map(), masked: false, ctm: [1, 0, 0, 1, 0, 0] }
+  /** The path being drawn: where it begins, its corners, and whether it is anything but straight lines or frames something. */
+  let path: { from: number; corners: [number, number][]; boxes: number; starts: number; odd: boolean } | null = null
+  const numbers = (n: number) => {
+    const list = args.slice(-n).map((a) => Number(a.text))
+    return list.length === n && list.every(Number.isFinite) ? list : null
+  }
+  const shape = (op: string, to: number) => {
+    const p = path!
+    const strokes = op === 'S' || op === 's'
+    // One box filled, or one line drawn.
+    if (p.odd || op === 'n' || out.shapes.length >= MOST_SHAPES || p.starts + p.boxes !== 1 || !(p.boxes ? !strokes : strokes ? p.corners.length === 2 : p.corners.length === 4 || p.corners.length === 5)) return
+    const m = times(now.ctm, view)
+    const seen = p.corners.map(([x, y]) => [x * m[0] + y * m[2] + m[4], x * m[1] + y * m[3] + m[5]])
+    const [xs, ys] = [seen.map((c) => c[0]), seen.map((c) => c[1])]
+    const [l, t, r, b] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+    if (!(r - l > 1) || seen.some(([x, y]) => Math.min(x - l, r - x) > 0.3 || Math.min(y - t, b - y) > 0.3)) return
+    const half = strokes ? (Number(/^\s*([\d.]+)/.exec(now.look.get('w') ?? '1')?.[1] ?? 1) * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]))) / 2 : 0
+    out.shapes.push({ from: p.from, to, op, box: [l, t - half, r, b + half], line: strokes, ctm: now.ctm, look: now.look, masked: now.masked })
+    shared = true
+  }
   /** Whether what is set now is also kept for later, and must be copied before it changes. */
   let shared = false
   let copied = 0
@@ -177,6 +214,19 @@ export function survey(content: string, wanted: ReadonlyMap<number, readonly num
         now = saved.pop()!
         shared = true
       }
+    } else if (op === 'cm') {
+      const m = numbers(6)
+      if (m) now = { ...now, ctm: times(m as Matrix, now.ctm) }
+    } else if (op === 're' || op === 'm' || op === 'l') {
+      const n = numbers(op === 're' ? 4 : 2)
+      path ??= { from: args[0]?.from ?? t.from, corners: [], boxes: 0, starts: 0, odd: false }
+      if (!n || path.corners.length > 8) path.odd = true
+      else if (op === 're') path.boxes++, path.corners.push([n[0], n[1]], [n[0] + n[2], n[1]], [n[0] + n[2], n[1] + n[3]], [n[0], n[1] + n[3]])
+      else path.starts += op === 'm' ? 1 : 0, path.corners.push([n[0], n[1]])
+    } else if (path && /^([cvy]|W\*?)$/.test(op)) path.odd = true
+    else if (PAINTS.has(op)) {
+      if (path) shape(op, t.to)
+      path = null
     } else if (op === 'BT' || op === 'ET') out.text = op === 'BT'
     else if (op === 'Tf' && args.length >= 2) now = { ...now, font: { name: args.at(-2)!.text, size: args.at(-1)!.text } }
     else if (op === 'gs' && args.length) {
@@ -305,6 +355,70 @@ function tagAgain(doc: PDFDocument, page: PDFPage, old: number, atLeast: number)
   return id
 }
 
+/**
+ * The lines drawn under or through a line's words, and the boxes behind them, if they begin and end where words do. They
+ * are drawings of their own to a PDF, but to anyone who looks at the page they are part of the words.
+ */
+function drawnWith(line: Line, shapes: readonly Shape[], before: number): Shape[] {
+  if (line.fixed === 'turned') return []
+  const { x, y, w, size } = line
+  const ends = line.letters.filter((g) => g.char.trim()).flatMap((g) => [g.x, g.x + g.w])
+  const near = (at: number) => ends.some((e) => Math.abs(e - at) < size * 0.2 + 0.5)
+  return shapes.filter(({ box: [l, t, r, b], line: isLine, from, masked }) => {
+    const [thick, middle] = [b - t, (t + b) / 2]
+    if (masked || l < x - size * 0.3 - 0.5 || r > x + w + size * 0.3 + 0.5 || middle < y - size * 1.5 || middle > y + size) return false
+    const along = thick < size * 0.16 && middle > y - size * 0.5 && middle < y + size * 0.34
+    const behind = !isLine && from < before && thick > size * 0.8 && thick < size * 1.8 && t < y - size * 0.6 && b > y && b < y + size * 0.7
+    return (along || behind) && near(l) && near(r)
+  })
+}
+/** Such a line or box drawn again, from one place along the line to another, by the measure it was drawn in. */
+function redrawn(s: Shape, l: number, r: number, view: Matrix): string {
+  const back = undone(times(s.ctm, view)) ?? [1, 0, 0, 1, 0, 0]
+  const at = (x: number, y: number) => `${exact(x * back[0] + y * back[2] + back[4])} ${exact(x * back[1] + y * back[3] + back[5])}`
+  const [, t, , b] = s.box
+  return s.line ? `${at(l, (t + b) / 2)} m ${at(r, (t + b) / 2)} l ${s.op}` : `${at(l, t)} m ${at(r, t)} l ${at(r, b)} l ${at(l, b)} l h ${s.op}`
+}
+/** What a colour is set with, whether for filling or for lines. */
+const tint = (look: ReadonlyMap<string, string>, line: boolean) => (line ? STROKE : FILL).filter((op) => look.has(op)).map((op) => look.get(op)!.toLowerCase()).join(' ')
+
+/** A link on the words, or a mark such as a highlight, lies on the page by itself: it goes where they go, or goes with them. */
+function takeNotes(page: PDFPage, line: Line, view: Matrix, back: Matrix, to: ((x: number, y: number, begins: boolean) => [number, number]) | null) {
+  const notes = page.node.Annots()
+  if (!notes || line.fixed === 'turned') return
+  const turn = (m: Matrix, x: number, y: number): [number, number] => [x * m[0] + y * m[2] + m[4], x * m[1] + y * m[3] + m[5]]
+  const { x, y, w, size } = line
+  for (let i = notes.size() - 1; i >= 0; i--) {
+    const note = notes.lookup(i)
+    if (!(note instanceof PDFDict) || !/^\/(Link|Highlight|Underline|StrikeOut|Squiggly)$/.test(String(note.lookup(N('Subtype'))))) continue
+    const points = (key: string) => {
+      const list = note.lookup(N(key))
+      const all = list instanceof PDFArray ? list.asArray().map((o) => asNumber(page.doc.context.lookup(o)) ?? NaN) : []
+      return all.length % 2 || !all.length || all.length > 800 || all.some((n) => !Number.isFinite(n)) ? null : all
+    }
+    const rect = points('Rect')
+    if (rect?.length !== 4) continue
+    const [a, b] = [turn(view, rect[0], rect[1]), turn(view, rect[2], rect[3])]
+    const [l, t, r, d] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]
+    if (l < x - size * 0.5 - 1 || r > x + w + size * 0.5 + 1 || t > y - size * 0.3 || d < y - size * 0.3 || d - t > size * 2.2) continue
+    if (!to) {
+      for (const key of ['A', 'Dest', 'Contents', 'PA']) note.delete(N(key))
+      notes.remove(i)
+      continue
+    }
+    const goes = (list: number[]) =>
+      list.flatMap((_, n) => {
+        if (n % 2) return []
+        const [px, py] = turn(view, list[n], list[n + 1])
+        return turn(back, ...to(px, py, px - l < r - px))
+      })
+    const [p, q] = [goes([rect[0], rect[1]]), goes([rect[2], rect[3]])]
+    note.set(N('Rect'), page.doc.context.obj([Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])]))
+    const quads = points('QuadPoints')
+    if (quads) note.set(N('QuadPoints'), page.doc.context.obj(goes(quads)))
+  }
+}
+
 /** What begins and ends the part of the page that was there before, once lines are written anew behind it. */
 const HEAD = '%Cf\nq\n'
 const BLOCK = /%Cf\{\n[\s\S]*?%Cf\}\n/g
@@ -360,7 +474,7 @@ export async function changeText(doc: PDFDocument, index: number, change: TextCh
   }
 
   const wanted = new Map(lines.flatMap((l) => l.shows.map((s) => [s.k, s.codes] as const)))
-  const found = survey(content, wanted, new Set(Object.values(fonts).map((f) => f.k)), named)
+  const found = survey(content, wanted, new Set(Object.values(fonts).map((f) => f.k)), named, change.view)
   if (!found || found.places.length !== change.shows) return { status: 'cannot' }
   const fontName = (id: string) => found.names.get(fonts[id]?.k)
   /** How many bytes a letter takes in a font, where that is sure. */
@@ -414,6 +528,8 @@ export async function changeText(doc: PDFDocument, index: number, change: TextCh
   const taken = new Set<number>()
   const silent = new Set<Span>()
   const rewritten: { line: Line; write: (block: { id?: number }) => string | null; first: Found }[] = []
+  /** What was written anew before, and the steps in it. */
+  const written = [...content.matchAll(BLOCK)].map((b) => ({ from: b.index, to: b.index + b[0].length, first: below(found.places, b.index), last: below(found.places, b.index + b[0].length) }))
 
   for (const line of lines) {
     const want = { bold: style.bold ?? line.bold, italic: style.italic ?? line.italic, family: style.family }
@@ -422,6 +538,14 @@ export async function changeText(doc: PDFDocument, index: number, change: TextCh
     const lift = !gone && any
     if (!gone && !lift && !other) continue
     const steps = line.shows.map((s) => found.steps.get(s.k)!)
+    const home = written.find((b) => b.first === line.shows[0].k)
+    const shapes = [...new Set([...drawnWith(line, found.shapes, steps[0].from), ...(home ? found.shapes.filter((s) => s.from >= home.from && s.to <= home.to) : [])])]
+    /** Where something along the line goes when its words change. What begins where words are put in goes on with them; what ends there takes them in. */
+    let along = (x: number, _begins: boolean) => x
+    const follow = ([a, b, shift]: [number, number, number]) => (x: number, begins: boolean) => {
+      if (b - a < 0.05) return x < a - 0.05 || (begins && x < a + 0.05 && a <= line.x + 0.05) ? x : x + shift
+      return x <= a + 0.05 ? x : x >= b - 0.05 ? x + shift : a + ((x - a) / (b - a)) * (b + shift - a)
+    }
 
     if (!gone && !lift) {
       const plan = planChange(line, fonts, said!, standardWidth)
@@ -436,6 +560,12 @@ export async function changeText(doc: PDFDocument, index: number, change: TextCh
         edits.push({ from: step.from, to: step.to, text: step.before + text || ' ' })
         for (let s = step.span?.speaking ?? null; s; s = s.up?.speaking ?? null) silent.add(s)
       }
+      along = follow(plan.span)
+      for (const s of shapes) {
+        const [l, r] = [along(s.box[0], true), along(s.box[2], false)]
+        if (Math.abs(l - s.box[0]) > 0.01 || Math.abs(r - s.box[2]) > 0.01) edits.push({ from: s.from, to: s.to, text: r - l > 0.1 ? redrawn(s, l, r, change.view) : '' })
+      }
+      takeNotes(page, line, change.view, back, (x, y, begins) => [along(x, begins), y])
       continue
     }
 
@@ -445,7 +575,11 @@ export async function changeText(doc: PDFDocument, index: number, change: TextCh
       edits.push({ from: steps[i].from, to: steps[i].to, text: steps[i].before + room || ' ' })
       taken.add(s.k)
     }
-    if (gone) continue
+    for (const s of shapes) edits.push({ from: s.from, to: s.to, text: '' })
+    if (gone) {
+      takeNotes(page, line, change.view, back, null)
+      continue
+    }
 
     // Written anew: each step with its own letters, or the line as a whole.
     if (steps.some((s) => s.masked || !s.font)) return { status: 'cannot' }
@@ -500,6 +634,7 @@ export async function changeText(doc: PDFDocument, index: number, change: TextCh
       if (text === null) return { status: 'cannot' }
       pieces.push({ show, step, text, ...lookOf(show, step, true) })
       longer = Math.max(longer, plan.wide * scale - line.w)
+      along = (x) => line.x + ((x - line.x) * plan.wide) / line.w
     } else if (other) {
       const swaps = planChange(line, fonts, said!, standardWidth, true)
       if (swaps && 'lost' in swaps) return { status: 'letters', missing: swaps.lost }
@@ -511,11 +646,25 @@ export async function changeText(doc: PDFDocument, index: number, change: TextCh
         if (text) pieces.push({ show, step: steps[i], text, ...lookOf(show, steps[i], false) })
       }
       longer = (line.w + swaps.longer) * scale - line.w
+      along = follow(swaps.span)
     } else {
       for (const [i, show] of line.shows.entries()) pieces.push({ show, step: steps[i], text: `${steps[i].raw} `, ...lookOf(show, steps[i], false), says: steps[i].span?.speaking ?? undefined })
       longer = Math.max(longer, line.w * (scale - 1))
     }
     lifted = true
+    const color = style.color && rgbOf(style.color).map(exact).join(' ')
+    const drawings = shapes.map((s) => {
+      const look = new Map(s.look)
+      // A line under the words has their colour, and keeps to it.
+      if (colored && tint(look, s.line) === tint(steps[0].look, false)) {
+        for (const op of s.line ? STROKE : FILL) look.delete(op)
+        look.set('rg', `${color} ${s.line ? 'RG' : 'rg'}`)
+      }
+      for (const op of ['Tc', 'Tw', 'Tz', 'Ts', 'Tr']) look.delete(op)
+      const behind = s.box[3] - s.box[1] > line.size * 0.5
+      return { behind, text: `q ${times(s.ctm, move).map(exact).join(' ')} cm ${[...look.values()].join(' ')} ${redrawn(s, along(s.box[0], true), along(s.box[2], false), change.view)} Q` }
+    })
+    takeNotes(page, line, change.view, back, (x, y, begins) => [along(x, begins) * seen[0] + seen[4], y * seen[3] + seen[5]])
     rewritten.push({
       line,
       first: steps[0],
@@ -535,6 +684,8 @@ export async function changeText(doc: PDFDocument, index: number, change: TextCh
           ;[set, says] = [around, speaks]
         }
         out.push(`ET Q${says ? ' EMC' : ''}`)
+        out.unshift(...drawings.filter((d) => d.behind).map((d) => d.text))
+        out.push(...drawings.filter((d) => !d.behind).map((d) => d.text))
         const { span } = steps[0]
         const layer = span?.layer ?? ''
         const tag = id !== undefined ? `${span?.numbered?.tag ?? '/P'} <</MCID ${id}>> BDC ` : span?.tag === '/Artifact' ? '/Artifact BMC ' : ''
@@ -550,9 +701,7 @@ export async function changeText(doc: PDFDocument, index: number, change: TextCh
   for (const s of silent) edits.push({ from: s.from, to: s.to, text: s.id === undefined ? `${s.tag} BMC` : `${s.tag} <</MCID ${s.id}>> BDC` })
   // A line that was written anew before, and is again, leaves nothing behind.
   const free = new Map<number, number>()
-  for (const b of content.matchAll(BLOCK)) {
-    const [from, to] = [b.index, b.index + b[0].length]
-    const [first, last] = [below(found.places, from), below(found.places, to)]
+  for (const { from, to, first, last } of written) {
     if (last === first || countIn(taken, first, last) !== last - first) continue
     for (let i = edits.length - 1; i >= 0; i--) if (edits[i].from >= from && edits[i].to <= to) edits.splice(i, 1)
     edits.push({ from, to, text: '' })

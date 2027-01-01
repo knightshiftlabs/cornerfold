@@ -1,6 +1,6 @@
 // Edit text: the words of a line changed in the page's own drawing steps, with everything around them left where it was.
 import { describe, expect, it } from 'vitest'
-import { PDFDict, PDFDocument, PDFName, PDFRawStream, PDFString, StandardFonts, decodePDFRawStream, degrees } from '@cantoo/pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFString, StandardFonts, decodePDFRawStream, degrees } from '@cantoo/pdf-lib'
 import { asAsked } from '../src/lib/textCheck'
 import { changeText } from '../src/lib/textEdit'
 import type { PageLines } from '../src/lib/textLines'
@@ -405,5 +405,81 @@ describe('what goes along with a line', () => {
     // Taken out, it says nothing any more.
     const gone = await restyle(bytes, ['Xyza'], {}, '')
     expect(await inside(gone.out)).not.toContain('Asha')
+  })
+})
+
+describe('lines and boxes drawn with the words', () => {
+  /** What is drawn on the page besides letters: every line and box, as left, top, right, bottom, with its colour. */
+  const drawings = async (bytes: Uint8Array) => {
+    const { walkPage } = await import('../src/lib/pageWalk')
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+    const doc = await pdfjs.getDocument({ data: bytes.slice(), verbosity: 0 }).promise
+    const page = await doc.getPage(1)
+    const w = walkPage((await page.getOperatorList()) as never, pdfjs.OPS as never, page.getViewport({ scale: 1 }).transform)
+    await doc.loadingTask.destroy()
+    return [...w.rules.map((r) => [r.x1, r.y1, r.x2, r.y2, r.color] as const), ...w.fills.map((f) => [f.x, f.y, f.x + f.w, f.y + f.h, f.color] as const)].map(([a, b, c, d, color]) => `${[a, b, c, d].map((n) => n.toFixed(1)).join(' ')} ${color}`)
+  }
+  // "Read the terms today", with "the terms" underlined as Word does, struck through as a line, and marked behind. Helvetica at 10: widths known.
+  const before = 'Read '
+  const words = 'the terms'
+  const wide = async (text: string) => {
+    const doc = await PDFDocument.create()
+    return (await doc.embedFont(StandardFonts.Helvetica)).widthOfTextAtSize(text, 10)
+  }
+  const page = async (more?: (doc: PDFDocument, res: PDFDict) => void) => {
+    const [x, w] = [50 + (await wide(before)), await wide(words)]
+    return drawn(`1 1 0 rg ${x} 197 ${w} 12 re f 0 0 1 rg BT /F1 10 Tf 50 200 Td (Read the terms today) Tj ET ${x} 198.5 ${w} 0.5 re f 1 0 0 RG 0.4 w ${x} 203 m ${x + w} 203 l S 0 G 20 100 m 380 100 l S`, more)
+  }
+
+  it('go where the words go, in size and colour too, and leave with them', async () => {
+    const bytes = await page()
+    const [x, w] = [50 + (await wide(before)), await wide(words)]
+    const at = (l: number, t: number, r: number, b: number, color: string) => `${[l, t, r, b].map((n) => n.toFixed(1)).join(' ')} ${color}`
+    const border = at(20, 200, 380, 200, '#000000')
+    expect(await drawings(bytes)).toEqual([at(x, 101.25, x + w, 101.25, '#0000ff'), at(x, 97, x + w, 97, '#ff0000'), border, at(x, 91, x + w, 103, '#ffff00')])
+    const moved = await restyle(bytes, ['Read the terms today'], { dx: 20, dy: 30 })
+    expect(await drawings(moved.out)).toEqual([border, at(x + 20, 131.25, x + w + 20, 131.25, '#0000ff'), at(x + 20, 127, x + w + 20, 127, '#ff0000'), at(x + 20, 121, x + w + 20, 133, '#ffff00')])
+    // Twice as large from where the line starts; the underline had the colour of the words and the other line its own.
+    const large = await restyle(moved.out, ['Read the terms today'], { size: 20, color: '#15803d' })
+    const far = (n: number) => 70 + (n - 50) * 2
+    expect(await drawings(large.out)).toEqual([border, at(far(x), 132.5, far(x + w), 132.5, '#15803d'), at(far(x), 124, far(x + w), 124, '#ff0000'), at(far(x), 112, far(x + w), 136, '#ffff00')])
+    const gone = await restyle(large.out, ['Read the terms today'], {}, '')
+    expect(await drawings(gone.out)).toEqual([border])
+  })
+
+  it('grow and move along when the words change', async () => {
+    const bytes = await page()
+    const [x, w] = [50 + (await wide(before)), await wide(words)]
+    const more = async (from: string, to: string) => (await wide(to)) - (await wide(from))
+    const spans = async (to: string) => (await drawings((await edit(bytes, 'Read the terms today', to)).out)).slice(0, 2).map((d) => d.split(' ').filter((_, i) => i === 0 || i === 2).map(Number))
+    const near = (l: number, r: number) => [expect.closeTo(l, 0), expect.closeTo(r, 0)]
+    // In the words underlined, in those before them, and in those after.
+    expect((await spans('Read the new terms today'))[0]).toEqual(near(x, x + w + (await more('', 'new '))))
+    const earlier = await more('Read', 'Please read')
+    expect((await spans('Please read the terms today'))[0]).toEqual(near(x + earlier, x + w + earlier))
+    expect((await spans('Read the terms tomorrow'))[0]).toEqual(near(x, x + w))
+    // In another font the whole line is as wide as it is there.
+    const serif = await restyle(bytes, ['Read the terms today'], { family: 'serif' })
+    const line = serif.now('Read the terms today')
+    const [rule] = await drawings(serif.out).then((d) => d.filter((r) => r.endsWith('#0000ff')))
+    const [l, , r] = rule.split(' ').map(Number)
+    expect([l, r]).toEqual([expect.closeTo(line.letters[5].x, -1), expect.closeTo(line.letters[13].x + line.letters[13].w, -1)])
+  })
+
+  it('a link on the words goes along, and is gone from the file with them', async () => {
+    const [x, w] = [50 + (await wide(before)), await wide(words)]
+    const bytes = await page((doc) => {
+      const link = (Rect: number[], URI: string) => doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Link', Rect, QuadPoints: [Rect[0], Rect[3], Rect[2], Rect[3], Rect[0], Rect[1], Rect[2], Rect[1]], A: { S: 'URI', URI: PDFString.of(URI) } }))
+      doc.getPage(0).node.set(N('Annots'), doc.context.obj([link([x, 198, x + w, 210], 'https://example.org/terms'), link([20, 20, 60, 30], 'https://example.org/other')]))
+    })
+    const read = async (b: Uint8Array) => {
+      const list = (await PDFDocument.load(b)).getPage(0).node.Annots()!
+      return Array.from({ length: list.size() }, (_, i) => list.lookup(i, PDFDict).lookup(N('Rect'), PDFArray).asArray().map((n) => Math.round(Number(String(n)))))
+    }
+    const moved = await restyle(bytes, ['Read the terms today'], { dx: 20, dy: 30 })
+    expect(await read(moved.out)).toEqual([[x + 20, 168, x + w + 20, 180].map(Math.round), [20, 20, 60, 30]])
+    const gone = await restyle(bytes, ['Read the terms today'], {}, '')
+    expect(await read(gone.out)).toEqual([[20, 20, 60, 30]])
+    expect(await inside(gone.out)).not.toContain('example.org/terms')
   })
 })

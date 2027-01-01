@@ -43,7 +43,7 @@ Run everything: `npm test` (about 20 seconds). While working: `npm run test:watc
 | `pptx-write.test.ts` | Slides: every part named and linked, hostile words kept as words, merged cells, and pages of odd sizes |
 | `office-lock.test.ts` | Office files locked with a password, by two programs in two ways: opened to the last byte, wrong passwords, damaged and hostile ones, and the hashes against Node's own |
 | `web-read.test.ts` | Saved web pages: the .mhtml container, letters in any encoding, what is taken from a page and what never is, and pages made to break it |
-| `text-edit.test.ts` | Edit text: every way a PDF shows text, spacing kept letter for letter, other lines and other pages untouched, old words gone from the file, and nothing changed when in doubt |
+| `text-edit.test.ts` | Edit text: every way a PDF shows text, spacing kept letter for letter, other lines and other pages untouched, old words gone from the file, and nothing changed when in doubt. Lines moved, coloured, resized, made bold or italic or given another font, out of any frame or turn the page has, with their tags, layers and spoken words, and nothing left behind |
 | `form.test.ts` | Make a form: the blanks of a printed form found and named, and fields that other programs can fill in |
 | `archive.test.ts` | Save for archiving: standard fonts put in the file with every letter where it was, what is taken out, and which pages must become pictures |
 | `xml.test.ts` | The reader of the XML in Excel and PowerPoint files: what it takes, what it refuses, and that links never lead outside the file |
@@ -123,7 +123,7 @@ that installs with the other packages.
 | `heic.spec.ts` | iPhone photos in every browser, upright and in their colours; damaged ones; and what is said when the decoder can't be fetched |
 | `office.spec.ts` | PDF to Word, Excel and PowerPoint: headings, tables, real amounts and dates, redacted pages found nowhere in any of the files, scans, Cancel, their own pages, and tables in Markdown |
 | `archive.spec.ts` | Eleven kinds of file saved for archiving; in CI, veraPDF then checks each against the PDF/A-2b standard |
-| `edit-text.spec.ts` | Edit text: a line changed, undone and changed for good, a letter the font lacks, lines that can't be changed, and scans |
+| `edit-text.spec.ts` | Edit text: a line changed, undone and changed for good, a letter the font lacks, lines that can't be changed, and scans; a line dragged, nudged with the keys and given another look; a paragraph and several lines chosen, moved, coloured and removed together |
 | `form.spec.ts` | Make a form, then fill in and sign the form that was made; fields placed by hand and by keyboard; answers in Hindi |
 | `web-page.spec.ts` | Saved web pages full of scripts, trackers and hidden words: read, with nothing run or fetched |
 | `hindi.spec.ts` | Hindi in PDFs from Chrome and LibreOffice: read as typed, saved as Word, and a name found, covered and gone from the export |
