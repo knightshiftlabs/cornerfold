@@ -76,7 +76,7 @@ test('locking the answers makes them part of the page: no form left, answers kep
 
 test('text goes exactly where the page is clicked', async ({ page, app }) => {
   await openOn(app, 'form.pdf')
-  await editor(page).getByRole('button', { name: 'Text' }).click()
+  await editor(page).getByRole('button', { name: 'Text', exact: true }).click()
   await expect(editor(page).getByRole('status')).toContainText('Click on the page where it should go')
   await clickPage(page, 0.5, 0.5)
   await expect(editor(page).getByLabel('Text to add')).toBeFocused() // Firefox can take a moment to focus it
@@ -92,7 +92,7 @@ test('text goes exactly where the page is clicked', async ({ page, app }) => {
 
 test('keyboard only: add text, move it with the arrow keys, and remove it', async ({ page, app }) => {
   await openOn(app, 'form.pdf')
-  await editor(page).getByRole('button', { name: 'Text' }).focus()
+  await editor(page).getByRole('button', { name: 'Text', exact: true }).focus()
   await page.keyboard.press('Enter') // from the keyboard it is placed at once
   await expect(editor(page).getByLabel('Text to add')).toBeFocused()
   await page.keyboard.type('Hello')
@@ -151,7 +151,7 @@ test('answers and text in any script: kept as text, drawn with the device’s fo
   await openOn(app, 'form.pdf')
   await editor(page).getByLabel('name', { exact: true }).fill('प्रिया 张伟')
   await expect(editor(page).getByRole('alert')).toHaveCount(0)
-  await editor(page).getByRole('button', { name: 'Text' }).click()
+  await editor(page).getByRole('button', { name: 'Text', exact: true }).click()
   await clickPage(page, 0.3, 0.8)
   await expect(editor(page).getByLabel('Text to add')).toBeFocused()
   await page.keyboard.type('مرحبا')
