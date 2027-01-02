@@ -1,17 +1,18 @@
 // Small Excel and PowerPoint files made from the few parts a test cares about, and ways to see what came of them.
 import { createCanvas } from '@napi-rs/canvas'
-import { strToU8, zipSync } from 'fflate'
+import { readFileSync } from 'node:fs'
+import { PDFDocument } from '@cantoo/pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { PLAIN_REGION, type Region } from '../../src/lib/numberFormat'
 import { Package } from '../../src/lib/package'
-import { layOutBook } from '../../src/lib/sheetPage'
+import { layOutBook, type OfficeNotes } from '../../src/lib/sheetPage'
 import { layOutSlides } from '../../src/lib/slidePage'
+import { Type } from '../../src/lib/textSet'
+import { rels, zip, type Parts } from './parts'
+import { officeToPdf, type OfficeKind, type Typefaces } from '../../src/lib/officeToPdf'
+import { TYPE_FILES } from '../../src/lib/typeNames'
 
-export type Parts = Record<string, string | Uint8Array>
-export const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
-/** What a part points to: number, kind, where; a fourth word when it is outside the file. */
-export const rels = (...links: [string, string, string, boolean?][]) => `<Relationships>${links.map(([id, type, target, outside]) => `<Relationship Id="${id}" Type="${REL}/${type}" Target="${target}"${outside ? ' TargetMode="External"' : ''}/>`).join('')}</Relationships>`
-export const zip = (parts: Parts) => zipSync(Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, typeof v === 'string' ? strToU8(v) : v])))
+export * from './parts'
 
 export interface SheetParts {
   name?: string
@@ -59,8 +60,27 @@ export const solid = (hex: string) => `<solidFill><srgbClr val="${hex}"/></solid
 export const shape = (box: string, inside: string, text = '', geometry = '<prstGeom prst="rect"/>') => `<sp><nvSpPr><cNvPr id="2" name=""/><cNvSpPr/><nvPr/></nvSpPr><spPr>${box}${geometry}${inside}</spPr>${text ? `<txBody><bodyPr/>${text}</txBody>` : ''}</sp>`
 export const para = (text: string, pPr = '', rPr = '') => `<p>${pPr}<r>${rPr}<t>${text}</t></r></p>`
 
-export const book = async (bytes: Uint8Array, region: Region = PLAIN_REGION, name = 'Book', today = new Date(2026, 11, 25, 9, 5)) => layOutBook(new Package(bytes), region, name, today)
-export const deck = async (bytes: Uint8Array, region: Region = PLAIN_REGION) => layOutSlides(new Package(bytes), region)
+/** A document laid out by one of the converters, with the fonts every PDF program has. */
+export async function laidOut(lay: (type: Type) => Promise<OfficeNotes>): Promise<{ bytes: Uint8Array; notes: OfficeNotes }> {
+  const doc = await PDFDocument.create({ updateMetadata: false })
+  const type = new Type(doc)
+  const notes = await lay(type)
+  return { bytes: await doc.save(), notes }
+}
+export const book = (bytes: Uint8Array, region: Region = PLAIN_REGION, name = 'Book', today = new Date(2026, 11, 25, 9, 5)) => laidOut((type) => layOutBook(new Package(bytes), type, region, name, today))
+export const deck = (bytes: Uint8Array, region: Region = PLAIN_REGION) => laidOut((type) => layOutSlides(new Package(bytes), type, region))
+
+/** An Office file as the app turns it into pages: with the open fonts it asks for, read from where the build takes them. */
+export async function converted(kind: OfficeKind, bytes: Uint8Array, name = 'File'): Promise<{ bytes: Uint8Array; notes: OfficeNotes; asked: string[][] }> {
+  const fonts: Typefaces = {}
+  const asked: string[][] = []
+  for (;;) {
+    const made = await officeToPdf(kind, bytes, name, { ...fonts })
+    if (!('fonts' in made)) return { ...made, asked }
+    asked.push(made.fonts)
+    for (const f of made.fonts) fonts[f] = new Uint8Array(readFileSync(f.endsWith('.ttf') ? `${FONTS}${f}` : TYPE_FILES.find((t) => t.file === f)!.from))
+  }
+}
 
 const FONTS = new URL('../../node_modules/pdfjs-dist/standard_fonts/', import.meta.url).pathname
 export interface Words {

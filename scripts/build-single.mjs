@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { OCR_LANGUAGES } from '../src/lib/ocrLanguages.ts'
+import { TYPE_FILES } from '../src/lib/typeNames.ts'
 
 const root = new URL('../', import.meta.url)
 const at = (p) => new URL(p, root)
@@ -55,6 +56,8 @@ add('ocr/osd.traineddata.gz', 'node_modules/@tesseract.js-data/osd/4.0.0/osd.tra
 for (const l of OCR_LANGUAGES) add(`ocr/${l.code}.traineddata.gz`, `node_modules/@tesseract.js-data/${l.code}/4.0.0_best_int/${l.code}.traineddata.gz`)
 for (const dir of ['cmaps', 'standard_fonts'])
   for (const f of readdirSync(at(`node_modules/pdfjs-dist/${dir}`))) if (!f.startsWith('LICENSE')) add(`pdfjs/${dir}/${f}`, `node_modules/pdfjs-dist/${dir}/${f}`)
+// The open fonts Word, Excel and PowerPoint files are drawn with.
+for (const { file, from } of TYPE_FILES) add(`type/${file}`, from)
 // pdf.js's decoders for JPEG 2000 and JBIG2 pictures.
 for (const f of ['openjpeg.wasm', 'jbig2.wasm']) add(`pdfjs/wasm/${f}`, `node_modules/pdfjs-dist/wasm/${f}`)
 

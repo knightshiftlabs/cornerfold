@@ -8,6 +8,30 @@ This file is the source for the public page at /changes.html, which is generated
 
 ## [Unreleased]
 
+## [1.40.0] - 2027-01-02
+
+### Added
+- Edit text can now move a line, not only change what it says. Drag it, or use the arrow keys; double-click for the whole paragraph, or choose several lines at once. Give lines another size, colour or font, make them bold or italic, or take them out. Underlines, highlights and links go along with their words, and a screen reader still reads a moved line in its paragraph.
+- Add text and shapes, a tool of its own: text in any of three fonts and any colour, pictures, boxes, circles, lines, arrows, and notes that other programs show as comments. Everything can be made larger or smaller, more or less solid, copied, put in front or behind, put on other pages, and changed again later. The same tools are in Fill and sign and in Highlight and draw.
+- Undo and redo inside the editor, also with Ctrl or Cmd and Z.
+- Zoom in the editors: with the buttons, with Ctrl and the wheel, or with two fingers.
+- Ask for signatures: say who signs, give each person their places for a signature, initials, name, date, text or a tick, and share or save the file with a message ready to send. Each person opens it in any PDF app, or in Fill and sign, which goes from one of their places to the next and fills in their name and the date. What they signed is then part of the page, and the places of the others stay open.
+- Digital signature: sign a PDF with your own certificate (.p12 or .pfx), shown on the page or not, with a reason and a place. Any later change to the file shows. Several people can sign one after another. If you have no certificate, one can be made here.
+- Check signatures: whether a signed PDF was changed since, who signed it and when, who vouches for the certificate, and the version that was signed, to save.
+- Initials and stamps in Fill and sign, next to signatures. Typed signatures come in four hands, and all of them in any ink.
+- After saving a file on a phone, or any device that can, Share hands it straight to another app.
+
+### Changed
+- Word to PDF has been rebuilt, and pages now look much as they do in Word. Until now the words, headings, lists, tables and pictures came through, but in one font and in black, with plain tables. Now fonts, sizes, colours, alignment, spacing, borders and shading are kept; so are table styles, column widths and merged cells; pictures, shapes and text boxes stand where they were, with the text round them; and formulas, charts, footnotes, tables of contents, page numbers and links are there. Changes that were being tracked are shown as accepted and comments are left out, and you are told when a file had either.
+- Word, Excel and PowerPoint files are set in free fonts whose letters are exactly as wide as those of Calibri, Cambria, Arial, Times New Roman, Georgia and Courier New, so lines break where they did. Any other font gets the nearest of these. The letters used are stored in the PDF, so it looks the same everywhere.
+- Lighter to open: Cornerfold loads about 7 KB less before it starts, and the two libraries Word files were read with are gone. The one-file copies are about 6 MB larger, for the fonts.
+- A place for a signature that is signed by hand is gone from the exported file, so that it isn't asked for again.
+- The tool finder puts the tool that is called what you typed first, so that Enter opens it.
+- Letters in the lines of a table that the page sets apart with a wide gap are no longer taken for one line in Edit text.
+
+### Fixed
+- Labels under the charts of Excel and PowerPoint files came out slanted when the file left their angle to the program.
+
 ## [1.39.0] - 2027-01-01
 
 ### Added

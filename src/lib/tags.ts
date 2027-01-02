@@ -78,16 +78,17 @@ export interface Drawn {
   type: string
   alt?: string
 }
-/** A form field made here, to be given a tag of its own. */
+/** A form field or a note made here, to be given a tag of its own. */
 export interface MadeField {
   page: PDFPage
   widget: PDFRef
   label: string
+  note?: boolean
 }
 
 /** What a mark is to someone who can't see it; null when it is only decoration. */
 const meaning = (m: Mark): { type: string; alt?: string } | null =>
-  m.kind === 'text' ? { type: 'P' } : m.kind === 'image' ? { type: 'Figure', alt: 'Signature or picture added to the page' } : m.kind === 'tick' ? { type: 'Figure', alt: 'Tick' } : m.kind === 'cross' ? { type: 'Figure', alt: 'Cross' } : null
+  m.kind === 'text' ? { type: 'P' } : m.kind === 'image' ? { type: 'Figure', alt: 'Signature or picture added to the page' } : m.kind === 'tick' ? { type: 'Figure', alt: 'Tick' } : m.kind === 'cross' ? { type: 'Figure', alt: 'Cross' } : m.kind === 'pen' && m.arrow ? { type: 'Figure', alt: 'Arrow' } : null
 
 /** Wraps what `draw` puts on the page as decoration (page numbers, watermarks), which screen readers skip. */
 export async function asArtifact(page: PDFPage, draw: () => Promise<void> | void) {
@@ -254,10 +255,10 @@ export function carryTags(out: PDFDocument, placed: readonly Placed[], drawn: re
       d.props.set(N('MCID'), PDFNumber.of(n))
     }
 
-    // Form fields made here, in the order they are gone through.
+    // Form fields and notes made here, in the order they are gone through.
     for (const f of made) {
       const ref = ctx.nextRef()
-      ctx.assign(ref, ctx.obj({ Type: 'StructElem', S: 'Form', P: docRef, Alt: PDFHexString.fromText(f.label), K: [{ Type: 'OBJR', Pg: f.page.ref, Obj: f.widget }] } as never))
+      ctx.assign(ref, ctx.obj({ Type: 'StructElem', S: f.note ? 'Annot' : 'Form', P: docRef, Alt: PDFHexString.fromText(f.label), K: [{ Type: 'OBJR', Pg: f.page.ref, Obj: f.widget }] } as never))
       tops.push(ref)
       annotations.push({ ref: f.widget, element: ref })
     }

@@ -48,6 +48,10 @@ import {
   Slides,
   Type,
   X,
+  AskSign,
+  Seal,
+  SealCheck,
+  TextShapes,
 } from './icons'
 
 export const ROUTE_ICONS: Record<string, ComponentType<{ className?: string }>> = {
@@ -59,10 +63,13 @@ export const ROUTE_ICONS: Record<string, ComponentType<{ className?: string }>> 
   '/crop': Crop,
   '/pages-per-sheet': Sheets,
   '/sign': Signature,
+  '/request-signatures': AskSign,
+  '/digital-signature': Seal,
   '/redact': Redact,
   '/mask-aadhaar': Mask,
   '/page-numbers': Hash,
   '/header-footer': PanelTop,
+  '/add-text': TextShapes,
   '/highlight': Highlighter,
   '/edit-text': EditText,
   '/make-form': FormFields,
@@ -91,6 +98,7 @@ export const ROUTE_ICONS: Record<string, ComponentType<{ className?: string }>> 
   '/clean-scans': ScanClean,
   '/flatten-photo': Flatten,
   '/compare': GitCompareArrows,
+  '/check-signatures': SealCheck,
 }
 
 /** Each group's colour, for the small tile behind each icon. The same colours as in the Tools menu. */

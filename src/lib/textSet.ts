@@ -3,12 +3,14 @@
 // letters as tall, and squeezed or stretched so every run is exactly as wide as it was. Lines then break where they did.
 // Text in scripts those fonts lack (Hindi, Chinese, Arabic and the rest) is drawn with the device's own (scriptText.ts).
 import { StandardFontEmbedder, StandardFonts, type PDFDocument, type PDFFont } from '@cantoo/pdf-lib'
+import type { Notes } from './blocks'
+import { cleanText, runs } from './letters'
 import type { Colour } from './officeColour'
 import { WIDTHS } from './fontWidths'
 import { measure as deviceWidth, type Look } from './scriptText'
 import { unsymbolled } from './symbols'
-import { cleanText, runs } from './wordLayout'
-import type { Notes } from './wordRead'
+import { twinOf, type Family } from './typeNames'
+import type { Cut, Shelf } from './typefaces'
 
 export interface Style {
   font: string
@@ -22,6 +24,8 @@ export interface Style {
   shift?: 'up' | 'down'
   /** Added after each letter, in points. */
   spacing?: number
+  /** Letters this many times as wide as they are. */
+  stretch?: number
 }
 
 type Kind = 'sans' | 'serif' | 'mono'
@@ -73,6 +77,8 @@ export interface Set {
   squeeze: number
   width: number
   spacing: number
+  /** Its letters are numbered in two bytes each, which a PDF's own wider spaces don't work with. */
+  wide?: boolean
 }
 
 const FILES: Record<Kind, [StandardFonts, StandardFonts, StandardFonts, StandardFonts]> = {
@@ -81,6 +87,9 @@ const FILES: Record<Kind, [StandardFonts, StandardFonts, StandardFonts, Standard
   mono: [StandardFonts.Courier, StandardFonts.CourierBold, StandardFonts.CourierOblique, StandardFonts.CourierBoldOblique],
 }
 
+const HEAVY = /\b(black|heavy|impact|extrabold)\b/i
+/** Arrows, mathematics, boxes and the like, which look at home in any font. */
+const SIGN = /[\u2010-\u2044\u20a0-\u20bf\u2100-\u27bf\u2b00-\u2bff]/
 /** What may be in one of the two fonts of signs: a quick look first. */
 const SIGNS = /[\u0391-\u03d6\u2032\u2033\u2044\u2111-\u27be\u2308-\u232a]/
 
@@ -109,10 +118,18 @@ export class Type {
   private shown: globalThis.Set<number> | undefined
   private cache = new Map<string, number>()
   readonly notes: Notes = { replaced: 0, pictures: 0 }
-  constructor(readonly doc: PDFDocument) {}
+  constructor(
+    readonly doc: PDFDocument,
+    /** Open fonts to draw with. Without them, or where they lack a letter, the standard ones are used. */
+    private shelf?: Shelf,
+  ) {}
+  /** Puts the fonts in the document. Nothing can be written after it. */
+  finish() {
+    this.shelf?.finish()
+  }
 
   private fontFor(kind: Kind, s: Partial<Style>) {
-    const heavy = s.bold || /\b(black|heavy|impact|extrabold)\b/i.test(s.font ?? '')
+    const heavy = s.bold || HEAVY.test(s.font ?? '')
     const f = this.file(FILES[kind][(heavy ? 1 : 0) + (s.italic ? 2 : 0)])
     this.shown ??= new globalThis.Set(f.font.getCharacterSet())
     return f
@@ -138,6 +155,47 @@ export class Type {
   /** `text` as it will be drawn, piece by piece: what the standard fonts have, and what the device draws instead. */
   set(said: string, s: Style): Set[] {
     const text = unsymbolled(said, s.font)
+    if (!this.shelf) return this.standard(text, s)
+    const own = twinOf(s.font)
+    const f = faceOf(s.font)
+    const heavy = !!s.bold || HEAVY.test(s.font)
+    // First the font that is as wide as the one it stands for, then the plain one of its kind. Signs may come from a third.
+    const cut = (family: Family) => this.shelf!.cut(family, heavy, !!s.italic)
+    const [first, second, signs] = [cut(own ?? f.kind), cut(f.kind), cut('sans')]
+    const out: Set[] = []
+    let from: Cut | null = null
+    let run = ''
+    const settle = () => {
+      if (run) out.push(...(from ? [this.open(run, s, from, from.family === own)] : this.standard(run, s)))
+      run = ''
+    }
+    for (const ch of text.normalize('NFC')) {
+      const c = ch.codePointAt(0)!
+      // A space goes with what it stands in.
+      const next: Cut | null = ch === ' ' && run ? from : first.has(c) ? first : second.has(c) ? second : SIGN.test(ch) && signs.has(c) ? signs : null
+      if (next !== from && run) settle()
+      from = next
+      run += ch
+    }
+    settle()
+    return out
+  }
+  /** Letters from an open font: one exactly as wide as the font it stands for, or one made to be. */
+  private open(text: string, s: Style, cut: Cut, twin: boolean): Set {
+    const f = twin ? { look: 1, wide: 1 } : faceOf(s.font)
+    const size = s.shift ? s.size * 0.66 : s.size
+    const spacing = s.spacing ?? 0
+    let [own, n, codes] = [0, 0, '']
+    for (const ch of text) {
+      const c = ch.codePointAt(0)!
+      own += cut.width(c)
+      codes += cut.code(c)
+      n++
+    }
+    const squeeze = (f.wide / f.look) * (s.stretch ?? 1)
+    return { text, codes, font: { ref: cut.ref }, size: size * f.look, squeeze, spacing, width: own * size * f.look * squeeze + spacing * n, wide: true }
+  }
+  private standard(text: string, s: Style): Set[] {
     // Arrows, ticks, Greek letters in a formula: every PDF program has two fonts of those as well.
     if (SIGNS.test(text)) return this.pieces(text).flatMap((p) => (p.sign ? this.signs(p.text, p.sign, s) : this.words(p.text, s)))
     return this.words(text, s)
@@ -181,7 +239,7 @@ export class Type {
       }
       const drawn = cleanText(r.text, this.shown!, this.notes)
       const own = this.standIn(font, drawn) * size * f.look
-      const meant = this.meant(drawn, s, f, font) * size
+      const meant = this.meant(drawn, s, f, font) * size * (s.stretch ?? 1)
       return { text: drawn, codes: [...drawn].map((ch) => this.letter(font, ch).code).join(''), font: font.font, size: size * f.look, squeeze: own ? meant / own : 1, spacing, width: meant + spacing * n }
     })
   }
@@ -201,7 +259,7 @@ export class Type {
 
   width(text: string, s: Style): number {
     if (text.length > 100) return this.set(text, s).reduce((a, r) => a + r.width, 0)
-    const key = `${s.font}|${s.size}|${s.bold ? 1 : 0}${s.italic ? 1 : 0}${s.shift ?? ''}|${s.spacing ?? 0}|${text}`
+    const key = `${s.font}|${s.size}|${s.bold ? 1 : 0}${s.italic ? 1 : 0}${s.shift ?? ''}|${s.spacing ?? 0}|${s.stretch ?? 1}|${text}`
     let w = this.cache.get(key)
     if (w === undefined) {
       w = this.set(text, s).reduce((a, r) => a + r.width, 0)

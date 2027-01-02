@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { download, message } from '../../lib/actions'
+import { message } from '../../lib/actions'
+import { download } from '../../lib/download'
 import { describeArchive, toArchiveFile, type ArchiveResult } from '../../lib/archiveRun'
 import { cancelWork, isCancelled } from '../../lib/cancel'
 import { useStore } from '../../lib/store'

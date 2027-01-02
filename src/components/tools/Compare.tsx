@@ -5,7 +5,7 @@ import { describeSummary, pairLabel, reportText, summarize, withContext, type Pa
 import { CompareCancelled, comparePdfs } from '../../lib/compareRun'
 import { describeFileProblem, openForCompare } from '../../lib/ingest'
 import { releaseSource } from '../../lib/pdf'
-import { download } from '../../lib/actions'
+import { download } from '../../lib/download'
 import { useStore, type Source } from '../../lib/store'
 import { Button, Sheet } from '../ui'
 import { Field } from './parts'

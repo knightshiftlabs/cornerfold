@@ -134,6 +134,20 @@ What was tried against the tools added after 1.37.0, away from the live site:
   their own (parse5), which can't run or load anything. Pages with scripts, trackers, frames and redirects in them made no
   request in any browser test. Size, depth and number of parts are limited.
 
+## New tools (1 January 2027)
+
+- **Digital signature.** The key file and its password go to the export engine, which has no way to the network, and are
+  forgotten when the panel is closed. The key itself becomes one the browser keeps and won't hand out. 6,000 key files and signed PDFs changed
+  at random were opened, signed and checked: each got an answer, in time. What a key file can ask for (depth, number of
+  parts, rounds of hashing) is limited. Old ciphers can only open files, never lock one. OpenSSL, pdfsig, qpdf and pyHanko
+  found the signatures made here good.
+- **Check signatures.** Against the known ways to fake a signed PDF: a signature has to cover the whole file but for its
+  own digits, with nothing else in the gap; anything added behind it is said; and the reason, place and time shown are
+  those that were signed, not ones put in their place later. None of those 6,000 changes to what was signed passed as
+  good. It can't know whether a certificate was withdrawn, and says so; a certificate that nobody vouches for is marked.
+- **Ask for signatures.** Names of people become names of form fields. They are shown as text, never as code. A name
+  that looks like another person's can't be told apart by Cornerfold: a hand signature says who signed no more than ink does.
+
 ## Looked at and left as it is
 
 - **Cross-origin isolation** (`Cross-Origin-Embedder-Policy`). It would give the page more, not less: shared memory and
@@ -175,3 +189,10 @@ npm run test:e2e           # browser tests, under the site's real policy
 npm run mutate             # changes to the redaction code
 npm run build && npm run check:live   # the live site against this source
 ```
+
+- **Word to PDF**, rewritten. It runs in the export engine, which has no way to the network; a picture, a page or a
+  document that the file says is kept elsewhere is never asked for, and fields that would fetch or run something are
+  only the words they last showed. The old reader and the two libraries it needed are gone; the new one refuses document types and
+  anything nested deeper than a real file. Files made to have no end (a note inside itself, 200,000 page breaks, a word of
+  five million letters, a table of 20,000 tables) end with a message or a PDF, and files broken at random go through the same code on every change.
+- **Fonts for Office files** are the site's own files, asked for by names from a fixed list, never by a name in a document.

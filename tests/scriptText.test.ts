@@ -97,7 +97,6 @@ describe('watermarks, page numbers and marks in any script', () => {
   it('text placed on a page in Chinese, Arabic and Latin', async () => {
     const doc = await blank()
     const ctx = markContext(doc, new Map())
-    await ctx.ready
     await drawMarks(doc.getPage(0), [{ id: 'a', kind: 'text', x: 0.1, y: 0.1, text: '张伟\nمرحبا\nAsha', size: 14 }], ctx)
     expect(await picturesOn(doc)).toBe(2) // the two lines the standard font can't write
     const text = (await pdfText(await doc.save()))[0]

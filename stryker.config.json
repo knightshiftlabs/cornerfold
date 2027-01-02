@@ -18,8 +18,8 @@
     "src/lib/markDraw.ts",
     "src/lib/findText.ts:380-423",
     "src/lib/engine.ts:88-97",
-    "src/lib/exporters.ts:59-82",
-    "src/lib/exporters.ts:123-155"
+    "src/lib/exporters.ts:60-83",
+    "src/lib/exporters.ts:124-156"
   ],
   "reporters": [
     "clear-text",

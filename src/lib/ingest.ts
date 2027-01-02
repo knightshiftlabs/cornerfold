@@ -1,5 +1,4 @@
 import { specialKind } from './pdfKind'
-import { ZipTooLargeError } from './safeZip'
 import type { UnlockResult } from './unlock'
 import { useStore, type Page, type Source } from './store'
 import { isCancelled, throwIfCancelled } from './cancel'
@@ -222,7 +221,7 @@ async function readFile(f: File, officeNotes: string[] = []): Promise<Read> {
     })
     atMost(id, doc)
     return {
-      source: { id, name: stem(f.name), kind: 'pdf', bytes, pageCount: doc.numPages },
+      source: { id, name: stem(f.name), kind: 'pdf', bytes, pageCount: doc.numPages, ...(bytes !== original ? { copy: repaired ? ('repaired' as const) : ('unlocked' as const) } : {}) },
       pages: Array.from({ length: doc.numPages }, (_, index) => ({ id: uid(), sourceId: id, index, rotation: 0 })),
       signed: contains(bytes, '/ByteRange'), // every digital signature records the byte range it covers
       archival: contains(bytes, 'pdfaid:part'), // how a file says it is PDF/A
@@ -261,17 +260,6 @@ async function convertOffice(f: File, kind: Office): Promise<{ bytes: Uint8Array
   const old = (await part(import('./package'))).isOldOffice(bytes)
   if (old && !old.locked) throw no('old')
   if (old) bytes = await unlockOfficeFile(f.name, bytes, () => no('locked'))
-  if (kind === 'word') {
-    // The file is read here; the engine lays it out with the PDF library it already has.
-    const { readWord, describeNotes } = await part(import('./wordRead'))
-    const read = await readWord(bytes).catch((e: unknown) => {
-      throw no(e instanceof ZipTooLargeError ? 'bomb' : 'bad')
-    })
-    const made = await layoutInWorker(read.blocks, read.setup).catch((e: unknown) => {
-      throw e instanceof Error && e.message === TOO_LONG ? no('long') : isCancelled(e) ? e : no('bad')
-    })
-    return { bytes: made.bytes, note: describeNotes(f.name, made.notes) }
-  }
   const made = await officeInWorker(kind, bytes, stem(f.name)).catch((e: unknown) => {
     if (isCancelled(e) || !(e instanceof Error)) throw e
     if (/import|module script/i.test(e.message)) throw new EngineError() // its code couldn't be fetched

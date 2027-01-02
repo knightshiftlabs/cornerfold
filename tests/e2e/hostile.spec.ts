@@ -167,8 +167,8 @@ test('a text change that gets stuck can be stopped, and one that fails leaves th
   const editor = page.getByRole('dialog', { name: 'Edit text' })
   const change = async (to: string) => {
     await editor.getByRole('button', { name: 'Due on 14 March 2026', exact: true }).click()
-    await editor.getByRole('textbox').fill(to)
-    await editor.getByRole('textbox').press('Enter')
+    await editor.getByRole('textbox', { name: 'What this line says' }).fill(to)
+    await editor.getByRole('textbox', { name: 'What this line says' }).press('Enter')
   }
   await page.evaluate(() => void ((window as unknown as { __stuck?: string }).__stuck = 'edit-text'))
   await change('Due on 15 March 2026')

@@ -53,6 +53,13 @@ describe('pages with a redaction among other marks', () => {
     expect(posted.flatMap((j) => j.sources).every((s) => s.id === 's' || s.kind === 'image')).toBe(true)
   })
 
+  it('notes stay notes on a page that became a picture, but for the ones under a box', async () => {
+    const note = (id: string, x: number, y: number) => ({ id, kind: 'note' as const, x, y, text: `About ${id}` })
+    await runJob('merge', [{ ...redacted, marks: [note('covered', 0.1, 0.05), note('beside', 0.8, 0.5), ...redacted.marks] }], 'out')
+    // The picture is made without them, so that nothing of theirs is drawn into it.
+    expect(posted.flatMap((j) => j.pages.flatMap((p) => (p.marks ?? []).map((m) => (m as { id?: string }).id)))).toEqual(['beside'])
+  })
+
   it('with no redaction anywhere, nothing is flattened and the original pages go as they are', async () => {
     await runJob('merge', [plain, { ...plain, id: 'p3', index: 0 }], 'out')
     expect(posted[0].pages.map((p) => p.sourceId)).toEqual(['s', 's'])

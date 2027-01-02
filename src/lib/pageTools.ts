@@ -1,5 +1,7 @@
 // The quick page tools in the Tools menu: selecting by number, duplicating, reversing, blank pages, splitting.
-import { baseName, deletePages, download, message } from './actions'
+import { baseName, deletePages, message } from './actions'
+import { download } from './download'
+import { saveAndSay } from './share'
 import { isBlank } from './blank'
 import { runJob, type JobOptions } from './engine'
 import { getThumb, openPdf } from './pdf'
@@ -116,8 +118,7 @@ export async function splitBy(mode: SplitMode) {
     if (options.groups?.length === 1) {
       // One part is just a PDF; a ZIP holding a single file would only be in the way.
       const [file] = (await runJob('merge', options.groups[0].map((i) => list[i]), `${base}-part.pdf`)).files
-      download(file.bytes, file.name, 'application/pdf')
-      return st.notify(`Saved ${count(options.groups[0].length)} as ${file.name}`)
+      return saveAndSay(file.bytes, file.name, 'application/pdf', `Saved ${count(options.groups[0].length)} as ${file.name}`)
     }
     const { files, info } = await runJob('split', list, base, options)
     download(files[0].bytes, files[0].name, 'application/zip')

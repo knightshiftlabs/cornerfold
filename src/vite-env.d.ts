@@ -6,3 +6,4 @@ declare const __APP_VERSION__: string
 declare const __OCR_DIR__: string
 /** Where pdf.js's character maps and standard fonts are served, with its version in the name. */
 declare const __PDFJS_DIR__: string
+declare const __TYPE_DIR__: string

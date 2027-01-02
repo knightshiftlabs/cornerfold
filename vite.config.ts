@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 import { OCR_LANGUAGES } from './src/lib/ocrLanguages'
 import { TOOL_PAGES, toolPageHtml } from './src/lib/toolPages'
+import { TYPE_FILES } from './src/lib/typeNames'
 
 /**
  * Text recognition (OCR) runs Tesseract in its own worker, with its engine and language data served from this site
@@ -47,7 +48,14 @@ const PDFJS_FILES: Record<string, string> = Object.fromEntries(
       .map((f) => [`${PDFJS_DIR}/${dir}/${f}`, `node_modules/pdfjs-dist/${dir}/${f}`]),
   ),
 )
-const COPIED: Record<string, string> = { ...OCR_FILES, ...PDFJS_FILES }
+/**
+ * The open fonts Word, Excel and PowerPoint files are drawn with (src/lib/typeNames.ts), one file to each script and
+ * style, as they come. The Latin letters of those that stand in for Word's own fonts are part of the offline copy (about
+ * 280 KB); the rest are kept the first time a document needs them.
+ */
+const TYPE_DIR = `type/${TYPE_FILES.reduce((h, f) => h.update(readFileSync(f.from)), createHash('sha256')).digest('hex').slice(0, 10)}`
+const TYPEFACES: Record<string, string> = Object.fromEntries(TYPE_FILES.map(({ file, from }) => [`${TYPE_DIR}/${file}`, from]))
+const COPIED: Record<string, string> = { ...OCR_FILES, ...PDFJS_FILES, ...TYPEFACES }
 
 function ocrFiles(): Plugin {
   return {
@@ -103,12 +111,9 @@ const NEVER_A_PAGE = {
   cachedResponseWillBeUsed: async ({ cachedResponse }: { cachedResponse?: Response }) => (cachedResponse && !/html/i.test(cachedResponse.headers.get('content-type') || '') ? cachedResponse : null),
 }
 
-/** Library parts that nothing here uses, or that something already here does as well (see the two files). */
+/** Library parts that nothing here uses (see the file). */
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
-export const LIGHTER = {
-  ...Object.fromEntries(['node-html-better-parser', 'culori', 'html-entities', 'xmlbuilder'].map((name) => [name, here('./src/lib/unusedParts.ts')])),
-  jszip: here('./src/lib/zip.ts'),
-}
+export const LIGHTER = Object.fromEntries(['node-html-better-parser', 'culori', 'html-entities'].map((name) => [name, here('./src/lib/unusedParts.ts')]))
 
 function startPages(): Plugin {
   return {
@@ -131,7 +136,7 @@ function startPages(): Plugin {
 
 export default defineConfig({
   // Shown in the app footer. npm sets this when the build runs through `npm run`.
-  define: { __APP_VERSION__: JSON.stringify(VERSION), __OCR_DIR__: JSON.stringify(`/${OCR_DIR}`), __PDFJS_DIR__: JSON.stringify(`/${PDFJS_DIR}`) },
+  define: { __APP_VERSION__: JSON.stringify(VERSION), __OCR_DIR__: JSON.stringify(`/${OCR_DIR}`), __PDFJS_DIR__: JSON.stringify(`/${PDFJS_DIR}`), __TYPE_DIR__: JSON.stringify(`/${TYPE_DIR}`) },
   // JSX is turned into Preact calls by Vite itself (no React plugin needed): the automatic runtime, imported from
   // react/jsx-runtime, which the alias below points at Preact.
   oxc: { jsx: { runtime: 'automatic', importSource: 'react' } },
@@ -184,7 +189,7 @@ export default defineConfig({
         clientsClaim: true,
         manifestTransforms: [fingerprinted],
         // The locking engine (.wasm) is cached too, so Protect with password works offline like everything else.
-        globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,txt,wasm,bcmap,pfb,ttf,icc}'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,txt,wasm,bcmap,pfb,ttf,icc}', 'type/*/{{tinos,cousine,carlito}-latin,caladea-all}-*.woff'],
         // The link-preview image is for chat apps and social sites, and the big icons are for the device when Cornerfold is
         // installed on it, not for the app itself.
         // Nor are pdf.js's stand-ins for browsers with WebAssembly switched off, or the tables for the UTF-8 and UTF-32 ways
@@ -214,6 +219,12 @@ export default defineConfig({
             urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/assets\/(libheif|heic\.worker)-/.test(url.pathname),
             handler: 'CacheFirst',
             options: { cacheName: 'heic', plugins: [NEVER_A_PAGE], fetchOptions: { cache: 'no-cache' }, expiration: { maxEntries: 4, purgeOnQuotaError: true } },
+          },
+          // The fonts for Office files that aren't in the offline copy: other scripts than Latin, mostly.
+          {
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/type/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'type', plugins: [NEVER_A_PAGE], fetchOptions: { cache: 'no-cache' }, expiration: { maxEntries: 60, purgeOnQuotaError: true } },
           },
           // The rarely used parts of pdf.js left out above. Everything else of it is in the offline copy, which answers first.
           {

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { strToU8, unzipSync, zipSync } from 'fflate'
 import { boundedZip, ZipTooLargeError } from '../src/lib/safeZip'
-import { readWord } from '../src/lib/wordRead'
+import { Package } from '../src/lib/package'
 import { sampleDocx } from './helpers/word'
 
 /** Rewrites every place the zip states the size `from`, so it claims to unpack to `to`. */
@@ -53,8 +53,8 @@ describe('unpacking a Word file under a limit', () => {
     expect(() => boundedZip(zip, { total: 100_000_000, xml: 1_000_000 })).toThrow(ZipTooLargeError)
   })
 
-  it('reading a Word file says so, rather than calling it damaged', async () => {
+  it('reading an Office file says so, rather than calling it damaged', () => {
     const bomb = zipSync({ 'word/document.xml': new Uint8Array(70 * 1024 * 1024) }, { level: 9 })
-    await expect(readWord(bomb)).rejects.toBeInstanceOf(ZipTooLargeError)
+    expect(() => new Package(bomb)).toThrow(ZipTooLargeError)
   })
 })

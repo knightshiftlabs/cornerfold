@@ -30,6 +30,8 @@ describe('drawing on the page', () => {
     expect(sameMark(hl, { ...hl, id: 'b' })).toBe(true)
     expect(sameMark(hl, { ...hl, id: 'b', w: 0.5 })).toBe(false)
     expect(sameMark(hl, { ...hl, id: 'b', kind: 'outline' })).toBe(false)
+    expect(sameMark({ ...hl, kind: 'outline' }, { ...hl, kind: 'outline', round: true })).toBe(false)
+    expect(['Check this', 'Done'].map((text) => sameMark({ id: 'a', kind: 'note', x: 0.1, y: 0.1, text: 'Done' }, { id: 'b', kind: 'note', x: 0.1, y: 0.1, text }))).toEqual([false, true])
     expect(planRepeat(hl, [600, 800], [{ id: 'p', number: 2, size: [600, 800], marks: [{ ...hl, w: 0.6 }] }], () => 'n').added.p).toHaveLength(1)
   })
 
@@ -37,7 +39,6 @@ describe('drawing on the page', () => {
     const doc = await PDFDocument.create()
     const page = doc.addPage([600, 800])
     const ctx = markContext(doc, new Map())
-    await ctx.ready
     await drawMarks(page, [
       { id: '1', kind: 'highlight', x: 0.1, y: 0.1, w: 0.5, h: 0.05 },
       { id: '2', kind: 'outline', x: 0.1, y: 0.3, w: 0.5, h: 0.1 },
@@ -47,7 +48,7 @@ describe('drawing on the page', () => {
     const raw = back.context.enumerateIndirectObjects().map(([, o]) => String(o)).join('\n')
     expect(raw).toContain('/BM /Multiply')
     const content = back.context.enumerateIndirectObjects().flatMap(([, o]) => ('contents' in (o as object) ? [new TextDecoder('latin1').decode(decodePDFRawStream(o as PDFRawStream).decode())] : [])).join('\n')
-    expect(content).toContain('0.82 0.16 0.14 RG')
+    expect(content.match(/0\.8196\d* 0\.1607\d* 0\.1411\d* RG/g)).toHaveLength(2)
   })
 })
 

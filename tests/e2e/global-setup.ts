@@ -9,6 +9,7 @@ import { PDFDocument, PDFName, PDFString, StandardFonts, degrees, rgb } from '@c
 import { manyPagesPdf, mixedSizesPdf, photoJpeg, scanPdf } from '../helpers/fixtures'
 import { lockedPdf } from '../helpers/lockedSamples'
 import { sampleDocx } from '../helpers/word'
+import { docx, run, sect, wp, wtbl, wtc, wtr } from '../helpers/parts'
 import { qrLike } from '../helpers/qr'
 
 export const FILES = join(process.cwd(), 'test-results', 'files')
@@ -229,12 +230,28 @@ async function contractPdf(version: 1 | 2) {
   return doc.save()
 }
 
+/** A Word file with a look of its own: 400 by 500 points, a title in Cambria, a box with the text beside it, a table in colours, a second page. */
+function styledLetter() {
+  const E = 12_700
+  const calibri = '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/>'
+  const box = `<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="${9 * E}" relativeHeight="1" behindDoc="0"><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="${80 * E}" cy="${60 * E}"/><wp:wrapSquare wrapText="bothSides"/><a:graphic><a:graphicData uri="x"><wps:wsp><wps:spPr><a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="2F5496"/></a:solidFill></wps:spPr></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`
+  const field = (code: string) => `<w:fldSimple w:instr=" ${code} "><w:r><w:t>9</w:t></w:r></w:fldSimple>`
+  return docx(
+    wp(run('Dear reader', '<w:rFonts w:ascii="Cambria" w:hAnsi="Cambria"/><w:b/><w:sz w:val="40"/><w:color w:val="C00000"/>')) +
+      wp(box + run('The text goes round the box on the left for as long as the box is tall, and then under it, as it would in any word processor. '.repeat(3), calibri), '<w:jc w:val="both"/>') +
+      wtbl([wtr([wtc('Item', 200, '<w:shd w:val="clear" w:fill="FFE699"/>'), wtc('Price', 100, '<w:shd w:val="clear" w:fill="FFE699"/>')], '<w:tblHeader/>'), wtr([wtc('Pens', 200), wtc(wp('₹ 1,250.00', '<w:jc w:val="right"/>'), 100)])], [200, 100]) +
+      wp('<w:r><w:br w:type="page"/></w:r>') + wp(run('The last page.', calibri)) + sect('<w:footerReference w:type="default" r:id="foot"/>'),
+    { links: [['foot', 'footer', 'footer1.xml']], parts: { 'word/footer1.xml': wp(`${run('Page ')}${field('PAGE')}${run(' of ')}${field('NUMPAGES')}`, '<w:jc w:val="center"/>') } },
+  )
+}
+
 export default async function globalSetup() {
   mkdirSync(FILES, { recursive: true })
   const write = (name: string, bytes: Uint8Array | Buffer) => writeFileSync(join(FILES, name), bytes)
   write('report.pdf', await reportPdf())
   write('report.docx', await sampleDocx())
   write('scripts.docx', await sampleDocx({ extra: ['हिन्दी में एक वाक्य, जो खोजा जा सकता है।', '这是一段中文文字，没有空格。', 'مرحبا بالعالم'] }))
+  write('letter.docx', styledLetter())
   write('scanned-letter.pdf', await scannedLetterPdf())
   write('xfa-form.pdf', await xfaPdf())
   write('portfolio.pdf', await portfolioPdf())

@@ -48,6 +48,10 @@ import {
   SquareSplitHorizontal,
   Tag,
   Type,
+  AskSign,
+  Seal,
+  SealCheck,
+  TextShapes,
 } from './icons'
 
 export interface ToolItem {
@@ -88,9 +92,12 @@ export function useToolGroups(): ToolGroup[] {
       color: GROUP_COLOR['Edit and sign'],
       items: [
         { icon: Signature, label: 'Fill and sign…', hint: 'Forms, signatures, text and ticks', keywords: 'signature form write date', run: openSign },
-        { icon: EditText, label: 'Edit text…', hint: 'Change the words already on a page', keywords: 'change correct fix typo existing words rewrite edit pdf date name amount replace', run: () => routeFor('/edit-text')?.open?.() },
+        { icon: AskSign, label: 'Ask for signatures…', hint: 'Places for each person to sign', keywords: 'request signature send sign others several people signers esign contract initials recipient', run: () => routeFor('/request-signatures')?.open?.() },
+        { icon: Seal, label: 'Digital signature…', hint: 'With your certificate (.p12, .pfx)', keywords: 'certificate certified digital sign p12 pfx dsc pkcs cryptographic esign pades seal e-signature', run: () => openTool('certify') },
+        { icon: EditText, label: 'Edit text…', hint: 'Change, move or restyle the words on a page', keywords: 'change correct fix typo existing words rewrite edit pdf date name amount replace move font size colour color bold italic delete line paragraph', run: () => routeFor('/edit-text')?.open?.() },
         { icon: FormFields, label: 'Make a form…', hint: 'Boxes others can type in, tick and sign', keywords: 'fillable form field fields text box checkbox radio dropdown create acroform blanks interactive', run: () => routeFor('/make-form')?.open?.() },
-        { icon: Highlighter, label: 'Highlight and draw…', hint: 'Mark up text, draw, outline', keywords: 'annotate annotation markup review pen highlighter comment', run: openSign },
+        { icon: TextShapes, label: 'Add text and shapes…', hint: 'Text, pictures, boxes, arrows and notes', keywords: 'edit pdf annotate insert image picture logo photo textbox rectangle circle line arrow comment note sticky draw', run: openSign },
+        { icon: Highlighter, label: 'Highlight and draw…', hint: 'Mark up text, draw, leave notes', keywords: 'annotate annotation markup review pen highlighter comment note sticky', run: openSign },
         { icon: Redact, label: 'Redact…', hint: 'Black out text and areas for good', keywords: 'black out hide remove censor', run: () => routeFor('/redact')?.open?.() },
         { icon: Mask, label: 'Hide personal numbers…', hint: 'Finds Aadhaar, PAN, phone, card numbers', keywords: 'mask aadhar aadhaar pan card uidai phone email upi account bank iban ssn passport qr privacy anonymise anonymize sensitive pii redact', run: () => routeFor('/mask-aadhaar')?.open?.() },
         { icon: Hash, label: 'Page numbers…', keywords: 'number', run: () => openTool('numbers') },
@@ -108,6 +115,7 @@ export function useToolGroups(): ToolGroup[] {
         { icon: ScanClean, label: 'Clean up scans…', hint: 'Straighten, whiten, clear dark edges', keywords: 'deskew crooked tilt shadow grey gray black white photo paper contrast', run: () => openTool('clean') },
         { icon: Flatten, label: 'Flatten a photo…', hint: 'A page photographed at an angle', keywords: 'scan camera phone perspective straighten corners crop paper scanner', run: () => openTool('flatten') },
         { icon: GitCompareArrows, label: 'Compare two PDFs…', hint: 'What changed between versions', keywords: 'diff difference changes versions', run: () => openTool('compare') },
+        { icon: SealCheck, label: 'Check signatures…', hint: 'Who signed, and if it changed since', keywords: 'verify validate digital signature certificate signed valid tampered', run: () => openTool('signatures') },
       ],
     },
     {

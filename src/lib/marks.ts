@@ -1,5 +1,6 @@
-// What Fill and sign adds on top of a page: text, a signature (or any picture), a tick or a cross. No PDF
+// What is put on top of a page: text, pictures, signatures, shapes, lines, ticks, highlights and notes. No PDF
 // library here, so the interface can use it too; the engine draws marks with markDraw.ts.
+import type { TextLook } from './textLook'
 
 /**
  * Positions and sizes are fractions of the page as it looks before any turn added in Cornerfold, measured from
@@ -7,16 +8,19 @@
  * a turn added later turns the mark with the page's content, like ink on paper.
  */
 export type Mark =
-  | { id: string; kind: 'text'; x: number; y: number; text: string; /** In points. */ size: number }
-  | { id: string; kind: 'image'; x: number; y: number; w: number; h: number; imageId: string }
-  | { id: string; kind: 'tick' | 'cross'; x: number; y: number; /** In points. */ size: number }
+  | { id: string; kind: 'text'; x: number; y: number; text: string; /** In points. */ size: number; look?: TextLook; underline?: boolean; align?: 'left' | 'center' | 'right'; /** A colour behind the words. */ fill?: string; opacity?: number }
+  | { id: string; kind: 'image'; x: number; y: number; w: number; h: number; imageId: string; opacity?: number }
+  | { id: string; kind: 'tick' | 'cross'; x: number; y: number; /** In points. */ size: number; color?: string }
   /** An area to black out for good. It is never drawn as a mark: exporting burns it into the page picture (lib/redact.ts). */
   | { id: string; kind: 'redact'; x: number; y: number; w: number; h: number }
-  /** Markup for reviewing: a highlighter over text, which stays readable under it, or an outline around an area. */
-  | { id: string; kind: 'highlight'; x: number; y: number; w: number; h: number }
-  | { id: string; kind: 'outline'; x: number; y: number; w: number; h: number }
-  /** A freehand line. Its points are fractions of its own box, so moving or resizing it only changes the box. */
-  | { id: string; kind: 'pen'; x: number; y: number; w: number; h: number; points: [number, number][] }
+  /** A highlighter over text, which stays readable under it. */
+  | { id: string; kind: 'highlight'; x: number; y: number; w: number; h: number; color?: string }
+  /** A box or, when `round`, an ellipse: its line, and what fills it, if anything. */
+  | { id: string; kind: 'outline'; x: number; y: number; w: number; h: number; round?: boolean; color?: string; /** In points. */ thick?: number; fill?: string; opacity?: number }
+  /** A freehand line, or a straight one of two points. Its points are fractions of its own box, so moving or resizing it only changes the box. */
+  | { id: string; kind: 'pen'; x: number; y: number; w: number; h: number; points: [number, number][]; color?: string; /** In points. */ thick?: number; opacity?: number; /** With a head at its end. */ arrow?: boolean }
+  /** A comment: a real one in the exported file, which PDF readers open when it is clicked. */
+  | { id: string; kind: 'note'; x: number; y: number; text: string }
   /** A place to fill in, made here (Make a form). It becomes a real form field as the file is made (lib/formMake.ts). */
   | FieldMark
 
@@ -31,6 +35,8 @@ export interface FieldMark {
   type: FieldType
   /** What it is for, in words: shown to whoever fills it in and read out by screen readers. Choices with the same name are one question. */
   name: string
+  /** Whose it is to fill in, by name, when several people are asked (lib/people.ts). */
+  who?: string
   /** For a choice, which answer this button stands for. */
   option?: string
   /** For a list, the answers to choose from. */
@@ -44,22 +50,30 @@ export interface FieldMark {
   read?: boolean
 }
 
-/** A picture used by image marks, such as a drawn signature: a PNG with see-through background. */
+/** A picture used by image marks: a signature, which is a PNG with a see-through background, or any other. */
 export interface MarkImage {
   id: string
-  png: Uint8Array
+  bytes: Uint8Array
+  mime: 'image/png' | 'image/jpeg'
   width: number
   height: number
+  /** Chosen as a picture, not made as a signature. */
+  picture?: boolean
+  /** Made as one of these, which are smaller or larger than a signature. */
+  what?: 'initials' | 'stamp'
 }
 
 /** A form field's answer: text, or whether a box is ticked. Radio buttons and lists hold the chosen option. */
 export type FieldValue = string | boolean
 
-/** The review pen: its colour, for lines and outlines, and its thickness in points. */
-export const PEN_RED: [number, number, number] = [0.82, 0.16, 0.14]
+/** How marks look until something else is chosen: writing in a dark blue-black, like a pen, and review marks in red. */
+export const PEN_LOOK: TextLook = { family: 'sans', color: '#0d1a40' }
+export const PEN_COLOR = '#d12924'
+/** In points. */
 export const PEN_WIDTH = 2
-export const HIGHLIGHT: [number, number, number] = [1, 0.87, 0.25]
-export const cssColor = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(v * 255)).join(' ')})`
+export const HIGHLIGHT_COLOR = '#ffde40'
+/** How large a note's sign is, in points. */
+export const NOTE_SIZE = 20
 
 /** The area between two corners, whichever way it was dragged, kept on the page. */
 export function areaBetween(a: [number, number], b: [number, number]) {
@@ -77,6 +91,13 @@ export function penStroke(path: readonly [number, number][]) {
   const w = Math.max(0.002, Math.max(...xs) - x)
   const h = Math.max(0.002, Math.max(...ys) - y)
   return { x, y, w, h, points: on.map(([px, py]): [number, number] => [(px - x) / w, (py - y) / h]) }
+}
+
+/** The two sides of an arrow's head, as points, for a line that ends at `to` coming from `from`. */
+export function arrowHead(from: readonly [number, number], to: readonly [number, number], thick: number): [number, number][] {
+  const way = Math.atan2(to[1] - from[1], to[0] - from[0])
+  const long = Math.min(Math.hypot(to[0] - from[0], to[1] - from[1]) * 0.6, 6 + thick * 3)
+  return [way + 2.65, way - 2.65].map((a) => [to[0] + Math.cos(a) * long, to[1] + Math.sin(a) * long])
 }
 
 /** The line height used for several lines of text, as a multiple of the size. */

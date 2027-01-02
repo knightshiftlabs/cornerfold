@@ -13,7 +13,7 @@ const onPage = vi.fn()
 vi.mock('../src/lib/pageParts', () => ({ readParts: async (page: unknown) => page }))
 vi.mock('../src/lib/engine', () => ({ runJob: (...a: unknown[]) => runJob(...a), getWorker: () => {}, marksOf: async () => null }))
 vi.mock('../src/lib/pdf', () => ({ onPage: (...a: unknown[]) => onPage(...a), renderPageImage: (...a: unknown[]) => renderPageImage(...a), pageText: (...a: unknown[]) => pageText(...a), pagePictures: (...a: unknown[]) => pagePictures(...a), openPdf: vi.fn(), getThumb: vi.fn(), EngineError: class extends Error {}, releaseSource: () => {} }))
-vi.mock('../src/lib/actions', async (original) => ({ ...(await original<typeof import('../src/lib/actions')>()), download: (...a: unknown[]) => download(...a) }))
+vi.mock('../src/lib/download', () => ({ download: (...a: unknown[]) => download(...a) }))
 ;(globalThis as Record<string, unknown>).matchMedia = () => ({ matches: false })
 
 const { collectMarkdown, collectText, exportProtected, exportStamped, saveImages, savePictures } = await import('../src/lib/exporters')

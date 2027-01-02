@@ -533,7 +533,7 @@ describe('Fill and sign: marks on pages', () => {
       const items = (await page.getTextContent()).items.flatMap((it) => {
         if (!('str' in it) || !it.str.trim()) return []
         const t = lib.Util.transform(vp.transform, it.transform)
-        return [{ str: it.str, x: t[4], y: t[5], angle: Math.round((Math.atan2(t[1], t[0]) * 180) / Math.PI) }]
+        return [{ str: it.str, x: t[4], y: t[5], width: it.width, angle: Math.round((Math.atan2(t[1], t[0]) * 180) / Math.PI) }]
       })
       out.push({ w: vp.width, h: vp.height, items })
     }
@@ -560,6 +560,7 @@ describe('Fill and sign: marks on pages', () => {
         const i = (Math.floor(fy * canvas.height) * canvas.width + Math.floor(fx * canvas.width)) * 4
         return px[i] + px[i + 1] + px[i + 2] < 200
       },
+      at: (fx: number, fy: number) => [...px.slice((Math.floor(fy * canvas.height) * canvas.width + Math.floor(fx * canvas.width)) * 4).slice(0, 3)],
     }
   }
   const blank = async (size: [number, number] = [595, 842]) => {
@@ -567,7 +568,7 @@ describe('Fill and sign: marks on pages', () => {
     d.addPage(size)
     return pdf(await d.save(), 1)
   }
-  const blackSquare = async () => ({ id: 'sig-1', png: new Uint8Array(await (() => { const c = createCanvas(40, 20); const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 40, 20); return c.encode('png') })()), width: 40, height: 20 })
+  const blackSquare = async () => ({ id: 'sig-1', mime: 'image/png', bytes: new Uint8Array(await (() => { const c = createCanvas(40, 20); const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 40, 20); return c.encode('png') })()), width: 40, height: 20 })
   const withMarks = (s: Src, marks: object[], rotation = 0) => [{ ...pages(s, [0], rotation)[0], marks }]
 
   it('puts text where it was placed, upright, measured from the top left', async () => {
@@ -631,6 +632,58 @@ describe('Fill and sign: marks on pages', () => {
     expect(r.dark(0.2 + (0.4 * 40) / 595, 0.2 + (0.85 * 40) / 842 - 0.003)).toBe(true)
     expect(r.dark(0.6 + 20 / 595, 0.6 + 20 / 842)).toBe(true)
     expect(r.dark(0.4, 0.4)).toBe(false)
+  })
+
+  it('draws text in the font, colour and place chosen: underlined, in the middle, and on a colour of its own', async () => {
+    const s = await blank()
+    const m = await job('merge', withMarks(s, [{ id: 't', kind: 'text', x: 0.2, y: 0.2, text: 'A much longer first line\nshort', size: 20, look: { family: 'serif', bold: true, color: '#c81e1e' }, underline: true, align: 'center', fill: '#000000', opacity: 0.5 }]), [s])
+    const [p] = await seenItems(m)
+    const [a, b] = ['A much longer first line', 'short'].map((str) => p.items.find((i) => i.str === str)!)
+    expect(b.x + b.width / 2).toBeCloseTo(a.x + a.width / 2, 0)
+    expect((await load(m)).context.enumerateIndirectObjects().some(([, o]) => o.toString().includes('/Times-Bold'))).toBe(true)
+    const r = await rendered(m)
+    expect([r.dark(0.2, 0.235), r.dark(0.2 + (a.width + 12) / 595, 0.235), r.dark(0.5, 0.3)]).toEqual([false, false, false]) // half see-through black is grey, and stops where it should
+    expect(r.at(0.195, 0.23)[0]).toBeLessThan(200)
+  })
+
+  it('draws boxes, circles, lines and arrows in the colours and thicknesses chosen', async () => {
+    const s = await blank([600, 600])
+    const r = await rendered(
+      await job('merge', withMarks(s, [
+        { id: 'a', kind: 'outline', x: 0.1, y: 0.1, w: 0.2, h: 0.2, color: '#0000ff', thick: 6, fill: '#00ff00' },
+        { id: 'b', kind: 'outline', round: true, x: 0.5, y: 0.1, w: 0.2, h: 0.2, thick: 0, fill: '#ff0000' },
+        { id: 'c', kind: 'pen', x: 0.1, y: 0.5, w: 0.3, h: 0.002, points: [[0, 0], [1, 0]], color: '#000000', thick: 4, arrow: true },
+        { id: 'd', kind: 'pen', x: 0.6, y: 0.5, w: 0.2, h: 0.2, points: [[0, 0], [1, 1]], color: '#800080', thick: 10, opacity: 0.5 },
+        { id: 'e', kind: 'highlight', x: 0.1, y: 0.8, w: 0.2, h: 0.1, color: '#8fd3ff' },
+      ]), [s]),
+    )
+    const near = (got: number[], want: number[]) => got.every((v, i) => Math.abs(v - want[i]) < 12)
+    for (const [x, y, want] of [
+      [0.2, 0.2, [0, 255, 0]], [0.1, 0.2, [0, 0, 255]], // filled, with its own line
+      [0.6, 0.2, [255, 0, 0]], [0.505, 0.105, [255, 255, 255]], // a circle has no corners
+      [0.2, 0.5, [0, 0, 0]], [0.3845, 0.492, [0, 0, 0]], [0.3, 0.48, [255, 255, 255]], // the head's upper side
+      [0.7, 0.6, [191, 127, 191]], [0.2, 0.85, [143, 211, 255]],
+    ] as const) expect(near([...r.at(x, y)], [...want]), `${x}, ${y}: ${r.at(x, y)}`).toBe(true) // prettier-ignore
+  })
+
+  it('makes notes real comments, upright at their place on a turned page, and leaves out empty ones', async () => {
+    const s = pdf(await inheritedRotationPdf(), 2)
+    const m = await job('merge', withMarks(s, [{ id: 'n', kind: 'note', x: 0.5, y: 0.25, text: 'दाम जाँचें (check)' }, { id: 'e', kind: 'note', x: 0.1, y: 0.1, text: '  ' }]), [s])
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+    const page = await (await pdfjs.getDocument({ data: m.files![0].bytes.slice(), verbosity: 0 }).promise).getPage(1)
+    const notes = (await page.getAnnotations()).filter((a) => a.subtype === 'Text')
+    expect(notes.map((n) => n.contentsObj.str)).toEqual(['दाम जाँचें (check)'])
+    const v = page.getViewport({ scale: 1 })
+    const [x, y] = v.convertToViewportPoint(notes[0].rect[0], notes[0].rect[3])
+    expect([x / v.width, y / v.height].map((n) => Math.round(n * 100))).toEqual([50, 25])
+    expect([notes[0].titleObj.str, notes[0].modificationDate, notes[0].creationDate]).toEqual(['', null, null]) // whose it is and when was never asked
+  })
+
+  it('puts a photo on the page as the JPEG it is', async () => {
+    const s = await blank()
+    const bytes = await photoJpeg(200, 100, 2, 90)
+    const m = await job('merge', withMarks(s, [{ id: 'i', kind: 'image', x: 0.1, y: 0.1, w: 0.4, h: 0.15, imageId: 'p', opacity: 0.5 }]), [s], { images: [{ id: 'p', bytes, mime: 'image/jpeg', width: 200, height: 100, picture: true }] })
+    expect((await load(m)).context.enumerateIndirectObjects().some(([, o]) => o instanceof PDFRawStream && o.dict.toString().includes('/DCTDecode'))).toBe(true)
   })
 
   it('says plainly when a signature a page uses is missing, instead of making a broken file', async () => {

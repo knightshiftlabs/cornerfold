@@ -178,7 +178,7 @@ export function useTargets(): Page[] {
 }
 
 /** A small picture of a page as it will be seen, with something drawn over it: `over` gets its size in points, and how many pixels a point is. */
-export function PagePreview({ page, over, under, most = innerWidth < 640 ? [150, 150] : [190, 250] }: { page: Page | undefined; over: (size: [number, number], scale: number) => ReactNode; under?: boolean; most?: [number, number] }) {
+export function PagePreview({ page, over, under, most = innerWidth < 640 ? [150, 150] : [190, 250], label }: { page: Page | undefined; over: (size: [number, number], scale: number) => ReactNode; under?: boolean; most?: [number, number]; /** For one with something on it to use. */ label?: string }) {
   const source = useStore((s) => (page ? s.sources[page.sourceId] : undefined))
   const [url, setUrl] = useState<string | null>(null)
   const [size, setSize] = useState<[number, number]>([595, 842])
@@ -197,7 +197,7 @@ export function PagePreview({ page, over, under, most = innerWidth < 640 ? [150,
   const [bw, bh] = [w * scale, h * scale]
   const [iw, ih] = turned ? [bh, bw] : [bw, bh]
   return (
-    <div aria-hidden="true" className="relative mx-auto shrink-0 overflow-hidden rounded-[4px] border border-line bg-white shadow-sm" style={{ width: bw, height: bh, isolation: 'isolate' }}>
+    <div {...(label ? { role: 'group', 'aria-label': label } : { 'aria-hidden': true })} className="relative mx-auto shrink-0 overflow-hidden rounded-[4px] border border-line bg-white shadow-sm" style={{ width: bw, height: bh, isolation: 'isolate' }}>
       {url && <img src={url} alt="" draggable={false} className="absolute max-w-none" style={{ width: iw, height: ih, left: (bw - iw) / 2, top: (bh - ih) / 2, transform: `rotate(${page?.rotation ?? 0}deg)`, mixBlendMode: under ? 'multiply' : undefined, zIndex: under ? 1 : 0 }} />}
       <div className="absolute inset-0" style={{ zIndex: under ? 0 : 1 }}>
         {over([w, h], scale)}
